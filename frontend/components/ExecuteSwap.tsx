@@ -85,25 +85,27 @@ export default function ExecuteSwap({
   const [approvalHash, setApprovalHash] = useState("");
   const [swapHash, setSwapHash] = useState("");
 
-  const isSolanaSwap = quote.provider === "jupiter";
+  const isJupiterSwap = quote.provider === "jupiter";
+  const isSolanaSource = fromChain.family === "solana";
+  const sameChain = fromChain.id === toChain.id;
   const providerSupported =
     quote.provider === "lifi" ||
     quote.provider === "rango" ||
-    isSolanaSwap;
-  const sourceSupported = isSolanaSwap
-    ? fromChain.family === "solana" &&
-      toChain.family === "solana" &&
-      fromChain.id === toChain.id
-    : fromChain.family === "evm";
-  const sourceAddress = isSolanaSwap ? wallet.solanaAddress : wallet.address;
-  const walletConnecting = isSolanaSwap
+    isJupiterSwap;
+  const sourceSupported = isJupiterSwap
+    ? isSolanaSource && toChain.family === "solana" && sameChain
+    : isSolanaSource
+      ? quote.provider === "lifi"
+      : fromChain.family === "evm";
+  const sourceAddress = isSolanaSource ? wallet.solanaAddress : wallet.address;
+  const walletConnecting = isSolanaSource
     ? wallet.solanaConnecting
     : wallet.connecting;
 
   const execute = async () => {
     if (!sourceAddress) {
       setError(
-        isSolanaSwap
+        isSolanaSource
           ? "Connect a Solana wallet first"
           : "Connect a wallet first",
       );
@@ -119,21 +121,21 @@ export default function ExecuteSwap({
     }
     if (!sourceSupported) {
       setError(
-        isSolanaSwap
+        isJupiterSwap
           ? "Jupiter execution requires a Solana same-chain route"
-          : "Wallet execution currently supports EVM source chains only",
+          : "Wallet execution currently supports EVM and Solana source chains",
       );
       return;
     }
     const trimmedRecipient =
-      recipient.trim() || (isSolanaSwap ? sourceAddress : "");
+      recipient.trim() || (isJupiterSwap ? sourceAddress : "");
     if (!trimmedRecipient) {
       setError(
         `Enter a ${toChain.family === "evm" ? "recipient" : toChain.name} address before executing`,
       );
       return;
     }
-    if (isSolanaSwap && trimmedRecipient !== sourceAddress) {
+    if (isJupiterSwap && trimmedRecipient !== sourceAddress) {
       setError(
         "Jupiter same-chain swaps send the output to the connected Solana wallet. Use that address as the recipient.",
       );
@@ -158,7 +160,7 @@ export default function ExecuteSwap({
       setBuildRisk(built.risk ?? null);
       let swapTxHash = "";
 
-      if (isSolanaSwap) {
+      if (isSolanaSource) {
         if (built.transaction.type !== "solana") {
           throw new Error("Provider did not return a Solana transaction");
         }
@@ -248,7 +250,7 @@ export default function ExecuteSwap({
 
   const handleClick = () => {
     if (!sourceAddress) {
-      if (isSolanaSwap) {
+      if (isSolanaSource) {
         void wallet.connectSolana();
       } else {
         void wallet.connect();
@@ -277,7 +279,7 @@ export default function ExecuteSwap({
         {sourceAddress ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-medium text-emerald-300">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            {isSolanaSwap ? "Solana wallet connected" : "Wallet connected"}
+            {isSolanaSource ? "Solana wallet connected" : "Wallet connected"}
           </span>
         ) : null}
       </div>
@@ -299,7 +301,7 @@ export default function ExecuteSwap({
         ) : !sourceAddress ? (
           walletConnecting
             ? "Connecting…"
-            : isSolanaSwap
+            : isSolanaSource
               ? "Connect Solana Wallet to Execute"
               : "Connect Wallet to Execute"
         ) : (
@@ -314,9 +316,11 @@ export default function ExecuteSwap({
       ) : null}
       {!sourceSupported ? (
         <p className="mt-2 text-[11px] text-amber-300/80">
-          {isSolanaSwap
+          {isJupiterSwap
             ? "Jupiter execution requires a Solana same-chain route."
-            : "Wallet execution currently supports EVM source chains only."}
+            : isSolanaSource
+              ? "Solana cross-chain execution is currently available through LI.FI only."
+              : "Wallet execution currently supports EVM and Solana source chains."}
         </p>
       ) : null}
       {providerSupported && sourceSupported && !recipient.trim() ? (
@@ -389,7 +393,7 @@ export default function ExecuteSwap({
           role="status"
           className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.08] px-3 py-2 text-xs leading-relaxed text-emerald-200"
         >
-          {isSolanaSwap
+          {isSolanaSource && sameChain
             ? "Solana swap confirmed. The transaction is listed in Recent swaps below."
             : "Source transaction confirmed. Cross-chain delivery is being tracked in Recent swaps below."}
         </p>

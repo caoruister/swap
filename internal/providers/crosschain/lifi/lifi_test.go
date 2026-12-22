@@ -2,6 +2,7 @@ package lifi
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -647,11 +648,102 @@ func TestBuildSwapValidation(t *testing.T) {
 		t.Fatalf("missing recipient error = %v", err)
 	}
 
+	bitcoin, ok := chains.Resolve("bitcoin")
+	if !ok {
+		t.Fatal("resolve bitcoin")
+	}
+	btcToken, ok := tokens.Find(bitcoin.ID, "BTC")
+	if !ok {
+		t.Fatal("find BTC on bitcoin")
+	}
 	_, _, err = p.BuildSwap(context.Background(), models.SwapBuildRequest{
-		QuoteRequest: models.QuoteRequest{Amount: "0.1", Sender: sender, Recipient: recipient},
-	}, toChain, fromChain, fromToken, fromToken)
-	if err == nil || !strings.Contains(err.Error(), "EVM source") {
-		t.Fatalf("non-EVM source error = %v", err)
+		QuoteRequest: models.QuoteRequest{Amount: "1", Sender: sender, Recipient: recipient},
+	}, bitcoin, fromChain, btcToken, fromToken)
+	if err == nil || !strings.Contains(err.Error(), "EVM and Solana source") {
+		t.Fatalf("unsupported source error = %v", err)
+	}
+}
+
+func TestBuildSwapSolanaSource(t *testing.T) {
+	txBytes := make([]byte, 120)
+	txBytes[0] = 1
+	encodedTx := base64.StdEncoding.EncodeToString(txBytes)
+	const (
+		prefix = `{
+			"id":"sol-src-1",
+			"type":"lifi",
+			"tool":"near",
+			"toolDetails":{"key":"near","name":"NEAR Intents"},
+			"action":{"fromChainId":1151111081099710,"toChainId":42161,"fromToken":{"address":"11111111111111111111111111111111","symbol":"SOL","decimals":9},"toToken":{"address":"0x0000000000000000000000000000000000000000","symbol":"ETH","decimals":18},"fromAmount":"100000000"},
+			"estimate":{"fromAmount":"100000000","toAmount":"3889686071480835","toAmountMin":"3870237641123430","executionDuration":19,"approvalAddress":"0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE"},
+			"transactionRequest":{"data":"`
+		suffix = `","svmTransactionVersion":0},
+			"transactionId":"sol-abc"
+		}`
+	)
+	var gotQuery map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/quote" {
+			t.Fatalf("path = %q", r.URL.Path)
+		}
+		gotQuery = map[string]string{}
+		for key := range r.URL.Query() {
+			gotQuery[key] = r.URL.Query().Get(key)
+		}
+		_, _ = w.Write([]byte(prefix + encodedTx + suffix))
+	}))
+	defer srv.Close()
+
+	fromChain, ok := chains.Resolve("solana")
+	if !ok {
+		t.Fatal("resolve solana")
+	}
+	toChain, ok := chains.Resolve("arbitrum")
+	if !ok {
+		t.Fatal("resolve arbitrum")
+	}
+	fromToken, ok := tokens.Find(fromChain.ID, "SOL")
+	if !ok {
+		t.Fatal("find SOL")
+	}
+	toToken, ok := tokens.Find(toChain.ID, "ETH")
+	if !ok {
+		t.Fatal("find ETH on arbitrum")
+	}
+	sender := "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+	recipient := "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0"
+	p := New(Config{BaseURL: srv.URL})
+	resp, warnings, err := p.BuildSwap(context.Background(), models.SwapBuildRequest{
+		QuoteRequest: models.QuoteRequest{Amount: "0.1", Slippage: 0.5, Sender: sender, Recipient: recipient},
+		Provider:     "lifi",
+	}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("BuildSwap: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v", warnings)
+	}
+	if gotQuery["fromChain"] != "1151111081099710" || gotQuery["toChain"] != "42161" || gotQuery["fromToken"] != solNativeAddress {
+		t.Fatalf("query = %v", gotQuery)
+	}
+	if gotQuery["fromAddress"] != sender || gotQuery["toAddress"] != recipient || gotQuery["fromAmount"] != "100000000" {
+		t.Fatalf("address/amount query = %v", gotQuery)
+	}
+	if resp.Provider != "lifi" || resp.ProviderType != "crosschain" || resp.Bridge != "near" {
+		t.Fatalf("resp = %+v", resp)
+	}
+	if resp.AmountIn != "0.1" || resp.AmountOut != "0.003889686071480835" || resp.AmountOutMin != "0.00387023764112343" {
+		t.Fatalf("amounts = %+v", resp)
+	}
+	if resp.Approval != nil {
+		t.Fatalf("unexpected approval: %+v", resp.Approval)
+	}
+	tx := resp.Transaction
+	if tx.Type != "solana" || tx.ChainID != fromChain.ID || tx.From != sender || tx.To != "" {
+		t.Fatalf("tx identity = %+v", tx)
+	}
+	if tx.Encoding != "base64" || tx.Data != encodedTx || len(tx.Raw) == 0 {
+		t.Fatalf("tx payload = %+v", tx)
 	}
 }
 

@@ -263,7 +263,7 @@ The HTTP backend exposes a chain-aware API that is the foundation for the Web UI
 - `GET /v1/chains` — canonical chain registry (CAIP-2 ids, EVM chain ids, families, explorers).
 - `GET /v1/tokens?chain_id=eip155:42161&q=usdc` — curated token registry (`chain_id`/`chain`, `q`/`search`, `symbol` filters).
 - `POST /v1/quotes` — unified quote request and normalized quote response.
-- `POST /v1/swap/build` — build an executable transaction (and optional ERC20 approval) for a selected quote provider. Supports EVM cross-chain providers and Jupiter Solana same-chain swaps.
+- `POST /v1/swap/build` — build an executable transaction (and optional ERC20 approval) for a selected quote provider. Supports EVM cross-chain providers, Solana-source LI.FI cross-chain routes and Jupiter Solana same-chain swaps.
 - `POST /v1/swap/track` — register a broadcast swap for status tracking and wallet history.
 - `GET /v1/swap/status` — normalized status from the selected provider (LI.FI, Rango or Jupiter).
 - `GET /v1/swap/history?address=0x...` — recent tracked swaps for a sender address.
@@ -321,7 +321,7 @@ curl -s http://127.0.0.1:8081/v1/quotes \
   }'
 ```
 
-LI.FI requires source/destination addresses. If `sender`/`recipient` are omitted, the backend uses chain-specific placeholder addresses for quote-only requests and adds warnings; quotes must be re-requested with the connected wallet address before execution. Optional live smoke test: `SWAP_LIVE_SMOKE=1 go test ./internal/providers/crosschain/lifi -run TestLiveQuote -v`.
+LI.FI requires source/destination addresses. If `sender`/`recipient` are omitted, the backend uses chain-specific placeholder addresses for quote-only requests and adds warnings; quotes must be re-requested with the connected wallet address before execution. LI.FI also supports Solana as a source chain; `/v1/swap/build` returns the base64 serialized Solana transaction from `transactionRequest.data` for wallet signing. Optional live smoke test: `SWAP_LIVE_SMOKE=1 go test ./internal/providers/crosschain/lifi -run TestLiveQuote -v`.
 
 ### Rango cross-chain quotes
 
@@ -365,7 +365,7 @@ Jupiter quotes include normalized output and minimum received amounts, USD outpu
 
 ### Swap execution (`POST /v1/swap/build`)
 
-The build endpoint re-quotes the selected provider with the real sender/recipient, validates the returned transaction and returns the payload for wallet signing. EVM source chains are supported for LI.FI/Rango cross-chain swaps; Solana same-chain swaps are supported through Jupiter. In the Web UI, the caller connects an injected EIP-1193 wallet for EVM routes (switch network, optional approval, send swap) or an injected Solana wallet such as Phantom for Jupiter swaps, then signs the serialized `VersionedTransaction`.
+The build endpoint re-quotes the selected provider with the real sender/recipient, validates the returned transaction and returns the payload for wallet signing. EVM source chains are supported for LI.FI/Rango cross-chain swaps; Solana source chains are supported for LI.FI cross-chain swaps and Jupiter same-chain swaps. In the Web UI, the caller connects an injected EIP-1193 wallet for EVM routes (switch network, optional approval, send swap) or an injected Solana wallet such as Phantom for Solana-source routes, then signs the serialized `VersionedTransaction`.
 
 ```bash
 curl -s http://127.0.0.1:8081/v1/swap/build \
@@ -388,7 +388,7 @@ Response highlights:
 - `transaction` — unsigned EVM transaction (`to`, `value`, `data`, optional gas fields, `chain_id`) or a Solana transaction (`type: "solana"`, base64 `data` under `encoding: "base64"`, optional `last_valid_block_height`).
 - `approval` — present for ERC20 source tokens when the provider requires an allowance; contains `token`, `spender` and an approval `transaction`.
 - `amount_out_min` — minimum received after slippage.
-- Execution scope: EVM source chains (LI.FI/Rango) and Solana same-chain swaps (Jupiter). Solana same-chain swaps currently send output to the connected sender wallet, so `recipient` must match `sender` (or be omitted); Bitcoin signing, cross-chain Solana source swaps and WalletConnect are tracked for later milestones.
+- Execution scope: EVM source chains (LI.FI/Rango), Solana-source cross-chain swaps (LI.FI) and Solana same-chain swaps (Jupiter). Solana same-chain swaps currently send output to the connected sender wallet, so `recipient` must match `sender` (or be omitted); Bitcoin signing and WalletConnect are tracked for later milestones.
 
 ### Swap tracking and history (V0.4)
 
@@ -451,7 +451,7 @@ Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIF
 
 ## Web Frontend (Next.js)
 
-The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), non-custodial transaction execution for cross-chain quotes (LI.FI and Rango) and Jupiter Solana same-chain swaps, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
+The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), non-custodial transaction execution for cross-chain quotes (LI.FI and Rango, including Solana-source LI.FI routes) and Jupiter Solana same-chain swaps, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
 
 Local run:
 

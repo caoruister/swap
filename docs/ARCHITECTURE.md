@@ -101,7 +101,9 @@ as `provider_request_id` so `/basic/status` can poll it later.
    EVM cross-chain routes call the selected aggregator provider and return an
    unsigned EVM transaction plus optional ERC20 approval; Solana same-chain
    routes call Jupiter `/swap/v1/swap` and return a base64 serialized
-   `VersionedTransaction` with `last_valid_block_height`.
+   `VersionedTransaction` with `last_valid_block_height`; Solana-source
+   cross-chain routes through LI.FI return its base64 `transactionRequest.data`
+   as a Solana `TransactionPayload` for wallet signing.
 6. Before returning built transactions, the handler validates payload structure
    (EVM chain, non-zero target, calldata selector/hex, quantity fields; or
    Solana chain/addresses, base64 payload size and block-height integer) and
@@ -109,10 +111,11 @@ as `provider_request_id` so `/basic/status` can poll it later.
    long ETA, placeholder/mock flags). Malformed provider transactions return 502.
 7. In the Web UI, the injected EIP-1193 wallet switches to the source chain,
    sends and confirms the approval transaction when present, then sends the swap
-   transaction. For Jupiter routes, an injected Solana wallet
-   (`window.phantom.solana`/`window.solana`) deserializes the versioned
-   transaction, signs and broadcasts it, then polls Solana RPC for confirmation.
-   Signing is non-custodial and keys never reach the backend.
+   transaction. For Solana-source routes (Jupiter same-chain and LI.FI
+   cross-chain), an injected Solana wallet (`window.phantom.solana`/`window.solana`)
+   deserializes the versioned transaction, signs and broadcasts it, then polls
+   Solana RPC for confirmation. Signing is non-custodial and keys never reach
+   the backend.
 8. After source confirmation the UI calls `POST /v1/swap/track`; the backend
    stores a pending record keyed by sender address (optionally persisted to
    `SWAP_TRACKING_FILE`). `GET /v1/swap/status` maps LI.FI `/v1/status`, Rango
@@ -179,7 +182,7 @@ as `provider_request_id` so `/basic/status` can poll it later.
 
 - `internal/providers/crosschain/relay`, `bungee`, `thorchain`, `chainflip` — future cross-chain providers
 - `internal/routing`
-- Bitcoin wallet signing, cross-chain Solana source swaps and WalletConnect support for wallet execution
+- Bitcoin wallet signing and WalletConnect support for wallet execution
 - Server-side authentication/retention policies for shared history deployments
 - External security audit and production TLS/edge rate-limit configuration
 

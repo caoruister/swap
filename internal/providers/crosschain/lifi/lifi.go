@@ -331,10 +331,14 @@ type rawTransactionRequest struct {
 }
 
 // BuildSwap re-quotes with real wallet addresses and returns the unsigned EVM
-// swap transaction plus an optional ERC20 approval payload.
+// swap transaction plus an optional ERC20 approval payload, or a base64 Solana
+// transaction when the source chain is Solana.
 func (p *Provider) BuildSwap(ctx context.Context, req models.SwapBuildRequest, fromChain, toChain chains.Chain, fromToken, toToken tokens.Token) (models.SwapBuildResponse, []string, error) {
+	if fromChain.Family == chains.FamilySolana {
+		return p.buildSolanaSwap(ctx, req, fromChain, toChain, fromToken, toToken)
+	}
 	if fromChain.Family != chains.FamilyEVM {
-		return models.SwapBuildResponse{}, nil, fmt.Errorf("lifi: wallet transaction building currently supports EVM source chains only")
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("lifi: wallet transaction building currently supports EVM and Solana source chains only")
 	}
 	qreq := req.QuoteRequest
 	sender := strings.TrimSpace(qreq.Sender)
@@ -426,6 +430,73 @@ func (p *Provider) BuildSwap(ctx context.Context, req models.SwapBuildRequest, f
 		AmountOut:    q.AmountOut,
 		AmountOutMin: q.AmountOutMin,
 		Approval:     approval,
+		Transaction:  tx,
+		ExpiresAt:    &expires,
+		Warnings:     append([]string(nil), q.Warnings...),
+		Raw:          append(json.RawMessage(nil), q.Raw...),
+	}
+	return resp, warnings, nil
+}
+
+func (p *Provider) buildSolanaSwap(ctx context.Context, req models.SwapBuildRequest, fromChain, toChain chains.Chain, fromToken, toToken tokens.Token) (models.SwapBuildResponse, []string, error) {
+	qreq := req.QuoteRequest
+	sender := strings.TrimSpace(qreq.Sender)
+	recipient := strings.TrimSpace(qreq.Recipient)
+	if sender == "" || recipient == "" {
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("lifi: sender and recipient are required to build a swap")
+	}
+	quotes, warnings, err := p.GetQuotes(ctx, qreq, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		return models.SwapBuildResponse{}, warnings, err
+	}
+	if len(quotes) == 0 {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("lifi: no quote available")
+	}
+	q := quotes[0]
+	if len(q.TX) == 0 {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("lifi: quote is missing transactionRequest")
+	}
+	var rawTx rawTransactionRequest
+	if err := json.Unmarshal(q.TX, &rawTx); err != nil {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("lifi: invalid transactionRequest: %w", err)
+	}
+	data := transaction.RawString(rawTx.Data)
+	if data == "" {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("lifi: transactionRequest missing data")
+	}
+	tx := models.TransactionPayload{
+		Type:     "solana",
+		ChainID:  fromChain.ID,
+		From:     sender,
+		Data:     data,
+		Encoding: "base64",
+	}
+	tx.Raw = append(json.RawMessage(nil), q.TX...)
+
+	now := time.Now().UTC()
+	expires := now.Add(60 * time.Second)
+	if q.ExpiresAt != nil {
+		expires = *q.ExpiresAt
+	}
+	var rawQuote quoteResponse
+	if len(q.Raw) > 0 {
+		_ = json.Unmarshal(q.Raw, &rawQuote)
+	}
+	bridge := firstNonEmpty(rawQuote.Tool, rawQuote.ToolDetails.Key)
+	resp := models.SwapBuildResponse{
+		Provider:     "lifi",
+		ProviderType: "crosschain",
+		QuoteID:      q.ID,
+		Bridge:       bridge,
+		FromChainID:  fromChain.ID,
+		ToChainID:    toChain.ID,
+		FromToken:    tokenRef(fromToken),
+		ToToken:      tokenRef(toToken),
+		Sender:       sender,
+		Recipient:    recipient,
+		AmountIn:     q.AmountIn,
+		AmountOut:    q.AmountOut,
+		AmountOutMin: q.AmountOutMin,
 		Transaction:  tx,
 		ExpiresAt:    &expires,
 		Warnings:     append([]string(nil), q.Warnings...),

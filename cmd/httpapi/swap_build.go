@@ -95,18 +95,24 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Sender = sender
 
-	useJupiter := fromChain.Family == chains.FamilySolana
+	isSolanaSource := fromChain.Family == chains.FamilySolana
+	useJupiter := isSolanaSource && providerName == "jupiter"
 	if useJupiter {
-		if providerName != "jupiter" {
-			writeJSONError(w, http.StatusBadRequest, "Solana source chains currently support Jupiter same-chain swaps only")
-			return
-		}
 		if toChain.ID != fromChain.ID {
-			writeJSONError(w, http.StatusBadRequest, "Solana source chains currently support same-chain swaps only")
+			writeJSONError(w, http.StatusBadRequest, "Jupiter swaps support Solana same-chain routes only")
 			return
 		}
 		if jupiterProvider == nil {
 			writeJSONError(w, http.StatusBadRequest, "provider \"jupiter\" is not configured")
+			return
+		}
+	} else if isSolanaSource {
+		if toChain.ID == fromChain.ID {
+			writeJSONError(w, http.StatusBadRequest, "Solana same-chain swaps use provider \"jupiter\"")
+			return
+		}
+		if providerName != "lifi" {
+			writeJSONError(w, http.StatusBadRequest, "Solana cross-chain swaps currently support provider \"lifi\" only")
 			return
 		}
 	} else if fromChain.Family != chains.FamilyEVM {
@@ -154,7 +160,7 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if useJupiter {
+	if isSolanaSource {
 		if err := transaction.ValidateSolanaTransaction(resp.Transaction, fromChain.ID); err != nil {
 			writeJSON(w, http.StatusBadGateway, models.ErrorResponse{
 				Error:    fmt.Sprintf("provider returned an invalid transaction: %v", err),

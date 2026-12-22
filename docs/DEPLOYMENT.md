@@ -62,7 +62,7 @@ Before announcing the deployment, run a small real-value swap through the UI:
 5. Confirm the source transaction is shown in Recent swaps and status advances to Completed with source/destination explorer links.
 6. Refresh the page and reconnect the wallet; confirm the swap history persists from `/v1/swap/history`.
 7. Repeat for a second provider/route if enabled (LI.FI and Rango) and verify Rango records include `provider_request_id`.
-8. Connect a funded Solana wallet, run a small Jupiter same-chain swap (for example SOL → USDC), and verify the wallet signs the versioned transaction, the Solana RPC confirms it, and Recent swaps shows a completed record with a Solscan link.
+8. Connect a funded Solana wallet, run a small Jupiter same-chain swap (for example SOL → USDC) and a small LI.FI Solana-source cross-chain swap (for example SOL → Arbitrum USDC); verify the wallet signs the versioned transaction, the Solana RPC confirms it, and Recent swaps shows source/destination tracking with a Solscan link.
 9. Verify rate limiting returns `429` with `Retry-After` after the configured threshold from a test client.
 10. Check `/metrics` internally for request counts, 5xx responses, rate-limit count and tracking record count.
 
