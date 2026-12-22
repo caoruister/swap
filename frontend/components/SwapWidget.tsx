@@ -4,11 +4,13 @@ import { useMemo, useState } from "react";
 import { useChains } from "@/hooks/useChains";
 import { useQuotes } from "@/hooks/useQuotes";
 import { useTokens } from "@/hooks/useTokens";
+import { useSwapHistory } from "@/hooks/useSwapHistory";
 import type { QuoteRequest, Token } from "@/types/api";
 import { formatAmount, formatUsd } from "@/lib/format";
 import QuotePanel from "@/components/QuotePanel";
 import SwapPanel from "@/components/SwapPanel";
 import ExecuteSwap from "@/components/ExecuteSwap";
+import TransactionHistory from "@/components/TransactionHistory";
 import { useWallet } from "@/components/WalletProvider";
 import { SwapVerticalIcon } from "@/components/icons";
 
@@ -42,6 +44,7 @@ export default function SwapWidget() {
   const [selectedQuoteId, setSelectedQuoteId] = useState("");
   const [recipient, setRecipient] = useState("");
   const wallet = useWallet();
+  const history = useSwapHistory(wallet.address);
 
   const defaultFromChainId =
     chains.find((chain) => chain.short_name === "ethereum")?.id ??
@@ -200,7 +203,8 @@ export default function SwapWidget() {
   const loadError = chainsError || fromTokensState.error || toTokensState.error;
 
   return (
-    <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:items-start">
+    <>
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:items-start">
       <section className="relative min-w-0">
         <div className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
@@ -353,6 +357,7 @@ export default function SwapWidget() {
               fromChain={fromChain}
               toChain={toChain}
               recipient={quoteRecipient}
+              onTracked={history.addRecord}
             />
           ) : null}
 
@@ -375,6 +380,17 @@ export default function SwapWidget() {
         fromSymbol={fromSymbol}
         toSymbol={toSymbol}
       />
-    </div>
+      </div>
+
+      <TransactionHistory
+        records={history.records}
+        loading={history.loading}
+        error={history.error}
+        connectedAddress={wallet.address}
+        chains={chains}
+        onRefresh={history.refresh}
+        onRefreshStatus={history.refreshStatus}
+      />
+    </>
   );
 }

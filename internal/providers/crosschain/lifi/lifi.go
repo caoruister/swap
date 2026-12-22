@@ -405,10 +405,17 @@ func (p *Provider) BuildSwap(ctx context.Context, req models.SwapBuildRequest, f
 		expires = *q.ExpiresAt
 	}
 
+	var rawQuote quoteResponse
+	if len(q.Raw) > 0 {
+		_ = json.Unmarshal(q.Raw, &rawQuote)
+	}
+	bridge := firstNonEmpty(rawQuote.Tool, rawQuote.ToolDetails.Key)
+
 	resp := models.SwapBuildResponse{
 		Provider:     "lifi",
 		ProviderType: "crosschain",
 		QuoteID:      q.ID,
+		Bridge:       bridge,
 		FromChainID:  fromChain.ID,
 		ToChainID:    toChain.ID,
 		FromToken:    tokenRef(fromToken),
@@ -746,4 +753,187 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+type lifiTxStatusInfo struct {
+	TxHash       string    `json:"txHash"`
+	TxLink       string    `json:"txLink"`
+	Amount       string    `json:"amount"`
+	Token        lifiToken `json:"token"`
+	ChainID      int64     `json:"chainId"`
+	Timestamp    int64     `json:"timestamp"`
+	GasAmountUSD string    `json:"gasAmountUSD"`
+	Value        string    `json:"value"`
+}
+
+type lifiStatusResponse struct {
+	Sending          *lifiTxStatusInfo `json:"sending"`
+	Receiving        *lifiTxStatusInfo `json:"receiving"`
+	Status           string            `json:"status"`
+	Substatus        string            `json:"substatus"`
+	SubstatusMessage string            `json:"substatusMessage"`
+	Tool             string            `json:"tool"`
+	TransactionID    string            `json:"transactionId"`
+	FromAddress      string            `json:"fromAddress"`
+	ToAddress        string            `json:"toAddress"`
+	LifiExplorerLink string            `json:"lifiExplorerLink"`
+}
+
+// GetStatus queries LI.FI for the status of a cross-chain transfer.
+func (p *Provider) GetStatus(ctx context.Context, req models.SwapStatusRequest) (models.SwapStatusResponse, error) {
+	txHash := strings.TrimSpace(req.TxHash)
+	if txHash == "" {
+		return models.SwapStatusResponse{}, fmt.Errorf("lifi: tx_hash is required for status")
+	}
+	params := url.Values{}
+	params.Set("txHash", txHash)
+	if bridge := strings.TrimSpace(req.Bridge); bridge != "" {
+		params.Set("bridge", bridge)
+	}
+	if raw := strings.TrimSpace(req.FromChainID); raw != "" {
+		params.Set("fromChain", lifiStatusChainParam(raw))
+	}
+	if raw := strings.TrimSpace(req.ToChainID); raw != "" {
+		params.Set("toChain", lifiStatusChainParam(raw))
+	}
+
+	requestURL := p.baseURL + "/v1/status?" + params.Encode()
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
+	if err != nil {
+		return models.SwapStatusResponse{}, err
+	}
+	httpReq.Header.Set("Accept", "application/json")
+	httpReq.Header.Set("User-Agent", userAgent)
+	if p.apiKey != "" {
+		httpReq.Header.Set("x-lifi-api-key", p.apiKey)
+	}
+
+	resp, err := p.client.Do(httpReq)
+	if err != nil {
+		return models.SwapStatusResponse{}, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return models.SwapStatusResponse{}, err
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return models.SwapStatusResponse{
+			Provider:    "lifi",
+			TxHash:      txHash,
+			Bridge:      strings.TrimSpace(req.Bridge),
+			FromChainID: strings.TrimSpace(req.FromChainID),
+			ToChainID:   strings.TrimSpace(req.ToChainID),
+			Status:      models.SwapStatusNotFound,
+			Substatus:   "NOT_FOUND",
+			Raw:         append(json.RawMessage(nil), body...),
+			UpdatedAt:   time.Now().UTC(),
+		}, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		var er errorResponse
+		_ = json.Unmarshal(body, &er)
+		msg := strings.TrimSpace(er.Message)
+		if msg == "" {
+			msg = strings.TrimSpace(string(body))
+			if len(msg) > 200 {
+				msg = msg[:200] + "..."
+			}
+		}
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return models.SwapStatusResponse{}, fmt.Errorf("lifi: rate limited (status 429): %s", msg)
+		}
+		return models.SwapStatusResponse{}, fmt.Errorf("lifi status error status=%d code=%d message=%s", resp.StatusCode, er.Code, msg)
+	}
+
+	var out lifiStatusResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		return models.SwapStatusResponse{}, fmt.Errorf("lifi: invalid status JSON: %w", err)
+	}
+	status := normalizeLifiStatus(out.Status)
+	result := models.SwapStatusResponse{
+		Provider:         "lifi",
+		TxHash:           txHash,
+		Bridge:           strings.TrimSpace(req.Bridge),
+		FromChainID:      strings.TrimSpace(req.FromChainID),
+		ToChainID:        strings.TrimSpace(req.ToChainID),
+		Status:           status,
+		Substatus:        strings.TrimSpace(out.Substatus),
+		SubstatusMessage: strings.TrimSpace(out.SubstatusMessage),
+		Tool:             strings.TrimSpace(out.Tool),
+		Sending:          lifiTxStatusToModel(out.Sending),
+		Receiving:        lifiTxStatusToModel(out.Receiving),
+		UpdatedAt:        time.Now().UTC(),
+		Raw:              append(json.RawMessage(nil), body...),
+	}
+	if strings.EqualFold(out.Status, "INVALID") && result.Error == "" {
+		result.Error = firstNonEmpty(out.SubstatusMessage, "LI.FI reported an invalid transfer")
+	}
+	if link := strings.TrimSpace(out.LifiExplorerLink); link != "" {
+		result.ExplorerURLs = append(result.ExplorerURLs, models.ExplorerLink{
+			URL:         link,
+			Description: "LI.FI Explorer",
+		})
+	}
+	if result.Receiving != nil {
+		result.Output = &models.OutputStatus{
+			Amount:          result.Receiving.Amount,
+			AmountBaseUnits: result.Receiving.AmountBaseUnits,
+			TokenAddress:    result.Receiving.TokenAddress,
+			TokenSymbol:     result.Receiving.TokenSymbol,
+			TokenDecimals:   result.Receiving.TokenDecimals,
+			ChainID:         result.Receiving.ChainID,
+		}
+	}
+	return result, nil
+}
+
+func lifiStatusChainParam(identifier string) string {
+	if c, ok := chains.Resolve(identifier); ok {
+		if id, err := lifiChainID(c); err == nil {
+			return id
+		}
+	}
+	return identifier
+}
+
+func normalizeLifiStatus(raw string) string {
+	switch strings.ToUpper(strings.TrimSpace(raw)) {
+	case "DONE":
+		return models.SwapStatusDone
+	case "PENDING":
+		return models.SwapStatusPending
+	case "FAILED", "INVALID":
+		return models.SwapStatusFailed
+	case "NOT_FOUND":
+		return models.SwapStatusNotFound
+	default:
+		return models.SwapStatusUnknown
+	}
+}
+
+func lifiTxStatusToModel(tx *lifiTxStatusInfo) *models.TransactionStatus {
+	if tx == nil {
+		return nil
+	}
+	amountBase := strings.TrimSpace(tx.Amount)
+	out := &models.TransactionStatus{
+		TxHash:          strings.TrimSpace(tx.TxHash),
+		TxLink:          strings.TrimSpace(tx.TxLink),
+		Amount:          "",
+		AmountBaseUnits: amountBase,
+		TokenAddress:    strings.TrimSpace(tx.Token.Address),
+		TokenSymbol:     strings.TrimSpace(tx.Token.Symbol),
+		TokenDecimals:   tx.Token.Decimals,
+		Timestamp:       tx.Timestamp,
+	}
+	if tx.ChainID != 0 {
+		out.ChainID = chainIDFromLifi(tx.ChainID)
+	}
+	if amountBase != "" && tx.Token.Decimals >= 0 {
+		if normalized, err := pricing.BaseUnitsToDecimal(amountBase, tx.Token.Decimals); err == nil {
+			out.Amount = normalized
+		}
+	}
+	return out
 }

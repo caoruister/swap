@@ -2,10 +2,16 @@
 
 import { useState } from "react";
 import { useWallet } from "@/components/WalletProvider";
-import { buildSwap } from "@/lib/api";
+import { buildSwap, trackSwap } from "@/lib/api";
 import { formatAmount } from "@/lib/format";
 import { walletErrorMessage, type WalletTxRequest } from "@/lib/wallet";
-import type { Chain, Quote, QuoteRequest, TransactionPayload } from "@/types/api";
+import type {
+  Chain,
+  Quote,
+  QuoteRequest,
+  SwapRecord,
+  TransactionPayload,
+} from "@/types/api";
 
 type BuildStep =
   | "idle"
@@ -58,6 +64,7 @@ interface ExecuteSwapProps {
   fromChain: Chain;
   toChain: Chain;
   recipient: string;
+  onTracked?: (record: SwapRecord) => void;
 }
 
 export default function ExecuteSwap({
@@ -66,11 +73,13 @@ export default function ExecuteSwap({
   fromChain,
   toChain,
   recipient,
+  onTracked,
 }: ExecuteSwapProps) {
   const wallet = useWallet();
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<BuildStep>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [trackingError, setTrackingError] = useState<string | null>(null);
   const [approvalHash, setApprovalHash] = useState("");
   const [swapHash, setSwapHash] = useState("");
 
@@ -104,6 +113,7 @@ export default function ExecuteSwap({
 
     setBusy(true);
     setError(null);
+    setTrackingError(null);
     setApprovalHash("");
     setSwapHash("");
     setStep("building");
@@ -152,6 +162,27 @@ export default function ExecuteSwap({
         throw new Error("Swap transaction failed");
       }
       setStep("success");
+      try {
+        const record = await trackSwap({
+          provider: built.provider || quote.provider,
+          tx_hash: swapTxHash,
+          approval_tx_hash: approvalHash || undefined,
+          provider_request_id: built.provider_request_id,
+          bridge: built.bridge,
+          sender: wallet.address,
+          recipient: trimmedRecipient,
+          from_chain_id: built.from_chain_id,
+          to_chain_id: built.to_chain_id,
+          from_token: built.from_token,
+          to_token: built.to_token,
+          amount_in: built.amount_in,
+          amount_out: built.amount_out,
+          amount_out_min: built.amount_out_min,
+        });
+        onTracked?.(record);
+      } catch (trackErr) {
+        setTrackingError(walletErrorMessage(trackErr));
+      }
     } catch (err) {
       setError(walletErrorMessage(err));
       setStep("idle");
@@ -281,8 +312,18 @@ export default function ExecuteSwap({
           role="status"
           className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.08] px-3 py-2 text-xs leading-relaxed text-emerald-200"
         >
-          Source transaction confirmed. Cross-chain delivery continues in the background;
-          status tracking arrives in V0.4.
+          Source transaction confirmed. Cross-chain delivery is being tracked in
+          Recent swaps below.
+        </p>
+      ) : null}
+
+      {trackingError ? (
+        <p
+          role="alert"
+          className="mt-2 rounded-xl border border-amber-400/20 bg-amber-400/[0.08] px-3 py-2 text-xs leading-relaxed text-amber-200"
+        >
+          Swap confirmed, but status tracking could not be registered:{" "}
+          {trackingError}
         </p>
       ) : null}
 

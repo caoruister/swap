@@ -4,6 +4,9 @@ import type {
   QuoteResponse,
   SwapBuildRequest,
   SwapBuildResponse,
+  SwapRecord,
+  SwapStatusQuery,
+  SwapTrackRequest,
   Token,
 } from "@/types/api";
 
@@ -96,6 +99,44 @@ export async function buildSwap(
     body: JSON.stringify(buildRequest),
     signal,
   });
+}
+
+export async function trackSwap(
+  trackRequest: SwapTrackRequest,
+  signal?: AbortSignal,
+): Promise<SwapRecord> {
+  return request<SwapRecord>("/v1/swap/track", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(trackRequest),
+    signal,
+  });
+}
+
+export async function getSwapStatus(
+  query: SwapStatusQuery,
+  signal?: AbortSignal,
+): Promise<SwapRecord> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (typeof value === "string" && value.trim() !== "") {
+      params.set(key, value.trim());
+    }
+  }
+  return request<SwapRecord>(`/v1/swap/status?${params.toString()}`, { signal });
+}
+
+export async function getSwapHistory(
+  address: string,
+  limit = 20,
+  signal?: AbortSignal,
+): Promise<SwapRecord[]> {
+  const params = new URLSearchParams({ address, limit: String(limit) });
+  const data = await request<{ swaps: SwapRecord[] }>(
+    `/v1/swap/history?${params.toString()}`,
+    { signal },
+  );
+  return data.swaps ?? [];
 }
 
 export function isAbortError(error: unknown): boolean {

@@ -13,6 +13,7 @@ func main() {
 	quoteProvider = runProviderSelfCheck(quoteProvider)
 
 	crossChainAggregator = newCrossChainAggregatorFromEnv()
+	trackingService = newTrackingServiceFromEnv()
 
 	http.HandleFunc("/", withCORS(rootHandler))
 	http.HandleFunc("/healthz", withCORS(healthzHandler))
@@ -25,6 +26,9 @@ func main() {
 	http.HandleFunc("/v1/tokens", withCORS(tokensV2Handler))
 	http.HandleFunc("/v1/quotes", withCORS(quotesV2Handler))
 	http.HandleFunc("/v1/swap/build", withCORS(swapBuildHandler))
+	http.HandleFunc("/v1/swap/track", withCORS(swapTrackHandler))
+	http.HandleFunc("/v1/swap/status", withCORS(swapStatusHandler))
+	http.HandleFunc("/v1/swap/history", withCORS(swapHistoryHandler))
 
 	addr := ":8081"
 	srv := &http.Server{

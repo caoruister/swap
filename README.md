@@ -264,6 +264,9 @@ The HTTP backend exposes a chain-aware API that is the foundation for the Web UI
 - `GET /v1/tokens?chain_id=eip155:42161&q=usdc` — curated token registry (`chain_id`/`chain`, `q`/`search`, `symbol` filters).
 - `POST /v1/quotes` — unified quote request and normalized quote response.
 - `POST /v1/swap/build` — build an executable transaction (and optional ERC20 approval) for a selected quote provider. EVM source chains only.
+- `POST /v1/swap/track` — register a broadcast swap for status tracking and wallet history.
+- `GET /v1/swap/status` — normalized cross-chain status from the selected provider (LI.FI or Rango).
+- `GET /v1/swap/history?address=0x...` — recent tracked swaps for a sender address.
 - `SWAP_CORS_ORIGINS=http://localhost:3000,https://app.example.com` — optional browser CORS allowlist (comma-separated, or `*`). Not required when the frontend proxies `/api/*` to the Go API.
 
 Example request:
@@ -356,13 +359,47 @@ Response highlights:
 - `transaction` — unsigned EVM transaction (`to`, `value`, `data`, optional gas fields, `chain_id`).
 - `approval` — present for ERC20 source tokens when the provider requires an allowance; contains `token`, `spender` and an approval `transaction`.
 - `amount_out_min` — minimum received after slippage.
-- Execution scope: EVM source chains only; Solana/Bitcoin source signing, WalletConnect and status tracking are tracked for later milestones (V0.4+).
+- Execution scope: EVM source chains only; Solana/Bitcoin source signing and WalletConnect are tracked for later milestones.
+
+### Swap tracking and history (V0.4)
+
+After a swap transaction is confirmed on the source chain, the Web UI registers it with `POST /v1/swap/track`, then polls `GET /v1/swap/status?id=...` while the transfer is active. The backend maps provider-specific responses into one normalized shape (`not_found`, `pending`, `done`, `failed`, `unknown`) with substatus, error, source/destination transaction details, explorer links and recovery/diagnosis URLs.
+
+- **LI.FI**: `GET /v1/status?txHash=...&fromChain=...&toChain=...&bridge=...`; a `404`/`NOT_FOUND` response is treated as `not_found`, not a failure.
+- **Rango**: `GET /basic/status?requestId=...&txId=...&apiKey=...`; the raw Rango `requestId` from `/basic/swap` is stored as `provider_request_id` on the build response and tracking record.
+- **History**: records are stored by sender address. Set `SWAP_TRACKING_FILE=/path/to/tracking.json` for file-backed persistence across restarts; leave empty for in-memory storage. Docker Compose sets `/var/lib/swap/tracking.json` on the `swap-tracking` named volume. History contains public wallet addresses and transaction hashes; no private keys or signatures are stored.
+
+Example tracking flow:
+
+```bash
+# after broadcasting the swap transaction
+curl -s http://127.0.0.1:8081/v1/swap/track \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "provider": "lifi",
+    "tx_hash": "0xSourceTxHash",
+    "bridge": "mayan",
+    "sender": "0xYourEvmAddress",
+    "recipient": "YourDestinationAddress",
+    "from_chain_id": "eip155:42161",
+    "to_chain_id": "solana",
+    "from_token": {"chain_id":"eip155:42161","address":"native","symbol":"ETH","decimals":18},
+    "to_token": {"chain_id":"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp","address":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","symbol":"USDC","decimals":6},
+    "amount_in": "0.1",
+    "amount_out": "146.39"
+  }'
+
+curl -s 'http://127.0.0.1:8081/v1/swap/status?id=swp-...'
+curl -s 'http://127.0.0.1:8081/v1/swap/history?address=0xYourEvmAddress'
+```
+
+Status queries are stateless when `id` is omitted (provide `provider` + `tx_hash`, plus `provider_request_id` for Rango). The frontend shows recent swaps, polls active transfers with bounded retries, and displays failure details and recovery links when available.
 
 Chain ids accepted by the API include CAIP-2 (`eip155:1`, `eip155:42161`, `solana:...`, `bip122:...`), numeric EVM ids (`1`, `42161`, `8453`, ...), and common aliases (`ethereum`, `arbitrum`, `base`, `bsc`, `polygon`, `optimism`, `solana`, `bitcoin`).
 
 ## Web Frontend (Next.js)
 
-The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193) and non-custodial transaction execution for executable cross-chain quotes (LI.FI and Rango). For non-EVM destinations, enter the recipient address manually; EVM destinations default to the connected wallet.
+The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193), non-custodial transaction execution for executable cross-chain quotes (LI.FI and Rango), and a Recent swaps history panel with live cross-chain status polling, explorer links and failure/recovery details. For non-EVM destinations, enter the recipient address manually; EVM destinations default to the connected wallet.
 
 Local run:
 
@@ -400,6 +437,7 @@ docker compose up --build
 - Go API: <http://localhost:8081> (health: `/healthz`)
 - The frontend proxies `/api/*` to the `api` service (`http://api:8081`) through the Next.js rewrite baked at image build time.
 - Defaults in Compose use `SWAP_QUOTE_PROVIDER=mock` and `SWAP_COINS_SOURCE=static` for an offline-friendly demo with live LI.FI cross-chain quotes. Configure real DEX keys (`SWAP_0X_API_KEY`, `SWAP_1INCH_API_KEY`, ...) and `SWAP_QUOTE_PROVIDER` for real same-chain quotes. Set `SWAP_RANGO_API_KEY` to add Rango.
+- Swap history is persisted in the `swap-tracking` named volume at `/var/lib/swap/tracking.json` (`SWAP_TRACKING_FILE` can override it).
 - Override ports with `API_PORT` and `FRONTEND_PORT`. Both services have healthchecks and `restart: unless-stopped`.
 
 ## Continuous Integration

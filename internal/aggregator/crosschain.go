@@ -25,6 +25,12 @@ type SwapBuilder interface {
 	BuildSwap(ctx context.Context, req models.SwapBuildRequest, fromChain chains.Chain, toChain chains.Chain, fromToken tokens.Token, toToken tokens.Token) (models.SwapBuildResponse, []string, error)
 }
 
+// StatusProvider is implemented by providers that can report cross-chain
+// transfer status.
+type StatusProvider interface {
+	GetStatus(ctx context.Context, req models.SwapStatusRequest) (models.SwapStatusResponse, error)
+}
+
 // NamedProvider binds a provider to a stable name used in warnings and logs.
 type NamedProvider struct {
 	Name     string
@@ -60,34 +66,59 @@ func (a *CrossChainAggregator) Providers() []string {
 	return out
 }
 
-// BuildSwap asks the named provider to build unsigned approval/swap
-// transactions with real wallet addresses.
-func (a *CrossChainAggregator) BuildSwap(ctx context.Context, providerName string, req models.SwapBuildRequest, fromChain chains.Chain, toChain chains.Chain, fromToken tokens.Token, toToken tokens.Token) (models.SwapBuildResponse, []string, error) {
+func (a *CrossChainAggregator) providerByName(name string) (NamedProvider, error) {
 	if a == nil || len(a.providers) == 0 {
-		return models.SwapBuildResponse{}, nil, fmt.Errorf("no cross-chain providers configured")
+		return NamedProvider{}, fmt.Errorf("no cross-chain providers configured")
 	}
-	name := strings.TrimSpace(providerName)
+	name = strings.TrimSpace(name)
 	if name == "" {
-		return models.SwapBuildResponse{}, nil, fmt.Errorf("provider is required")
+		return NamedProvider{}, fmt.Errorf("provider is required")
 	}
 	for _, np := range a.providers {
 		providerKey := np.Name
 		if providerKey == "" && np.Provider != nil {
 			providerKey = np.Provider.Name()
 		}
-		if !strings.EqualFold(providerKey, name) {
-			continue
+		if strings.EqualFold(providerKey, name) {
+			return np, nil
 		}
-		if np.Provider == nil {
-			return models.SwapBuildResponse{}, nil, fmt.Errorf("provider %s is not configured", name)
-		}
-		builder, ok := np.Provider.(SwapBuilder)
-		if !ok {
-			return models.SwapBuildResponse{}, nil, fmt.Errorf("provider %s does not support swap building", name)
-		}
-		return builder.BuildSwap(ctx, req, fromChain, toChain, fromToken, toToken)
 	}
-	return models.SwapBuildResponse{}, nil, fmt.Errorf("unknown cross-chain provider %q", name)
+	return NamedProvider{}, fmt.Errorf("unknown cross-chain provider %q", name)
+}
+
+// BuildSwap asks the named provider to build unsigned approval/swap
+// transactions with real wallet addresses.
+func (a *CrossChainAggregator) BuildSwap(ctx context.Context, providerName string, req models.SwapBuildRequest, fromChain, toChain chains.Chain, fromToken, toToken tokens.Token) (models.SwapBuildResponse, []string, error) {
+	np, err := a.providerByName(providerName)
+	if err != nil {
+		return models.SwapBuildResponse{}, nil, err
+	}
+	name := strings.TrimSpace(providerName)
+	if np.Provider == nil {
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("provider %s is not configured", name)
+	}
+	builder, ok := np.Provider.(SwapBuilder)
+	if !ok {
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("provider %s does not support swap building", name)
+	}
+	return builder.BuildSwap(ctx, req, fromChain, toChain, fromToken, toToken)
+}
+
+// GetStatus asks the named provider for the latest transfer status.
+func (a *CrossChainAggregator) GetStatus(ctx context.Context, providerName string, req models.SwapStatusRequest) (models.SwapStatusResponse, error) {
+	np, err := a.providerByName(providerName)
+	if err != nil {
+		return models.SwapStatusResponse{}, err
+	}
+	name := strings.TrimSpace(providerName)
+	if np.Provider == nil {
+		return models.SwapStatusResponse{}, fmt.Errorf("provider %s is not configured", name)
+	}
+	tracker, ok := np.Provider.(StatusProvider)
+	if !ok {
+		return models.SwapStatusResponse{}, fmt.Errorf("provider %s does not support status tracking", name)
+	}
+	return tracker.GetStatus(ctx, req)
 }
 
 // HasProviders reports whether any cross-chain provider is configured.

@@ -152,6 +152,8 @@ export interface SwapBuildResponse {
   provider: string;
   provider_type: string;
   quote_id?: string;
+  provider_request_id?: string;
+  bridge?: string;
   from_chain_id: string;
   to_chain_id: string;
   from_token: TokenRef;
@@ -166,4 +168,100 @@ export interface SwapBuildResponse {
   expires_at?: string;
   warnings?: string[];
   raw?: unknown;
+}
+
+
+export type SwapLifecycleStatus =
+  | "not_found"
+  | "pending"
+  | "done"
+  | "failed"
+  | "unknown";
+
+export interface TransactionStatus {
+  chain_id?: string;
+  tx_hash?: string;
+  tx_link?: string;
+  amount?: string;
+  amount_base_units?: string;
+  token_address?: string;
+  token_symbol?: string;
+  token_decimals?: number;
+  timestamp?: number;
+}
+
+export interface ExplorerLink {
+  url: string;
+  description?: string;
+}
+
+export interface OutputStatus {
+  amount?: string;
+  amount_base_units?: string;
+  token_address?: string;
+  token_symbol?: string;
+  token_decimals?: number;
+  chain_id?: string;
+  type?: string;
+}
+
+export interface SwapStatusResponse {
+  id?: string;
+  provider: string;
+  tx_hash: string;
+  provider_request_id?: string;
+  bridge?: string;
+  from_chain_id?: string;
+  to_chain_id?: string;
+  status: SwapLifecycleStatus | string;
+  substatus?: string;
+  substatus_message?: string;
+  error?: string;
+  tool?: string;
+  sending?: TransactionStatus;
+  receiving?: TransactionStatus;
+  explorer_urls?: ExplorerLink[];
+  diagnosis_url?: string;
+  output?: OutputStatus;
+  updated_at?: string;
+}
+
+export interface SwapTrackRequest {
+  provider: string;
+  tx_hash: string;
+  approval_tx_hash?: string;
+  provider_request_id?: string;
+  bridge?: string;
+  sender: string;
+  recipient: string;
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: TokenRef;
+  to_token: TokenRef;
+  amount_in: string;
+  amount_out: string;
+  amount_out_min?: string;
+}
+
+export interface SwapStatusQuery {
+  id?: string;
+  provider?: string;
+  tx_hash?: string;
+  provider_request_id?: string;
+  bridge?: string;
+  from_chain_id?: string;
+  to_chain_id?: string;
+}
+
+export interface SwapRecord extends SwapStatusResponse {
+  id: string;
+  approval_tx_hash?: string;
+  sender?: string;
+  recipient?: string;
+  from_token?: TokenRef;
+  to_token?: TokenRef;
+  amount_in?: string;
+  amount_out?: string;
+  amount_out_min?: string;
+  created_at?: string;
 }

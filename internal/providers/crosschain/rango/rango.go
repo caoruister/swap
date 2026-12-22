@@ -568,23 +568,24 @@ func (p *Provider) BuildSwap(ctx context.Context, req models.SwapBuildRequest, f
 	}
 
 	build := models.SwapBuildResponse{
-		Provider:     "rango",
-		ProviderType: "crosschain",
-		QuoteID:      id,
-		FromChainID:  fromChain.ID,
-		ToChainID:    toChain.ID,
-		FromToken:    tokenRef(fromToken),
-		ToToken:      tokenRef(toToken),
-		Sender:       sender,
-		Recipient:    recipient,
-		AmountIn:     amountIn,
-		AmountOut:    amountOut,
-		AmountOutMin: amountOutMin,
-		Approval:     approval,
-		Transaction:  txPayload,
-		ExpiresAt:    &expires,
-		Warnings:     warnings,
-		Raw:          append(json.RawMessage(nil), body...),
+		Provider:          "rango",
+		ProviderType:      "crosschain",
+		QuoteID:           id,
+		ProviderRequestID: strings.TrimSpace(out.RequestID),
+		FromChainID:       fromChain.ID,
+		ToChainID:         toChain.ID,
+		FromToken:         tokenRef(fromToken),
+		ToToken:           tokenRef(toToken),
+		Sender:            sender,
+		Recipient:         recipient,
+		AmountIn:          amountIn,
+		AmountOut:         amountOut,
+		AmountOutMin:      amountOutMin,
+		Approval:          approval,
+		Transaction:       txPayload,
+		ExpiresAt:         &expires,
+		Warnings:          warnings,
+		Raw:               append(json.RawMessage(nil), body...),
 	}
 	return build, warnings, nil
 }
@@ -887,4 +888,203 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+type rangoStatusExplorer struct {
+	URL         string `json:"url"`
+	Description string `json:"description"`
+}
+
+type rangoStatusOutput struct {
+	Amount        string     `json:"amount"`
+	ReceivedToken rangoToken `json:"receivedToken"`
+	Type          string     `json:"type"`
+}
+
+type rangoBridgeData struct {
+	SrcChainID        flexInt `json:"srcChainId"`
+	DestChainID       flexInt `json:"destChainId"`
+	SrcToken          string  `json:"srcToken"`
+	DestToken         string  `json:"destToken"`
+	SrcTokenAmt       string  `json:"srcTokenAmt"`
+	DestTokenAmt      string  `json:"destTokenAmt"`
+	SrcTokenDecimals  flexInt `json:"srcTokenDecimals"`
+	DestTokenDecimals flexInt `json:"destTokenDecimals"`
+	SrcTxHash         string  `json:"srcTxHash"`
+	DestTxHash        string  `json:"destTxHash"`
+}
+
+type rangoStatusResponse struct {
+	Status       string                `json:"status"`
+	Error        string                `json:"error"`
+	ExplorerURL  []rangoStatusExplorer `json:"explorerUrl"`
+	DiagnosisURL string                `json:"diagnosisUrl"`
+	Output       *rangoStatusOutput    `json:"output"`
+	BridgeData   *rangoBridgeData      `json:"bridgeData"`
+}
+
+// GetStatus queries Rango Basic API for the status of a swap transaction.
+func (p *Provider) GetStatus(ctx context.Context, req models.SwapStatusRequest) (models.SwapStatusResponse, error) {
+	if p.apiKey == "" {
+		return models.SwapStatusResponse{}, fmt.Errorf("rango: API key required (set SWAP_RANGO_API_KEY)")
+	}
+	requestID := strings.TrimSpace(req.ProviderRequestID)
+	if requestID == "" {
+		return models.SwapStatusResponse{}, fmt.Errorf("rango: provider_request_id is required for status (requestId from /basic/swap)")
+	}
+	txID := strings.TrimSpace(req.TxHash)
+	if txID == "" {
+		return models.SwapStatusResponse{}, fmt.Errorf("rango: tx_hash is required for status")
+	}
+
+	params := url.Values{}
+	params.Set("requestId", requestID)
+	params.Set("txId", txID)
+	params.Set("apiKey", p.apiKey)
+
+	requestURL := p.baseURL + "/basic/status?" + params.Encode()
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
+	if err != nil {
+		return models.SwapStatusResponse{}, err
+	}
+	httpReq.Header.Set("Accept", "application/json")
+	httpReq.Header.Set("User-Agent", userAgent)
+
+	resp, err := p.client.Do(httpReq)
+	if err != nil {
+		return models.SwapStatusResponse{}, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return models.SwapStatusResponse{}, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		var er rangoQuoteResponse
+		_ = json.Unmarshal(body, &er)
+		msg := strings.TrimSpace(er.Error)
+		if msg == "" {
+			msg = strings.TrimSpace(string(body))
+			if len(msg) > 200 {
+				msg = msg[:200] + "..."
+			}
+		}
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return models.SwapStatusResponse{}, fmt.Errorf("rango: rate limited (status 429): %s", msg)
+		}
+		return models.SwapStatusResponse{}, fmt.Errorf("rango status error status=%d code=%d message=%s", resp.StatusCode, er.ErrorCode, msg)
+	}
+
+	var out rangoStatusResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		return models.SwapStatusResponse{}, fmt.Errorf("rango: invalid status JSON: %w", err)
+	}
+	rawStatus := strings.TrimSpace(out.Status)
+	status := normalizeRangoStatus(rawStatus)
+	if status == models.SwapStatusUnknown && strings.TrimSpace(out.Error) != "" {
+		status = models.SwapStatusFailed
+	}
+	result := models.SwapStatusResponse{
+		Provider:          "rango",
+		TxHash:            txID,
+		ProviderRequestID: requestID,
+		FromChainID:       strings.TrimSpace(req.FromChainID),
+		ToChainID:         strings.TrimSpace(req.ToChainID),
+		Status:            status,
+		Substatus:         strings.ToLower(rawStatus),
+		Error:             strings.TrimSpace(out.Error),
+		DiagnosisURL:      strings.TrimSpace(out.DiagnosisURL),
+		UpdatedAt:         time.Now().UTC(),
+		Raw:               append(json.RawMessage(nil), body...),
+	}
+	for _, link := range out.ExplorerURL {
+		if url := strings.TrimSpace(link.URL); url != "" {
+			result.ExplorerURLs = append(result.ExplorerURLs, models.ExplorerLink{
+				URL:         url,
+				Description: strings.TrimSpace(link.Description),
+			})
+		}
+	}
+	if out.Output != nil {
+		output := &models.OutputStatus{
+			AmountBaseUnits: strings.TrimSpace(out.Output.Amount),
+			TokenAddress:    strings.TrimSpace(out.Output.ReceivedToken.Address),
+			TokenSymbol:     strings.TrimSpace(out.Output.ReceivedToken.Symbol),
+			TokenDecimals:   out.Output.ReceivedToken.Decimals,
+			Type:            strings.TrimSpace(out.Output.Type),
+		}
+		if out.Output.ReceivedToken.Blockchain != "" {
+			output.ChainID = chainIDFromRango(out.Output.ReceivedToken.Blockchain)
+		}
+		if output.AmountBaseUnits != "" && out.Output.ReceivedToken.Decimals >= 0 {
+			if normalized, err := pricing.BaseUnitsToDecimal(output.AmountBaseUnits, out.Output.ReceivedToken.Decimals); err == nil {
+				output.Amount = normalized
+			}
+		}
+		result.Output = output
+	}
+	if bd := out.BridgeData; bd != nil {
+		sending := &models.TransactionStatus{
+			ChainID:         rangoBridgeChainID(bd.SrcChainID, req.FromChainID),
+			TxHash:          firstNonEmpty(strings.TrimSpace(bd.SrcTxHash), txID),
+			AmountBaseUnits: strings.TrimSpace(bd.SrcTokenAmt),
+			TokenAddress:    strings.TrimSpace(bd.SrcToken),
+			TokenDecimals:   int(bd.SrcTokenDecimals),
+		}
+		if sending.AmountBaseUnits != "" && sending.TokenDecimals >= 0 {
+			if normalized, err := pricing.BaseUnitsToDecimal(sending.AmountBaseUnits, sending.TokenDecimals); err == nil {
+				sending.Amount = normalized
+			}
+		}
+		result.Sending = sending
+
+		receiving := &models.TransactionStatus{
+			ChainID:         rangoBridgeChainID(bd.DestChainID, req.ToChainID),
+			TxHash:          strings.TrimSpace(bd.DestTxHash),
+			AmountBaseUnits: strings.TrimSpace(bd.DestTokenAmt),
+			TokenAddress:    strings.TrimSpace(bd.DestToken),
+			TokenDecimals:   int(bd.DestTokenDecimals),
+		}
+		if receiving.AmountBaseUnits != "" && receiving.TokenDecimals >= 0 {
+			if normalized, err := pricing.BaseUnitsToDecimal(receiving.AmountBaseUnits, receiving.TokenDecimals); err == nil {
+				receiving.Amount = normalized
+			}
+		}
+		if result.Output != nil {
+			receiving.TokenSymbol = result.Output.TokenSymbol
+		}
+		if receiving.TxHash != "" || receiving.AmountBaseUnits != "" {
+			result.Receiving = receiving
+		}
+	}
+	if result.Sending == nil {
+		result.Sending = &models.TransactionStatus{
+			ChainID: strings.TrimSpace(req.FromChainID),
+			TxHash:  txID,
+		}
+	}
+	return result, nil
+}
+
+func normalizeRangoStatus(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "running":
+		return models.SwapStatusPending
+	case "success":
+		return models.SwapStatusDone
+	case "failed":
+		return models.SwapStatusFailed
+	default:
+		return models.SwapStatusUnknown
+	}
+}
+
+func rangoBridgeChainID(id flexInt, fallback string) string {
+	if int(id) > 0 {
+		if chain, ok := chains.ByEVMChainID(strconv.Itoa(int(id))); ok {
+			return chain.ID
+		}
+		return strconv.Itoa(int(id))
+	}
+	return strings.TrimSpace(fallback)
 }

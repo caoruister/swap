@@ -575,6 +575,9 @@ func TestBuildSwapNative(t *testing.T) {
 	if resp.Provider != "lifi" || resp.ProviderType != "crosschain" {
 		t.Fatalf("provider = %+v", resp)
 	}
+	if resp.Bridge != "mayan" {
+		t.Fatalf("Bridge = %q want mayan", resp.Bridge)
+	}
 	if resp.AmountOut != "146.397573" || resp.AmountOutMin != "145.665585" {
 		t.Fatalf("amounts = %+v", resp)
 	}
@@ -670,4 +673,134 @@ func TestBuildSwapChainMismatch(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "does not match source chain") {
 		t.Fatalf("chain mismatch error = %v", err)
 	}
+}
+
+func TestGetStatusDone(t *testing.T) {
+	const statusBody = `{
+	  "sending": {
+	    "txHash": "0xsrc",
+	    "txLink": "https://arbiscan.io/tx/0xsrc",
+	    "amount": "100000000000000000",
+	    "token": {"address":"0x0000000000000000000000000000000000000000","symbol":"ETH","decimals":18,"chainId":42161},
+	    "chainId": 42161,
+	    "timestamp": 1720545119
+	  },
+	  "receiving": {
+	    "txHash": "0xdst",
+	    "txLink": "https://solscan.io/tx/0xdst",
+	    "amount": "146397573",
+	    "token": {"address":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","symbol":"USDC","decimals":6,"chainId":1151111081099710},
+	    "chainId": 1151111081099710,
+	    "timestamp": 1720545999
+	  },
+	  "tool": "mayan",
+	  "status": "DONE",
+	  "substatus": "COMPLETED",
+	  "substatusMessage": "The transfer is complete.",
+	  "lifiExplorerLink": "https://scan.li.fi/tx/0xsrc"
+	}`
+	var gotQuery map[string]string
+	var gotKey string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/status" {
+			t.Errorf("path = %q want /v1/status", r.URL.Path)
+		}
+		gotQuery = map[string]string{}
+		for k := range r.URL.Query() {
+			gotQuery[k] = r.URL.Query().Get(k)
+		}
+		gotKey = r.Header.Get("x-lifi-api-key")
+		_, _ = w.Write([]byte(statusBody))
+	}))
+	defer srv.Close()
+
+	p := New(Config{BaseURL: srv.URL, APIKey: "lifi-key"})
+	resp, err := p.GetStatus(context.Background(), models.SwapStatusRequest{
+		Provider:    "lifi",
+		TxHash:      "0xsrc",
+		Bridge:      "mayan",
+		FromChainID: "eip155:42161",
+		ToChainID:   "solana",
+	})
+	if err != nil {
+		t.Fatalf("GetStatus: %v", err)
+	}
+	if gotQuery["txHash"] != "0xsrc" || gotQuery["bridge"] != "mayan" {
+		t.Fatalf("query = %v", gotQuery)
+	}
+	if gotQuery["fromChain"] != "42161" || gotQuery["toChain"] != "1151111081099710" {
+		t.Fatalf("chain query = %v", gotQuery)
+	}
+	if gotKey != "lifi-key" {
+		t.Fatalf("api key header = %q", gotKey)
+	}
+	if resp.Status != models.SwapStatusDone || resp.Substatus != "COMPLETED" || resp.Tool != "mayan" {
+		t.Fatalf("status = %+v", resp)
+	}
+	if resp.Sending == nil || resp.Sending.Amount != "0.1" || resp.Sending.ChainID != "eip155:42161" || resp.Sending.TxHash != "0xsrc" {
+		t.Fatalf("sending = %+v", resp.Sending)
+	}
+	if resp.Receiving == nil || resp.Receiving.Amount != "146.397573" || resp.Receiving.ChainID != "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" || resp.Receiving.TxHash != "0xdst" {
+		t.Fatalf("receiving = %+v", resp.Receiving)
+	}
+	if resp.Output == nil || resp.Output.Amount != "146.397573" || resp.Output.TokenSymbol != "USDC" {
+		t.Fatalf("output = %+v", resp.Output)
+	}
+	if len(resp.ExplorerURLs) != 1 || resp.ExplorerURLs[0].URL != "https://scan.li.fi/tx/0xsrc" {
+		t.Fatalf("explorer_urls = %+v", resp.ExplorerURLs)
+	}
+}
+
+func TestGetStatusPendingAndNotFound(t *testing.T) {
+	t.Run("pending", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"status":"PENDING","substatus":"WAIT_DESTINATION_TRANSACTION","substatusMessage":"Waiting for bridge","tool":"mayan"}`))
+		}))
+		defer srv.Close()
+		p := New(Config{BaseURL: srv.URL})
+		resp, err := p.GetStatus(context.Background(), models.SwapStatusRequest{TxHash: "0xsrc"})
+		if err != nil {
+			t.Fatalf("GetStatus: %v", err)
+		}
+		if resp.Status != models.SwapStatusPending || resp.Substatus != "WAIT_DESTINATION_TRANSACTION" || resp.SubstatusMessage != "Waiting for bridge" {
+			t.Fatalf("resp = %+v", resp)
+		}
+	})
+
+	t.Run("404 not found", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"transaction not found","code":1003}`))
+		}))
+		defer srv.Close()
+		p := New(Config{BaseURL: srv.URL})
+		resp, err := p.GetStatus(context.Background(), models.SwapStatusRequest{TxHash: "0xunknown"})
+		if err != nil {
+			t.Fatalf("GetStatus: %v", err)
+		}
+		if resp.Status != models.SwapStatusNotFound || resp.Substatus != "NOT_FOUND" {
+			t.Fatalf("resp = %+v", resp)
+		}
+	})
+
+	t.Run("error status", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"message":"malformed tx hash","code":1011}`))
+		}))
+		defer srv.Close()
+		p := New(Config{BaseURL: srv.URL})
+		_, err := p.GetStatus(context.Background(), models.SwapStatusRequest{TxHash: "bad"})
+		if err == nil || !strings.Contains(err.Error(), "malformed tx hash") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+
+	t.Run("missing tx hash", func(t *testing.T) {
+		p := New(Config{BaseURL: "http://127.0.0.1:1"})
+		_, err := p.GetStatus(context.Background(), models.SwapStatusRequest{})
+		if err == nil || !strings.Contains(err.Error(), "tx_hash is required") {
+			t.Fatalf("error = %v", err)
+		}
+	})
 }

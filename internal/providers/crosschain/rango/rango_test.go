@@ -541,6 +541,9 @@ func TestBuildSwapSuccess(t *testing.T) {
 	if resp.Provider != "rango" || resp.ProviderType != "crosschain" || resp.QuoteID != "rango-swap-123" {
 		t.Fatalf("resp identity = %+v", resp)
 	}
+	if resp.ProviderRequestID != "swap-123" {
+		t.Fatalf("ProviderRequestID = %q want swap-123", resp.ProviderRequestID)
+	}
 	if resp.AmountOut != "146.397573" || resp.AmountOutMin != "145.665585" {
 		t.Fatalf("amounts = %+v", resp)
 	}
@@ -667,6 +670,137 @@ func TestBuildSwapErrors(t *testing.T) {
 		p := New(Config{BaseURL: "http://127.0.0.1:1", APIKey: "k"})
 		_, _, err := p.BuildSwap(context.Background(), req, toChain, fromChain, toToken, fromToken)
 		if err == nil || !strings.Contains(err.Error(), "EVM source") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+}
+
+func TestGetStatusSuccess(t *testing.T) {
+	const statusBody = `{
+	  "status": "success",
+	  "explorerUrl": [
+	    {"url":"https://arbiscan.io/tx/0xsrc","description":"Inbound"},
+	    {"url":"https://basescan.org/tx/0xdst","description":"Outbound"}
+	  ],
+	  "output": {
+	    "amount": "13550000000000000",
+	    "receivedToken": {"blockchain":"BASE","symbol":"ETH","address":null,"decimals":18},
+	    "type": "DESIRED_OUTPUT"
+	  },
+	  "bridgeData": {
+	    "srcChainId": 42161,
+	    "destChainId": 8453,
+	    "srcToken": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+	    "destToken": "",
+	    "srcTokenAmt": "20000000",
+	    "destTokenAmt": "13550000000000000",
+	    "srcTokenDecimals": 6,
+	    "destTokenDecimals": 18,
+	    "srcTxHash": "0xsrc",
+	    "destTxHash": "0xdst"
+	  }
+	}`
+	var gotQuery map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/basic/status" {
+			t.Errorf("path = %q want /basic/status", r.URL.Path)
+		}
+		gotQuery = map[string]string{}
+		for k := range r.URL.Query() {
+			gotQuery[k] = r.URL.Query().Get(k)
+		}
+		_, _ = w.Write([]byte(statusBody))
+	}))
+	defer srv.Close()
+
+	p := New(Config{BaseURL: srv.URL, APIKey: "rango-key"})
+	resp, err := p.GetStatus(context.Background(), models.SwapStatusRequest{
+		Provider:          "rango",
+		TxHash:            "0xsrc",
+		ProviderRequestID: "req-123",
+		FromChainID:       "eip155:42161",
+		ToChainID:         "eip155:8453",
+	})
+	if err != nil {
+		t.Fatalf("GetStatus: %v", err)
+	}
+	if gotQuery["requestId"] != "req-123" || gotQuery["txId"] != "0xsrc" || gotQuery["apiKey"] != "rango-key" {
+		t.Fatalf("query = %v", gotQuery)
+	}
+	if resp.Status != models.SwapStatusDone || resp.Error != "" || resp.ProviderRequestID != "req-123" {
+		t.Fatalf("resp = %+v", resp)
+	}
+	if resp.Output == nil || resp.Output.Amount != "0.01355" || resp.Output.TokenSymbol != "ETH" || resp.Output.ChainID != "eip155:8453" {
+		t.Fatalf("output = %+v", resp.Output)
+	}
+	if resp.Sending == nil || resp.Sending.Amount != "20" || resp.Sending.TxHash != "0xsrc" || resp.Sending.ChainID != "eip155:42161" || resp.Sending.TokenSymbol != "" {
+		t.Fatalf("sending = %+v", resp.Sending)
+	}
+	if resp.Receiving == nil || resp.Receiving.Amount != "0.01355" || resp.Receiving.TxHash != "0xdst" || resp.Receiving.TokenSymbol != "ETH" {
+		t.Fatalf("receiving = %+v", resp.Receiving)
+	}
+	if len(resp.ExplorerURLs) != 2 || resp.ExplorerURLs[0].Description != "Inbound" {
+		t.Fatalf("explorer_urls = %+v", resp.ExplorerURLs)
+	}
+}
+
+func TestGetStatusRunningAndFailed(t *testing.T) {
+	t.Run("running", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"status":"running"}`))
+		}))
+		defer srv.Close()
+		p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+		resp, err := p.GetStatus(context.Background(), models.SwapStatusRequest{TxHash: "0xtx", ProviderRequestID: "req"})
+		if err != nil {
+			t.Fatalf("GetStatus: %v", err)
+		}
+		if resp.Status != models.SwapStatusPending || resp.Substatus != "running" {
+			t.Fatalf("resp = %+v", resp)
+		}
+		if resp.Sending == nil || resp.Sending.TxHash != "0xtx" {
+			t.Fatalf("sending = %+v", resp.Sending)
+		}
+	})
+
+	t.Run("failed with diagnosis", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"status":"failed","error":"bridge failed","diagnosisUrl":"https://example.com/diagnose"}`))
+		}))
+		defer srv.Close()
+		p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+		resp, err := p.GetStatus(context.Background(), models.SwapStatusRequest{TxHash: "0xtx", ProviderRequestID: "req"})
+		if err != nil {
+			t.Fatalf("GetStatus: %v", err)
+		}
+		if resp.Status != models.SwapStatusFailed || resp.Error != "bridge failed" || resp.DiagnosisURL != "https://example.com/diagnose" {
+			t.Fatalf("resp = %+v", resp)
+		}
+	})
+
+	t.Run("validation errors", func(t *testing.T) {
+		p := New(Config{BaseURL: "http://127.0.0.1:1", APIKey: "k"})
+		if _, err := p.GetStatus(context.Background(), models.SwapStatusRequest{TxHash: "0xtx"}); err == nil || !strings.Contains(err.Error(), "provider_request_id") {
+			t.Fatalf("missing request id error = %v", err)
+		}
+		if _, err := p.GetStatus(context.Background(), models.SwapStatusRequest{ProviderRequestID: "req"}); err == nil || !strings.Contains(err.Error(), "tx_hash") {
+			t.Fatalf("missing tx hash error = %v", err)
+		}
+		noKey := New(Config{BaseURL: "http://127.0.0.1:1"})
+		if _, err := noKey.GetStatus(context.Background(), models.SwapStatusRequest{TxHash: "0xtx", ProviderRequestID: "req"}); err == nil || !strings.Contains(err.Error(), "API key required") {
+			t.Fatalf("missing api key error = %v", err)
+		}
+	})
+
+	t.Run("http error", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"bad request","errorCode":1200}`))
+		}))
+		defer srv.Close()
+		p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+		_, err := p.GetStatus(context.Background(), models.SwapStatusRequest{TxHash: "0xtx", ProviderRequestID: "req"})
+		if err == nil || !strings.Contains(err.Error(), "bad request") {
 			t.Fatalf("error = %v", err)
 		}
 	})

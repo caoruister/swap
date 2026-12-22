@@ -3,6 +3,7 @@ package aggregator
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/lfaoro/swap/internal/chains"
@@ -113,5 +114,35 @@ func TestCrossChainAggregatorIgnoresCancellation(t *testing.T) {
 	}
 	if len(quotes) != 1 {
 		t.Fatalf("quotes = %+v, want 1", quotes)
+	}
+}
+
+type fakeStatusProvider struct {
+	fakeCrossChainProvider
+	statusFn func(ctx context.Context, req models.SwapStatusRequest) (models.SwapStatusResponse, error)
+}
+
+func (f fakeStatusProvider) GetStatus(ctx context.Context, req models.SwapStatusRequest) (models.SwapStatusResponse, error) {
+	return f.statusFn(ctx, req)
+}
+
+func TestCrossChainAggregatorGetStatus(t *testing.T) {
+	ok := fakeStatusProvider{
+		fakeCrossChainProvider: fakeCrossChainProvider{name: "lifi"},
+		statusFn: func(_ context.Context, req models.SwapStatusRequest) (models.SwapStatusResponse, error) {
+			return models.SwapStatusResponse{Provider: "lifi", TxHash: req.TxHash, Status: models.SwapStatusPending}, nil
+		},
+	}
+	a := NewCrossChainAggregator(NamedProvider{Name: "lifi", Provider: ok})
+	resp, err := a.GetStatus(context.Background(), "lifi", models.SwapStatusRequest{TxHash: "0xabc"})
+	if err != nil || resp.Status != models.SwapStatusPending || resp.TxHash != "0xabc" {
+		t.Fatalf("GetStatus = (%+v, %v)", resp, err)
+	}
+	if _, err := a.GetStatus(context.Background(), "unknown", models.SwapStatusRequest{}); err == nil || !strings.Contains(err.Error(), "unknown cross-chain provider") {
+		t.Fatalf("unknown provider error = %v", err)
+	}
+	noStatus := NewCrossChainAggregator(NamedProvider{Name: "quote-only", Provider: fakeCrossChainProvider{name: "quote-only"}})
+	if _, err := noStatus.GetStatus(context.Background(), "quote-only", models.SwapStatusRequest{}); err == nil || !strings.Contains(err.Error(), "does not support status tracking") {
+		t.Fatalf("unsupported status error = %v", err)
 	}
 }

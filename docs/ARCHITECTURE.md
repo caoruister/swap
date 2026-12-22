@@ -10,6 +10,7 @@ cmd/httpapi/                 HTTP API (package main)
   main.go                    route registration + server entry
   api_v2.go                  /v1/chains, /v1/tokens, /v1/quotes
   swap_build.go              /v1/swap/build transaction construction
+  swap_status.go             /v1/swap/track, /v1/swap/status, /v1/swap/history
   crosschain_hub.go          cross-chain provider selection from env (LI.FI default)
   http_middleware.go         optional CORS allowlist + quote headers
   types.go                   legacy quote/trade models + provider interfaces
@@ -30,15 +31,16 @@ internal/
   tokens/                    curated token registry per chain
   models/                    unified QuoteRequest / Quote / QuoteResponse
   pricing/                   exact big.Int decimal <-> base-unit helpers
-  aggregator/                cross-chain aggregator fan-out + swap build dispatch
+  aggregator/                cross-chain aggregator fan-out + build/status dispatch
   transaction/               EVM transaction/approval normalization helpers
-  providers/crosschain/lifi/   LI.FI cross-chain quote + transaction adapter
-  providers/crosschain/rango/  Rango Basic API cross-chain quote + swap adapter
+  tracking/                  swap record store (memory/JSON file) + status service
+  providers/crosschain/lifi/   LI.FI quote, transaction and status adapter
+  providers/crosschain/rango/  Rango Basic API quote, swap and status adapter
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
   app/                       page, layout, global styles
-  components/                SwapWidget, SwapPanel, QuotePanel, ExecuteSwap, WalletProvider, selectors, icons
-  hooks/                     useChains, useTokens, useQuotes (debounce + abort)
+  components/                SwapWidget, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, selectors, icons
+  hooks/                     useChains, useTokens, useQuotes (debounce + abort), useSwapHistory (polling)
   lib/                       typed API client, EIP-1193 wallet helpers, formatting
   types/                     API models
 ```
@@ -60,7 +62,8 @@ amounts, `feeUsd`, `estimatedTimeInSeconds`, `path` steps, `priceImpact` and
 provider errors). Numeric fields accept both JSON numbers and strings because
 Rango returns some numeric values as strings. Rango's Basic quote does not
 include a transaction payload; `/v1/swap/build` calls `/basic/swap` with
-`disableEstimate=true` to construct it.
+`disableEstimate=true` to construct it. The raw Rango `requestId` is preserved
+as `provider_request_id` so `/basic/status` can poll it later.
 
 ## Unified quote flow
 
@@ -85,10 +88,20 @@ include a transaction payload; `/v1/swap/build` calls `/basic/swap` with
 6. In the Web UI, the injected EIP-1193 wallet switches to the source chain,
    sends and confirms the approval transaction when present, then sends the swap
    transaction. Signing is non-custodial and keys never reach the backend.
-7. The Next.js frontend calls `/api/*`, rewritten to the Go API by
+7. After source confirmation the UI calls `POST /v1/swap/track`; the backend
+   stores a pending record keyed by sender address (optionally persisted to
+   `SWAP_TRACKING_FILE`). `GET /v1/swap/status` maps LI.FI `/v1/status` and
+   Rango `/basic/status` into a normalized lifecycle (`not_found`, `pending`,
+   `done`, `failed`, `unknown`), preserving source/destination tx details,
+   explorer links and diagnosis URLs. Active records are polled until final or
+   until the bounded retry window; failures stop polling and surface recovery
+   details.
+8. `GET /v1/swap/history?address=...` returns recent records for the connected
+   wallet. Records contain public addresses, hashes and route metadata only.
+9. The Next.js frontend calls `/api/*`, rewritten to the Go API by
    `frontend/next.config.ts`; same-origin proxy avoids browser CORS and keeps
    provider keys server-side.
-8. Responses include `X-Request-Id` for correlation with backend logs.
+10. Responses include `X-Request-Id` for correlation with backend logs.
 
 ## Models
 
@@ -103,7 +116,10 @@ include a transaction payload; `/v1/swap/build` calls `/basic/swap` with
   `best_quote_id` pointing at the best executable quote.
 - `models.SwapBuildRequest` / `models.SwapBuildResponse`: provider selection plus
   sender/recipient, returning an unsigned `TransactionPayload` and optional
-  `ApprovalPayload`.
+  `ApprovalPayload` (plus `provider_request_id`/`bridge` for tracking).
+- `models.SwapTrackRequest`, `models.SwapStatusRequest`, `models.SwapStatusResponse`,
+  `models.SwapRecord`: normalized tracking/history models with sending/receiving
+  transaction details, explorer links, output info and diagnosis URL.
 
 ## Chain and token registry
 
@@ -131,14 +147,16 @@ include a transaction payload; `/v1/swap/build` calls `/basic/swap` with
 
 - `internal/providers/crosschain/relay`, `bungee`, `thorchain`, `chainflip` — future cross-chain providers
 - `internal/providers/dex/jupiter` — Solana same-chain aggregation
-- `internal/routing`, `internal/risk`, `internal/tracking`
+- `internal/routing`, `internal/risk`
 - Solana/Bitcoin wallet signing and WalletConnect support for wallet execution
+- Server-side authentication/retention policies for shared history deployments
 
 ## Compatibility
 
 - `/v1/swaprate`, `/v1/coins`, `/v1/swaptrade`, `/v1/swapstatus/stream`,
   `/v1/healthz/providers`, `/healthz` are preserved for the TUI and existing
   clients.
-- `/v1/swaptrade` and `/v1/swapstatus/stream` remain mock implementations until
-  the tracking work (V0.4). EVM transaction execution is available through the
-  Web UI and `/v1/swap/build`.
+- `/v1/swaptrade` and `/v1/swapstatus/stream` remain legacy mock implementations;
+  EVM transaction execution is available through the Web UI and `/v1/swap/build`,
+  and cross-chain delivery tracking is available through `/v1/swap/track`,
+  `/v1/swap/status` and `/v1/swap/history`.

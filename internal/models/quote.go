@@ -160,22 +160,24 @@ type ApprovalPayload struct {
 
 // SwapBuildResponse returns the unsigned approval and swap transactions.
 type SwapBuildResponse struct {
-	RequestID    string             `json:"request_id,omitempty"`
-	Provider     string             `json:"provider"`
-	ProviderType string             `json:"provider_type"`
-	QuoteID      string             `json:"quote_id,omitempty"`
-	FromChainID  string             `json:"from_chain_id"`
-	ToChainID    string             `json:"to_chain_id"`
-	FromToken    TokenRef           `json:"from_token"`
-	ToToken      TokenRef           `json:"to_token"`
-	Sender       string             `json:"sender"`
-	Recipient    string             `json:"recipient"`
-	AmountIn     string             `json:"amount_in"`
-	AmountOut    string             `json:"amount_out"`
-	AmountOutMin string             `json:"amount_out_min,omitempty"`
-	Approval     *ApprovalPayload   `json:"approval,omitempty"`
-	Transaction  TransactionPayload `json:"transaction"`
-	ExpiresAt    *time.Time         `json:"expires_at,omitempty"`
-	Warnings     []string           `json:"warnings,omitempty"`
-	Raw          json.RawMessage    `json:"raw,omitempty"`
+	RequestID         string             `json:"request_id,omitempty"`
+	Provider          string             `json:"provider"`
+	ProviderType      string             `json:"provider_type"`
+	QuoteID           string             `json:"quote_id,omitempty"`
+	ProviderRequestID string             `json:"provider_request_id,omitempty"`
+	Bridge            string             `json:"bridge,omitempty"`
+	FromChainID       string             `json:"from_chain_id"`
+	ToChainID         string             `json:"to_chain_id"`
+	FromToken         TokenRef           `json:"from_token"`
+	ToToken           TokenRef           `json:"to_token"`
+	Sender            string             `json:"sender"`
+	Recipient         string             `json:"recipient"`
+	AmountIn          string             `json:"amount_in"`
+	AmountOut         string             `json:"amount_out"`
+	AmountOutMin      string             `json:"amount_out_min,omitempty"`
+	Approval          *ApprovalPayload   `json:"approval,omitempty"`
+	Transaction       TransactionPayload `json:"transaction"`
+	ExpiresAt         *time.Time         `json:"expires_at,omitempty"`
+	Warnings          []string           `json:"warnings,omitempty"`
+	Raw               json.RawMessage    `json:"raw,omitempty"`
 }
