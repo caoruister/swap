@@ -419,7 +419,7 @@ Response highlights:
 - `transaction` — unsigned EVM transaction (`to`, `value`, `data`, optional gas fields, `chain_id`) or a Solana transaction (`type: "solana"`, base64 `data` under `encoding: "base64"`, optional `last_valid_block_height`).
 - `approval` — present for ERC20 source tokens when the provider requires an allowance; contains `token`, `spender` and an approval `transaction`.
 - `amount_out_min` — minimum received after slippage.
-- Execution scope: EVM source chains (LI.FI/Rango/Bungee/Relay), Solana-source cross-chain swaps (LI.FI) and Solana same-chain swaps (Jupiter). Solana same-chain swaps currently send output to the connected sender wallet, so `recipient` must match `sender` (or be omitted); Bitcoin signing and WalletConnect are tracked for later milestones.
+- Execution scope: EVM source chains (LI.FI/Rango/Bungee/Relay), Solana-source cross-chain swaps (LI.FI) and Solana same-chain swaps (Jupiter). Solana same-chain swaps currently send output to the connected sender wallet, so `recipient` must match `sender` (or be omitted). WalletConnect v2 mobile wallet execution is available for EVM and Solana when `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` is configured; Bitcoin signing is tracked for a later milestone.
 
 ### Swap tracking and history (V0.4)
 
@@ -484,7 +484,9 @@ Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIF
 
 ## Web Frontend (Next.js)
 
-The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), non-custodial transaction execution for cross-chain quotes (LI.FI, Rango, Bungee and Relay, including Solana-source LI.FI routes) and Jupiter Solana same-chain swaps, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
+The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), optional WalletConnect v2 / mobile wallet connection for EVM and Solana, non-custodial transaction execution for cross-chain quotes (LI.FI, Rango, Bungee and Relay, including Solana-source LI.FI routes) and Jupiter Solana same-chain swaps, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
+
+WalletConnect is disabled unless `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` is set at build time (create a Reown/WalletConnect Cloud project and add the site origin). Both EVM and Solana WalletConnect sessions use `@walletconnect/universal-provider` with a shared in-app QR/copy-URI modal. EVM requests are adapted to EIP-1193 (including chain switching, approvals and transaction submission); Solana supports both `solana_signAndSendTransaction` and a `solana_signTransaction` + RPC broadcast fallback. Sessions are restored from WalletConnect storage on reload and can be disconnected from the header menu; injected wallet flows remain the default when available.
 
 Local run:
 

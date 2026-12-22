@@ -8,6 +8,7 @@ This runbook covers the V1.0 single-host deployment using Docker Compose and Cad
 - A host with ports `80` and `443` available (TCP; UDP `443` for HTTP/3).
 - DNS A/AAAA record for `SWAP_DOMAIN` pointing at the host.
 - Provider credentials: DEX API keys and optional cross-chain keys (LI.FI, Rango, Bungee/Socket, Relay). Jupiter runs on the public lite API by default; set `SWAP_JUPITER_API_KEY` and `SWAP_JUPITER_RPC_URL` for dedicated limits in production. To collect Solana platform fees, configure `SWAP_JUPITER_FEE_BPS` and an initialized token account in `SWAP_JUPITER_FEE_ACCOUNT`.
+- Optional WalletConnect: create a Reown/WalletConnect Cloud project for the public site origin and set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` before building. This value is public and baked into the frontend bundle; without it the UI only offers injected browser wallets.
 - Optional: an email address for Let's Encrypt if you add it to the Caddy global options.
 
 ## First deploy
@@ -22,7 +23,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 What the production stack does:
 
 - `api`: Go API on the internal network only; `SWAP_TRUST_PROXY=1` trusts the `X-Forwarded-For` set by Caddy; history is stored at `/var/lib/swap/tracking.json` on the `swap-tracking` volume; access logs are enabled.
-- `frontend`: Next.js standalone server on the internal network only, built with `NEXT_PUBLIC_SITE_URL`.
+- `frontend`: Next.js standalone server on the internal network only, built with `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SOLANA_RPC_URL` and optional `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`.
 - `caddy`: automatic HTTPS for `SWAP_DOMAIN`, HSTS, reverse proxy routing, and a `404` rule for `/metrics`.
 - No API or frontend port is published directly; public traffic enters through Caddy.
 
@@ -65,8 +66,9 @@ Before announcing the deployment, run a small real-value swap through the UI:
 6. Refresh the page and reconnect the wallet; confirm the swap history persists from `/v1/swap/history`.
 7. Repeat for a second provider/route if enabled (LI.FI, Rango, Bungee or Relay) and verify Rango/Bungee/Relay records include `provider_request_id`.
 8. Connect a funded Solana wallet, run a small Jupiter same-chain swap (for example SOL → USDC) and a small LI.FI Solana-source cross-chain swap (for example SOL → Arbitrum USDC); verify the wallet signs the versioned transaction, the Solana RPC confirms it, and Recent swaps shows source/destination tracking with a Solscan link.
-9. Verify rate limiting returns `429` with `Retry-After` after the configured threshold from a test client.
-10. Check `/metrics` internally for request counts, 5xx responses, rate-limit count and tracking record count.
+9. If WalletConnect is enabled, repeat a small EVM swap and a small Solana same-chain swap from a mobile wallet via WalletConnect; verify the QR/copy-URI modal, session restore after refresh, and Disconnect.
+10. Verify rate limiting returns `429` with `Retry-After` after the configured threshold from a test client.
+11. Check `/metrics` internally for request counts, 5xx responses, rate-limit count and tracking record count.
 
 Do not announce mainnet launch until the above passes and the external security audit items in `SECURITY.md` are reviewed.
 

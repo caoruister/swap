@@ -37,6 +37,15 @@ npm run start
 Alternatively set `NEXT_PUBLIC_API_BASE_URL` to call the Go API directly (add
 the frontend origin to `SWAP_CORS_ORIGINS`).
 
+To enable WalletConnect v2 for mobile wallets, set a Reown/WalletConnect Cloud
+project ID before starting or building:
+
+```bash
+NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=your_project_id npm run dev
+```
+
+Without it, only injected browser wallets (MetaMask, Phantom, etc.) are offered.
+
 ## Scripts
 
 - `npm run dev` — development server
@@ -49,21 +58,22 @@ the frontend origin to `SWAP_CORS_ORIGINS`).
 
 ```
 app/             App Router page, layout and global styles
-components/      SwapWidget, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, selectors, icons
+components/      SwapWidget, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable), useSwapHistory (polling)
-lib/             typed API client, EIP-1193 wallet helpers and formatting helpers
+lib/             typed API client, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
 types/           backend API models
 ```
 
 ## Scope
 
-The UI shows live quotes and route comparison, connects an injected EIP-1193 EVM
-wallet, switches to the source network, sends an approval transaction when
-required, sends the swap transaction for executable cross-chain quotes (LI.FI and
-Rango), and tracks delivery status in the Recent swaps history panel. Active
-swaps poll `/v1/swap/status` and show explorer links, failures and recovery
-guides when available. Build risk flags from the backend are shown before
-execution, and Next.js sets security headers with `X-Powered-By` disabled. EVM
-source chains are supported; non-EVM source signing is planned for a later
-milestone. Mock quotes are marked non-executable and never selected as the best
-route.
+The UI shows live quotes and route comparison, connects injected EIP-1193 EVM /
+Phantom Solana wallets or optional WalletConnect v2 wallets for EVM and Solana,
+switches to the source network, sends an approval transaction when required,
+sends the swap transaction for executable cross-chain quotes (LI.FI, Rango,
+Bungee, Relay) and Jupiter Solana swaps, and tracks delivery status in the
+Recent swaps history panel. Active swaps poll `/v1/swap/status` and show
+explorer links, failures and recovery guides when available. Build risk flags
+from the backend are shown before execution, and Next.js sets security headers
+with `X-Powered-By` disabled. EVM and Solana source signing are supported;
+Bitcoin signing is planned for a later milestone. Mock quotes are marked
+non-executable and never selected as the best route.

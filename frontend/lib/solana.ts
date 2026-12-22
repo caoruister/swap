@@ -28,17 +28,35 @@ export function isSolanaAddress(address: string): boolean {
   return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address.trim());
 }
 
-export function deserializeSolanaTransaction(base64: string): VersionedTransaction {
-  const normalized = base64.trim();
-  if (!normalized) {
-    throw new Error("Provider returned an empty Solana transaction");
+export function encodeBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
   }
+  return btoa(binary);
+}
+
+export function decodeBase64(base64: string): Uint8Array {
+  const normalized = base64.trim();
   const binary = atob(normalized);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return VersionedTransaction.deserialize(bytes);
+  return bytes;
+}
+
+export function deserializeSolanaTransaction(base64: string): VersionedTransaction {
+  const normalized = base64.trim();
+  if (!normalized) {
+    throw new Error("Provider returned an empty Solana transaction");
+  }
+  return VersionedTransaction.deserialize(decodeBase64(normalized));
+}
+
+export function serializeSolanaTransaction(transaction: VersionedTransaction): string {
+  return encodeBase64(transaction.serialize());
 }
 
 interface RpcSignatureStatus {

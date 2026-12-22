@@ -14,13 +14,21 @@ export default function SiteHeader() {
     chainId,
     connecting,
     error,
+    evmWalletKind,
+    evmWalletConnectConnecting,
+    walletConnectEnabled,
     connect,
+    connectWalletConnectEvm,
+    cancelEvmWalletConnect,
     disconnect,
     clearError,
     solanaAddress,
     solanaConnecting,
     solanaError,
+    solanaWalletKind,
     connectSolana,
+    connectSolanaWalletConnect,
+    cancelSolanaWalletConnect,
     disconnectSolana,
   } = useWallet();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -37,7 +45,7 @@ export default function SiteHeader() {
     clearError();
     const hasEvm = Boolean(getEthereumProvider());
     const hasSolana = Boolean(getSolanaProvider());
-    if (hasEvm && hasSolana) {
+    if (walletConnectEnabled || (hasEvm && hasSolana)) {
       setMenuOpen(true);
       return;
     }
@@ -100,7 +108,7 @@ export default function SiteHeader() {
         {panelOpen ? (
           <div
             role="status"
-            className="absolute right-0 z-50 mt-2 w-80 rounded-2xl border border-white/10 bg-[#0b1324] p-3 text-xs leading-relaxed text-slate-300 shadow-2xl shadow-black/60"
+            className="absolute right-0 z-50 mt-2 max-h-[75vh] w-80 overflow-y-auto rounded-2xl border border-white/10 bg-[#0b1324] p-3 text-xs leading-relaxed text-slate-300 shadow-2xl shadow-black/60"
           >
             {activeError ? (
               <div className={activeAddress ? "mb-3" : ""}>
@@ -136,9 +144,14 @@ export default function SiteHeader() {
 
             {address ? (
               <div className="rounded-xl border border-white/[0.07] bg-white/[0.03] p-2.5">
-                <p className="text-[11px] uppercase tracking-[0.16em] text-slate-500">
-                  Connected EVM wallet
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] uppercase tracking-[0.16em] text-slate-500">
+                    Connected EVM wallet
+                  </p>
+                  <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] text-slate-400">
+                    {evmWalletKind === "walletconnect" ? "WalletConnect" : "Browser"}
+                  </span>
+                </div>
                 <p className="mt-1 break-all font-mono text-[11px] text-slate-200">
                   {address}
                 </p>
@@ -164,9 +177,14 @@ export default function SiteHeader() {
                   address ? "mt-2" : ""
                 }`}
               >
-                <p className="text-[11px] uppercase tracking-[0.16em] text-slate-500">
-                  Connected Solana wallet
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] uppercase tracking-[0.16em] text-slate-500">
+                    Connected Solana wallet
+                  </p>
+                  <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] text-slate-400">
+                    {solanaWalletKind === "walletconnect" ? "WalletConnect" : "Browser"}
+                  </span>
+                </div>
                 <p className="mt-1 break-all font-mono text-[11px] text-slate-200">
                   {solanaAddress}
                 </p>
@@ -183,57 +201,98 @@ export default function SiteHeader() {
               </div>
             ) : null}
 
-            {!activeAddress && !activeError ? (
-              <div className="space-y-2">
+            {!address ? (
+              <div className={`space-y-2 ${solanaAddress && !address ? "mt-2" : ""}`}>
                 <p className="text-[11px] uppercase tracking-[0.16em] text-slate-500">
-                  Connect a wallet
+                  Connect EVM
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearError();
-                    void connect();
-                  }}
-                  className="w-full rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-white/[0.06]"
-                >
-                  Connect EVM Wallet
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearError();
-                    void connectSolana();
-                  }}
-                  className="w-full rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-white/[0.06]"
-                >
-                  Connect Solana Wallet
-                </button>
+                {Boolean(getEthereumProvider()) || !walletConnectEnabled ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearError();
+                      void connect();
+                    }}
+                    className="w-full rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-white/[0.06]"
+                  >
+                    {getEthereumProvider()
+                      ? "Connect EVM browser wallet"
+                      : "Connect EVM wallet"}
+                  </button>
+                ) : null}
+                {walletConnectEnabled ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearError();
+                      void connectWalletConnectEvm();
+                    }}
+                    disabled={evmWalletConnectConnecting}
+                    className="w-full rounded-lg border border-sky-400/30 bg-sky-400/10 px-2.5 py-1.5 text-[11px] font-medium text-sky-100 transition hover:bg-sky-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Connect EVM with WalletConnect
+                  </button>
+                ) : null}
+                {evmWalletConnectConnecting ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cancelEvmWalletConnect();
+                      clearError();
+                    }}
+                    className="w-full rounded-lg border border-rose-400/30 bg-rose-400/10 px-2.5 py-1.5 text-[11px] font-medium text-rose-200 transition hover:bg-rose-400/20"
+                  >
+                    Cancel EVM WalletConnect
+                  </button>
+                ) : null}
               </div>
             ) : null}
 
-            {activeAddress && !solanaAddress ? (
-              <button
-                type="button"
-                onClick={() => {
-                  clearError();
-                  void connectSolana();
-                }}
-                className="mt-2 w-full rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition hover:bg-white/[0.06]"
-              >
-                Connect Solana Wallet
-              </button>
-            ) : null}
-            {activeAddress && !address ? (
-              <button
-                type="button"
-                onClick={() => {
-                  clearError();
-                  void connect();
-                }}
-                className="mt-2 w-full rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition hover:bg-white/[0.06]"
-              >
-                Connect EVM Wallet
-              </button>
+            {!solanaAddress ? (
+              <div className={`space-y-2 ${!address ? "mt-3" : "mt-2"}`}>
+                <p className="text-[11px] uppercase tracking-[0.16em] text-slate-500">
+                  Connect Solana
+                </p>
+                {Boolean(getSolanaProvider()) || !walletConnectEnabled ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearError();
+                      void connectSolana();
+                    }}
+                    className="w-full rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-white/[0.06]"
+                  >
+                    {getSolanaProvider()
+                      ? "Connect Solana browser wallet"
+                      : "Connect Solana wallet"}
+                  </button>
+                ) : null}
+                {walletConnectEnabled ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearError();
+                      void connectSolanaWalletConnect();
+                    }}
+                    disabled={solanaConnecting}
+                    className="w-full rounded-lg border border-sky-400/30 bg-sky-400/10 px-2.5 py-1.5 text-[11px] font-medium text-sky-100 transition hover:bg-sky-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Connect Solana with WalletConnect
+                  </button>
+                ) : null}
+                {solanaConnecting ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cancelSolanaWalletConnect();
+                      clearError();
+                    }}
+                    className="w-full rounded-lg border border-rose-400/30 bg-rose-400/10 px-2.5 py-1.5 text-[11px] font-medium text-rose-200 transition hover:bg-rose-400/20"
+                  >
+                    Cancel Solana WalletConnect
+                  </button>
+                ) : null}
+              </div>
             ) : null}
           </div>
         ) : null}

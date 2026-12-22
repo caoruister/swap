@@ -50,9 +50,9 @@ internal/
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
   app/                       page, layout, global styles
-  components/                SwapWidget, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, selectors, icons
+  components/                SwapWidget, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
   hooks/                     useChains, useTokens, useQuotes (debounce + abort), useSwapHistory (polling)
-  lib/                       typed API client, EIP-1193/Solana wallet helpers, formatting
+  lib/                       typed API client, EIP-1193/Solana wallet helpers, WalletConnect EVM/Solana adapters, formatting
   types/                     API models
 ```
 
@@ -134,13 +134,21 @@ rejected during build. Relay's `requestId` is preserved as
    Solana chain/addresses, base64 payload size and block-height integer) and
    attaches a merged risk assessment (slippage, price impact, missing min output,
    long ETA, placeholder/mock flags). Malformed provider transactions return 502.
-7. In the Web UI, the injected EIP-1193 wallet switches to the source chain,
-   sends and confirms the approval transaction when present, then sends the swap
-   transaction. For Solana-source routes (Jupiter same-chain and LI.FI
-   cross-chain), an injected Solana wallet (`window.phantom.solana`/`window.solana`)
-   deserializes the versioned transaction, signs and broadcasts it, then polls
-   Solana RPC for confirmation. Signing is non-custodial and keys never reach
-   the backend.
+7. In the Web UI, the active EVM provider (injected EIP-1193 or WalletConnect
+   v2) switches to the source chain, sends and confirms the approval transaction
+   when present, then sends the swap transaction. For Solana-source routes
+   (Jupiter same-chain and LI.FI cross-chain), an injected Solana wallet
+   (`window.phantom.solana`/`window.solana`) or a WalletConnect v2 Solana
+   session deserializes the versioned transaction, signs and broadcasts it
+   (`solana_signAndSendTransaction`, falling back to `solana_signTransaction` +
+   Solana RPC `sendTransaction`), then polls Solana RPC for confirmation.
+   WalletConnect is enabled when `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` is baked
+   into the frontend build; both EVM and Solana use
+   `@walletconnect/universal-provider` with a shared in-app QR/copy-URI modal.
+   The EVM adapter implements EIP-1193 `request` (accounts, chain id, chain
+   switch/add, `eth_sendTransaction`, receipt lookup via the EVM RPC map), and
+   the Solana adapter handles session accounts, signing and optional RPC
+   broadcast fallback. Signing is non-custodial and keys never reach the backend.
 8. After source confirmation the UI calls `POST /v1/swap/track`; the backend
    stores a pending record keyed by sender address (optionally persisted to
    `SWAP_TRACKING_FILE`). `GET /v1/swap/status` maps LI.FI `/v1/status`, Rango
@@ -201,7 +209,9 @@ rejected during build. Relay's `requestId` is preserved as
 
 - `Dockerfile.api` builds a static Go `httpapi` binary into an Alpine runtime image.
 - `frontend/Dockerfile` builds Next.js with `output: "standalone"` and bakes
-  `API_PROXY_TARGET=http://api:8081` into the rewrite configuration.
+  `API_PROXY_TARGET=http://api:8081`, `NEXT_PUBLIC_SITE_URL`,
+  `NEXT_PUBLIC_SOLANA_RPC_URL` and optional `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`
+  into the build.
 - `docker-compose.yml` runs `api` and `frontend` with healthchecks and
   `depends_on: service_healthy`.
 - `.github/workflows/ci.yml` runs Go formatting/vet/tests/build, frontend
@@ -211,7 +221,7 @@ rejected during build. Relay's `requestId` is preserved as
 
 - `internal/providers/crosschain/thorchain`, `chainflip` — future native-asset cross-chain providers
 - `internal/routing`
-- Bitcoin wallet signing and WalletConnect support for wallet execution
+- Bitcoin wallet signing
 - Server-side authentication/retention policies for shared history deployments
 - External security audit and production TLS/edge rate-limit configuration
 
