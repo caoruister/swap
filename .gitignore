@@ -50,8 +50,10 @@
 !docs/**
 
 !.env.example
+!.env.production.example
 
 !docker-compose.yml
+!docker-compose.prod.yml
 
 !asset
 !asset/**

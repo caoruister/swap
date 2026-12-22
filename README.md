@@ -465,6 +465,16 @@ docker compose up --build
 - Compose defaults to `SWAP_RATE_LIMIT_RPM=120`, `SWAP_TRUST_PROXY=0` and `SWAP_METRICS_ENABLED=1`; override them in `.env` as needed.
 - Override ports with `API_PORT` and `FRONTEND_PORT`. Both services have healthchecks and `restart: unless-stopped`.
 
+## Production deployment
+
+Production uses Caddy for automatic TLS and edge routing (`/api/*` goes directly to the Go API, everything else to Next.js), keeps the API/frontend off the public network, blocks external `/metrics`, and persists swap history in a named volume. Copy `.env.production.example` to `.env.production`, set provider keys/fees and `SWAP_DOMAIN`, then run:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+```
+
+See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for DNS/TLS setup, mainnet small-amount acceptance, backups, monitoring, upgrades, rollback and security checklist.
+
 ## Continuous Integration
 
 `.github/workflows/ci.yml` runs on pushes to `main` and pull requests:

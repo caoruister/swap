@@ -1,0 +1,29 @@
+{$SWAP_DOMAIN:localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	@metrics path /metrics
+	handle @metrics {
+		respond "not found" 404
+	}
+
+	handle_path /api/* {
+		reverse_proxy api:8081 {
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

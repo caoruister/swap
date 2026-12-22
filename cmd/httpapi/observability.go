@@ -121,6 +121,15 @@ func withSecurityHeaders(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func accessLogEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("SWAP_ACCESS_LOG"))) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
 func withMetrics(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -130,7 +139,12 @@ func withMetrics(next http.HandlerFunc) http.HandlerFunc {
 		if status == 0 {
 			status = http.StatusOK
 		}
-		appMetrics.ObserveHTTP(r.Method, metricPath(r.URL.Path), status, time.Since(start))
+		duration := time.Since(start)
+		appMetrics.ObserveHTTP(r.Method, metricPath(r.URL.Path), status, duration)
+		if accessLogEnabled() {
+			log.Printf("access method=%s path=%q status=%d duration_ms=%d client_ip=%q request_id=%s",
+				r.Method, r.URL.Path, status, duration.Milliseconds(), clientIP(r), recorder.Header().Get("X-Request-Id"))
+		}
 	}
 }
 

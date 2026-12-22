@@ -1,4 +1,4 @@
-.PHONY: build proto release clean audit sha tools run-dev test fmt vet compose-up compose-build compose-down test-frontend
+.PHONY: build proto release clean audit sha tools run-dev test fmt vet compose-up compose-build compose-down compose-prod-config compose-prod-up compose-prod-down test-frontend
 
 FLAGS=-trimpath -buildvcs=false -tags='netgo,osusergo,static_build'
 LDFLAGS=-ldflags='-s -w -extldflags "-static"'
@@ -74,6 +74,15 @@ compose-build:
 
 compose-down:
 	docker compose down
+
+compose-prod-config:
+	docker compose --env-file .env.production -f docker-compose.prod.yml config -q
+
+compose-prod-up:
+	docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+
+compose-prod-down:
+	docker compose --env-file .env.production -f docker-compose.prod.yml down
 
 pre: audit
 	go mod tidy

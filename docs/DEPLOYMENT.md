@@ -1,0 +1,136 @@
+# Production Deployment
+
+This runbook covers the V1.0 single-host deployment using Docker Compose and Caddy. Caddy terminates TLS, forwards `/api/*` directly to the Go API, routes everything else to the Next.js frontend and hides `/metrics` from the public internet.
+
+## Prerequisites
+
+- Docker Engine with Compose v2 and outbound HTTPS access to provider APIs.
+- A host with ports `80` and `443` available (TCP; UDP `443` for HTTP/3).
+- DNS A/AAAA record for `SWAP_DOMAIN` pointing at the host.
+- Provider credentials: DEX API keys and optional cross-chain keys (LI.FI, Rango).
+- Optional: an email address for Let's Encrypt if you add it to the Caddy global options.
+
+## First deploy
+
+```bash
+cp .env.production.example .env.production
+chmod 600 .env.production
+# edit .env.production: SWAP_DOMAIN, NEXT_PUBLIC_SITE_URL, provider keys, fees
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+```
+
+What the production stack does:
+
+- `api`: Go API on the internal network only; `SWAP_TRUST_PROXY=1` trusts the `X-Forwarded-For` set by Caddy; history is stored at `/var/lib/swap/tracking.json` on the `swap-tracking` volume; access logs are enabled.
+- `frontend`: Next.js standalone server on the internal network only, built with `NEXT_PUBLIC_SITE_URL`.
+- `caddy`: automatic HTTPS for `SWAP_DOMAIN`, HSTS, reverse proxy routing, and a `404` rule for `/metrics`.
+- No API or frontend port is published directly; public traffic enters through Caddy.
+
+## Post-deploy verification
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml ps
+docker compose --env-file .env.production -f docker-compose.prod.yml logs --tail=100 api
+curl -fsS https://$SWAP_DOMAIN/api/v1/config
+curl -fsS https://$SWAP_DOMAIN/api/v1/chains
+curl -fsS https://$SWAP_DOMAIN/robots.txt
+curl -fsS https://$SWAP_DOMAIN/sitemap.xml
+curl -sSI https://$SWAP_DOMAIN/ | grep -Ei 'strict-transport|x-content-type|x-frame-options|referrer-policy|x-powered-by'
+curl -sSI https://$SWAP_DOMAIN/metrics | head -n 1   # expect 404
+```
+
+Expected:
+
+- `/api/v1/config` shows the intended providers, integrator fee and rate limit.
+- `/robots.txt` and `/sitemap.xml` contain `NEXT_PUBLIC_SITE_URL` (not `localhost`).
+- Security headers are present and `X-Powered-By` is absent.
+- External `/metrics` returns `404`. Scrape metrics from the Docker network, for example:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml exec caddy \
+  wget -qO- http://api:8081/metrics
+```
+
+## Mainnet small-amount acceptance
+
+Before announcing the deployment, run a small real-value swap through the UI:
+
+1. Connect a funded EVM wallet on a supported source chain.
+2. Request a cross-chain quote; confirm provider route, fees, minimum received and risk flags look correct.
+3. Execute a small swap (for example $5–$10 equivalent).
+4. Verify wallet prompts show the expected source chain, approval target and swap contract.
+5. Confirm the source transaction is shown in Recent swaps and status advances to Completed with source/destination explorer links.
+6. Refresh the page and reconnect the wallet; confirm the swap history persists from `/v1/swap/history`.
+7. Repeat for a second provider/route if enabled (LI.FI and Rango) and verify Rango records include `provider_request_id`.
+8. Verify rate limiting returns `429` with `Retry-After` after the configured threshold from a test client.
+9. Check `/metrics` internally for request counts, 5xx responses, rate-limit count and tracking record count.
+
+Do not announce mainnet launch until the above passes and the external security audit items in `SECURITY.md` are reviewed.
+
+## Operations
+
+### Logs
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f api frontend caddy
+```
+
+With `SWAP_ACCESS_LOG=1`, API logs contain one structured `access` line per request with method, path, status, duration, client IP and request ID.
+
+### Backup and restore swap history
+
+```bash
+# backup
+docker run --rm -v swap_swap-tracking:/data -v "$PWD":/backup alpine \
+  tar czf /backup/swap-tracking-$(date +%Y%m%d-%H%M%S).tgz -C /data .
+
+# restore (service stopped)
+docker compose --env-file .env.production -f docker-compose.prod.yml stop api
+docker run --rm -v swap_swap-tracking:/data -v "$PWD":/backup alpine \
+  tar xzf /backup/<archive>.tgz -C /data
+docker compose --env-file .env.production -f docker-compose.prod.yml start api
+```
+
+The volume name may include the Compose project prefix; confirm with `docker volume ls`.
+
+### Upgrades
+
+```bash
+git pull --ff-only
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+```
+
+The tracking volume and Caddy certificates persist across rebuilds.
+
+### Rollback
+
+```bash
+git checkout <previous-tag>
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+```
+
+The JSON tracking file is additive; back it up before rollbacks that change tracking schema.
+
+### Monitoring and alerts
+
+- Scrape `http://api:8081/metrics` from inside the Docker network (or a private monitoring network).
+- Suggested alerts: API 5xx rate, `swap_rate_limited_requests_total` spikes, API container restarts, Caddy TLS certificate errors, disk usage of `swap-tracking`.
+- `GET /api/v1/healthz/providers` (or `/v1/healthz/providers`) checks configured quote providers; use it for periodic smoke tests.
+
+## Scaling notes
+
+- The rate limiter is in-memory per API process. For multiple API replicas, run a single API instance behind Caddy or enforce global limits at a CDN/WAF/gateway.
+- Swap history is a single JSON file on a local volume. Multi-replica deployments should migrate tracking storage to a shared database and add authentication/retention policies for `/v1/swap/history`.
+- Provider keys and integrator fees are server-side environment configuration; never expose `.env.production` or commit it.
+
+## Security checklist
+
+- [ ] `.env.production` is mode `600` and not tracked by git.
+- [ ] TLS/HSTS active; HTTP redirects to HTTPS.
+- [ ] `/metrics` not publicly reachable; scrape only from a trusted network.
+- [ ] `SWAP_TRUST_PROXY=1` only behind Caddy/trusted proxy.
+- [ ] `SWAP_RATE_LIMIT_RPM` tuned for expected traffic.
+- [ ] Provider API keys and fee settings match the commercial agreement.
+- [ ] Tracking volume backed up and restore tested.
+- [ ] Mainnet small-amount acceptance completed for each enabled cross-chain provider.
+- [ ] External security audit scope in `SECURITY.md` reviewed before scale-up.
