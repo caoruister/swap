@@ -85,12 +85,28 @@ export default function ExecuteSwap({
   const [approvalHash, setApprovalHash] = useState("");
   const [swapHash, setSwapHash] = useState("");
 
-  const providerSupported = quote.provider === "lifi" || quote.provider === "rango";
-  const sourceSupported = fromChain.family === "evm";
+  const isSolanaSwap = quote.provider === "jupiter";
+  const providerSupported =
+    quote.provider === "lifi" ||
+    quote.provider === "rango" ||
+    isSolanaSwap;
+  const sourceSupported = isSolanaSwap
+    ? fromChain.family === "solana" &&
+      toChain.family === "solana" &&
+      fromChain.id === toChain.id
+    : fromChain.family === "evm";
+  const sourceAddress = isSolanaSwap ? wallet.solanaAddress : wallet.address;
+  const walletConnecting = isSolanaSwap
+    ? wallet.solanaConnecting
+    : wallet.connecting;
 
   const execute = async () => {
-    if (!wallet.address) {
-      setError("Connect a wallet first");
+    if (!sourceAddress) {
+      setError(
+        isSolanaSwap
+          ? "Connect a Solana wallet first"
+          : "Connect a wallet first",
+      );
       return;
     }
     if (!quote.executable) {
@@ -102,13 +118,24 @@ export default function ExecuteSwap({
       return;
     }
     if (!sourceSupported) {
-      setError("Wallet execution currently supports EVM source chains only");
+      setError(
+        isSolanaSwap
+          ? "Jupiter execution requires a Solana same-chain route"
+          : "Wallet execution currently supports EVM source chains only",
+      );
       return;
     }
-    const trimmedRecipient = recipient.trim();
+    const trimmedRecipient =
+      recipient.trim() || (isSolanaSwap ? sourceAddress : "");
     if (!trimmedRecipient) {
       setError(
         `Enter a ${toChain.family === "evm" ? "recipient" : toChain.name} address before executing`,
+      );
+      return;
+    }
+    if (isSolanaSwap && trimmedRecipient !== sourceAddress) {
+      setError(
+        "Jupiter same-chain swaps send the output to the connected Solana wallet. Use that address as the recipient.",
       );
       return;
     }
@@ -125,47 +152,71 @@ export default function ExecuteSwap({
       const built = await buildSwap({
         ...quoteRequest,
         provider: quote.provider,
-        sender: wallet.address,
+        sender: sourceAddress,
         recipient: trimmedRecipient,
       });
       setBuildRisk(built.risk ?? null);
-      const chainId = fromChain.evm_chain_id ?? built.transaction.chain_id ?? "";
-      if (!chainId) {
-        throw new Error("Source chain id is missing");
-      }
-      if (built.transaction.chain_id && built.transaction.chain_id !== chainId) {
-        throw new Error("Provider transaction chain does not match the source chain");
-      }
+      let swapTxHash = "";
 
-      if (wallet.chainId !== chainId) {
-        setStep("switching");
-        await wallet.switchChain(chainId);
-      }
-
-      if (built.approval?.transaction) {
-        setStep("approving");
-        const approvalTxHash = await wallet.sendTransaction(
-          toWalletTx(built.approval.transaction, wallet.address),
-        );
-        setApprovalHash(approvalTxHash);
-        setStep("confirming_approval");
-        const approvalReceipt = await wallet.waitForReceipt(approvalTxHash);
-        if (approvalReceipt.status !== "0x1") {
-          throw new Error("Approval transaction failed");
+      if (isSolanaSwap) {
+        if (built.transaction.type !== "solana") {
+          throw new Error("Provider did not return a Solana transaction");
         }
+        if (!built.transaction.data) {
+          throw new Error("Provider transaction is missing base64 data");
+        }
+        if (
+          built.transaction.chain_id &&
+          built.transaction.chain_id !== fromChain.id
+        ) {
+          throw new Error("Provider transaction chain does not match the source chain");
+        }
+        setStep("signing");
+        swapTxHash = await wallet.sendSolanaTransaction(built.transaction.data);
+        setSwapHash(swapTxHash);
+        setStep("confirming_swap");
+        await wallet.waitForSolanaConfirmation(swapTxHash);
+        setStep("success");
+      } else {
+        const chainId = fromChain.evm_chain_id ?? built.transaction.chain_id ?? "";
+        if (!chainId) {
+          throw new Error("Source chain id is missing");
+        }
+        if (built.transaction.chain_id && built.transaction.chain_id !== chainId) {
+          throw new Error("Provider transaction chain does not match the source chain");
+        }
+
+        if (wallet.chainId !== chainId) {
+          setStep("switching");
+          await wallet.switchChain(chainId);
+        }
+
+        if (built.approval?.transaction) {
+          setStep("approving");
+          const approvalTxHash = await wallet.sendTransaction(
+            toWalletTx(built.approval.transaction, sourceAddress),
+          );
+          setApprovalHash(approvalTxHash);
+          setStep("confirming_approval");
+          const approvalReceipt = await wallet.waitForReceipt(approvalTxHash);
+          if (approvalReceipt.status !== "0x1") {
+            throw new Error("Approval transaction failed");
+          }
+        }
+
+        setStep("signing");
+        swapTxHash = await wallet.sendTransaction(
+          toWalletTx(built.transaction, sourceAddress),
+        );
+        setSwapHash(swapTxHash);
+        setStep("confirming_swap");
+        const swapReceipt = await wallet.waitForReceipt(swapTxHash);
+        if (swapReceipt.status !== "0x1") {
+          throw new Error("Swap transaction failed");
+        }
+        setStep("success");
       }
 
-      setStep("signing");
-      const swapTxHash = await wallet.sendTransaction(
-        toWalletTx(built.transaction, wallet.address),
-      );
-      setSwapHash(swapTxHash);
-      setStep("confirming_swap");
-      const swapReceipt = await wallet.waitForReceipt(swapTxHash);
-      if (swapReceipt.status !== "0x1") {
-        throw new Error("Swap transaction failed");
-      }
-      setStep("success");
       try {
         const record = await trackSwap({
           provider: built.provider || quote.provider,
@@ -173,7 +224,7 @@ export default function ExecuteSwap({
           approval_tx_hash: approvalHash || undefined,
           provider_request_id: built.provider_request_id,
           bridge: built.bridge,
-          sender: wallet.address,
+          sender: sourceAddress,
           recipient: trimmedRecipient,
           from_chain_id: built.from_chain_id,
           to_chain_id: built.to_chain_id,
@@ -196,8 +247,12 @@ export default function ExecuteSwap({
   };
 
   const handleClick = () => {
-    if (!wallet.address) {
-      void wallet.connect();
+    if (!sourceAddress) {
+      if (isSolanaSwap) {
+        void wallet.connectSolana();
+      } else {
+        void wallet.connect();
+      }
       return;
     }
     void execute();
@@ -219,10 +274,10 @@ export default function ExecuteSwap({
               : "This quote cannot be executed"}
           </p>
         </div>
-        {wallet.address ? (
+        {sourceAddress ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-medium text-emerald-300">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            Wallet connected
+            {isSolanaSwap ? "Solana wallet connected" : "Wallet connected"}
           </span>
         ) : null}
       </div>
@@ -241,10 +296,12 @@ export default function ExecuteSwap({
             />
             {STEP_LABELS[step]}
           </>
-        ) : !wallet.address ? (
-          wallet.connecting
+        ) : !sourceAddress ? (
+          walletConnecting
             ? "Connecting…"
-            : "Connect Wallet to Execute"
+            : isSolanaSwap
+              ? "Connect Solana Wallet to Execute"
+              : "Connect Wallet to Execute"
         ) : (
           "Execute Swap"
         )}
@@ -252,12 +309,14 @@ export default function ExecuteSwap({
 
       {!providerSupported ? (
         <p className="mt-2 text-[11px] text-slate-500">
-          Wallet execution is available for cross-chain provider quotes (LI.FI and Rango).
+          Wallet execution is available for cross-chain provider quotes (LI.FI and Rango) and Jupiter Solana swaps.
         </p>
       ) : null}
       {!sourceSupported ? (
         <p className="mt-2 text-[11px] text-amber-300/80">
-          Wallet execution currently supports EVM source chains only.
+          {isSolanaSwap
+            ? "Jupiter execution requires a Solana same-chain route."
+            : "Wallet execution currently supports EVM source chains only."}
         </p>
       ) : null}
       {providerSupported && sourceSupported && !recipient.trim() ? (
@@ -330,8 +389,9 @@ export default function ExecuteSwap({
           role="status"
           className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.08] px-3 py-2 text-xs leading-relaxed text-emerald-200"
         >
-          Source transaction confirmed. Cross-chain delivery is being tracked in
-          Recent swaps below.
+          {isSolanaSwap
+            ? "Solana swap confirmed. The transaction is listed in Recent swaps below."
+            : "Source transaction confirmed. Cross-chain delivery is being tracked in Recent swaps below."}
         </p>
       ) : null}
 

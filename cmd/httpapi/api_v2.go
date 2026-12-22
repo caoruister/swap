@@ -181,6 +181,10 @@ func quotesV2Handler(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleSameChainQuotes(ctx context.Context, w http.ResponseWriter, req models.QuoteRequest, chain chains.Chain, fromToken, toToken tokens.Token, resp models.QuoteResponse) {
+	if chain.Family == chains.FamilySolana {
+		handleSolanaSameChainQuotes(ctx, w, req, chain, fromToken, toToken, resp)
+		return
+	}
 	if chain.Family != chains.FamilyEVM {
 		resp.Warnings = append(resp.Warnings, fmt.Sprintf("no same-chain quote provider configured for %s yet", chain.Name))
 		writeJSON(w, http.StatusOK, resp)
@@ -231,6 +235,36 @@ func handleSameChainQuotes(ctx context.Context, w http.ResponseWriter, req model
 	resp.Quotes = converted
 	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
 	resp.BestQuoteID = bestExecutableQuoteID(converted)
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func handleSolanaSameChainQuotes(ctx context.Context, w http.ResponseWriter, req models.QuoteRequest, chain chains.Chain, fromToken, toToken tokens.Token, resp models.QuoteResponse) {
+	if jupiterProvider == nil {
+		resp.Warnings = append(resp.Warnings, "no same-chain Solana quote provider configured")
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	quotes, warnings, err := jupiterProvider.GetQuotes(ctx, req, chain, chain, fromToken, toToken)
+	if err != nil {
+		if isCancellationErr(err) || isCancellationErr(ctx.Err()) {
+			return
+		}
+		writeJSON(w, http.StatusBadGateway, models.ErrorResponse{
+			Error:    fmt.Sprintf("failed to retrieve quote: %v", err),
+			Warnings: uniqueStrings(warnings),
+		})
+		return
+	}
+	for i := range quotes {
+		quotes[i].Risk = risk.EvaluateQuote(quotes[i], req)
+	}
+	sortModelQuotes(quotes)
+	resp.Quotes = quotes
+	if resp.Quotes == nil {
+		resp.Quotes = []models.Quote{}
+	}
+	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
+	resp.BestQuoteID = bestExecutableQuoteID(resp.Quotes)
 	writeJSON(w, http.StatusOK, resp)
 }
 

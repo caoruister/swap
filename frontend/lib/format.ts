@@ -70,6 +70,7 @@ export function providerLabel(provider: string): string {
     paraswap: "ParaSwap",
     openocean: "OpenOcean",
     odos: "Odos",
+    jupiter: "Jupiter",
     MockHTTP: "Mock (demo)",
     mock: "Mock (demo)",
   };

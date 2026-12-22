@@ -1,8 +1,10 @@
 package transaction
 
 import (
+	"encoding/base64"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/lfaoro/swap/internal/models"
@@ -131,4 +133,63 @@ func ValidateBuildResponse(resp models.SwapBuildResponse, expectedChainID string
 		}
 	}
 	return nil
+}
+
+// ValidateSolanaTransaction checks a base64-encoded serialized Solana
+// transaction returned by a provider.
+func ValidateSolanaTransaction(tx models.TransactionPayload, expectedChainID string) error {
+	if !strings.EqualFold(strings.TrimSpace(tx.Type), "solana") {
+		return fmt.Errorf("transaction type %q is not supported for Solana execution", tx.Type)
+	}
+	chainID := strings.TrimSpace(tx.ChainID)
+	if chainID == "" {
+		return fmt.Errorf("chain_id is required")
+	}
+	if expected := strings.TrimSpace(expectedChainID); expected != "" && !strings.EqualFold(chainID, expected) {
+		return fmt.Errorf("transaction chain_id %s does not match source chain %s", chainID, expected)
+	}
+	if !isSolanaAddress(tx.From) {
+		return fmt.Errorf("from must be a valid Solana address")
+	}
+	if tx.To != "" && !isSolanaAddress(tx.To) {
+		return fmt.Errorf("to must be a valid Solana address")
+	}
+	encoding := strings.ToLower(strings.TrimSpace(tx.Encoding))
+	if encoding != "" && encoding != "base64" {
+		return fmt.Errorf("unsupported Solana transaction encoding %q", tx.Encoding)
+	}
+	data := strings.TrimSpace(tx.Data)
+	if data == "" {
+		return fmt.Errorf("data is required for a Solana transaction")
+	}
+	raw, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		return fmt.Errorf("data must be valid base64: %w", err)
+	}
+	if len(raw) < 100 {
+		return fmt.Errorf("decoded Solana transaction is too short")
+	}
+	if len(raw) > 2<<20 {
+		return fmt.Errorf("decoded Solana transaction exceeds the size limit")
+	}
+	if v := strings.TrimSpace(tx.LastValidBlockHeight); v != "" {
+		if _, err := strconv.ParseUint(v, 10, 64); err != nil {
+			return fmt.Errorf("last_valid_block_height must be an unsigned integer")
+		}
+	}
+	return nil
+}
+
+func isSolanaAddress(address string) bool {
+	address = strings.TrimSpace(address)
+	if len(address) < 32 || len(address) > 44 {
+		return false
+	}
+	const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+	for _, r := range address {
+		if !strings.ContainsRune(alphabet, r) {
+			return false
+		}
+	}
+	return true
 }

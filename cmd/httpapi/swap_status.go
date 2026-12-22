@@ -30,10 +30,16 @@ func newTrackingServiceFromEnv() *tracking.Service {
 	} else {
 		log.Printf("tracking store: in-memory")
 	}
-	return tracking.NewService(crossChainAggregator, store)
+	return tracking.NewService(newCombinedStatusFetcher(), store)
 }
 
 func trackingProviderConfigured(name string) bool {
+	if strings.EqualFold(strings.TrimSpace(name), "jupiter") {
+		return jupiterProvider != nil
+	}
+	if crossChainAggregator == nil {
+		return false
+	}
 	for _, provider := range crossChainAggregator.Providers() {
 		if strings.EqualFold(provider, name) {
 			return true

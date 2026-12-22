@@ -98,3 +98,44 @@ func TestValidateApprovalAndBuildResponse(t *testing.T) {
 		t.Fatalf("bad build approval error = %v", err)
 	}
 }
+
+func TestValidateSolanaTransaction(t *testing.T) {
+	data := make([]byte, 160)
+	tx := models.TransactionPayload{
+		Type:                 "solana",
+		ChainID:              "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+		From:                 "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+		Data:                 "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+		Encoding:             "base64",
+		LastValidBlockHeight: "462681997",
+	}
+	_ = data
+	if err := ValidateSolanaTransaction(tx, "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"); err != nil {
+		t.Fatalf("valid Solana transaction rejected: %v", err)
+	}
+	cases := []struct {
+		name string
+		edit func(*models.TransactionPayload)
+		want string
+	}{
+		{"wrong type", func(tx *models.TransactionPayload) { tx.Type = "evm" }, "not supported for Solana"},
+		{"missing chain", func(tx *models.TransactionPayload) { tx.ChainID = "" }, "chain_id is required"},
+		{"chain mismatch", func(tx *models.TransactionPayload) { tx.ChainID = "eip155:1" }, "does not match source chain"},
+		{"bad from", func(tx *models.TransactionPayload) { tx.From = "0x123" }, "valid Solana address"},
+		{"bad encoding", func(tx *models.TransactionPayload) { tx.Encoding = "hex" }, "encoding"},
+		{"missing data", func(tx *models.TransactionPayload) { tx.Data = "" }, "data is required"},
+		{"bad base64", func(tx *models.TransactionPayload) { tx.Data = "not-base64!" }, "valid base64"},
+		{"short tx", func(tx *models.TransactionPayload) { tx.Data = "AAAA" }, "too short"},
+		{"bad block height", func(tx *models.TransactionPayload) { tx.LastValidBlockHeight = "abc" }, "last_valid_block_height"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			copy := tx
+			tc.edit(&copy)
+			err := ValidateSolanaTransaction(copy, "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp")
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want substring %q", err, tc.want)
+			}
+		})
+	}
+}

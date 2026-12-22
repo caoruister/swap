@@ -15,6 +15,20 @@ interface HistoryState {
   error: string | null;
 }
 
+function mergeHistory(lists: SwapRecord[][]): SwapRecord[] {
+  const byId = new Map<string, SwapRecord>();
+  for (const list of lists) {
+    for (const record of list) {
+      byId.set(record.id, record);
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => {
+    const left = a.created_at ? Date.parse(a.created_at) : 0;
+    const right = b.created_at ? Date.parse(b.created_at) : 0;
+    return (Number.isFinite(right) ? right : 0) - (Number.isFinite(left) ? left : 0);
+  });
+}
+
 function mergeRecord(list: SwapRecord[], record: SwapRecord): SwapRecord[] {
   const index = list.findIndex((item) => item.id === record.id);
   if (index === -1) return [record, ...list];
@@ -34,7 +48,24 @@ function isActiveRecord(record: SwapRecord): boolean {
   return true;
 }
 
-export function useSwapHistory(address: string | null) {
+export function useSwapHistory(addressesInput: string | string[] | null) {
+  const inputKey = Array.isArray(addressesInput)
+    ? addressesInput.join(",")
+    : (addressesInput ?? "");
+  const addressKey = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          inputKey
+            .split(",")
+            .map((value) => value.trim())
+            .filter(Boolean),
+        ),
+      )
+        .sort()
+        .join(","),
+    [inputKey],
+  );
   const [state, setState] = useState<HistoryState>({
     address: "",
     records: [],
@@ -44,18 +75,28 @@ export function useSwapHistory(address: string | null) {
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    if (!address) return;
+    if (!addressKey) return;
+    const addresses = addressKey.split(",").filter(Boolean);
     const controller = new AbortController();
     let active = true;
-    getSwapHistory(address, 20, controller.signal)
-      .then((records) => {
+    Promise.all(
+      addresses.map((address) =>
+        getSwapHistory(address, 20, controller.signal),
+      ),
+    )
+      .then((lists) => {
         if (!active) return;
-        setState({ address, records, loaded: true, error: null });
+        setState({
+          address: addressKey,
+          records: mergeHistory(lists),
+          loaded: true,
+          error: null,
+        });
       })
       .catch((err: unknown) => {
         if (!active || isAbortError(err)) return;
         setState({
-          address,
+          address: addressKey,
           records: [],
           loaded: true,
           error:
@@ -66,11 +107,11 @@ export function useSwapHistory(address: string | null) {
       active = false;
       controller.abort();
     };
-  }, [address, reloadKey]);
+  }, [addressKey, reloadKey]);
 
-  const current = address && state.address === address ? state : null;
+  const current = addressKey && state.address === addressKey ? state : null;
   const records = useMemo(() => current?.records ?? [], [current]);
-  const loading = Boolean(address) && !current?.loaded;
+  const loading = Boolean(addressKey) && !current?.loaded;
   const error = current?.error ?? null;
 
   const activeIds = useMemo(
@@ -83,7 +124,7 @@ export function useSwapHistory(address: string | null) {
   );
 
   useEffect(() => {
-    if (!address || !activeIds) return;
+    if (!addressKey || !activeIds) return;
     const ids = activeIds.split(",").filter(Boolean);
     if (ids.length === 0) return;
     let cancelled = false;
@@ -106,7 +147,7 @@ export function useSwapHistory(address: string | null) {
       );
       if (valid.length > 0) {
         setState((prev) => {
-          if (prev.address !== address) return prev;
+          if (prev.address !== addressKey) return prev;
           let records = prev.records;
           for (const updated of valid) {
             records = mergeRecord(records, updated);
@@ -128,7 +169,7 @@ export function useSwapHistory(address: string | null) {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [address, activeIds]);
+  }, [addressKey, activeIds]);
 
   const refresh = useCallback(() => {
     setReloadKey((key) => key + 1);
@@ -150,9 +191,9 @@ export function useSwapHistory(address: string | null) {
   const addRecord = useCallback(
     (record: SwapRecord) => {
       setState((prev) => {
-        if (address && prev.address !== address) {
+        if (prev.address !== addressKey) {
           return {
-            address,
+            address: addressKey,
             records: [record],
             loaded: true,
             error: null,
@@ -160,14 +201,13 @@ export function useSwapHistory(address: string | null) {
         }
         return {
           ...prev,
-          address: address ?? prev.address,
           records: mergeRecord(prev.records, record),
           loaded: true,
           error: null,
         };
       });
     },
-    [address],
+    [addressKey],
   );
 
   return {

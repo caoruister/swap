@@ -140,9 +140,11 @@ type TransactionPayload struct {
 	Type                 string          `json:"type,omitempty"`
 	ChainID              string          `json:"chain_id,omitempty"`
 	From                 string          `json:"from,omitempty"`
-	To                   string          `json:"to"`
+	To                   string          `json:"to,omitempty"`
 	Value                string          `json:"value,omitempty"`
 	Data                 string          `json:"data,omitempty"`
+	Encoding             string          `json:"encoding,omitempty"`
+	LastValidBlockHeight string          `json:"last_valid_block_height,omitempty"`
 	GasLimit             string          `json:"gas_limit,omitempty"`
 	GasPrice             string          `json:"gas_price,omitempty"`
 	MaxFeePerGas         string          `json:"max_fee_per_gas,omitempty"`

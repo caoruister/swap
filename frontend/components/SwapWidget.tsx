@@ -44,7 +44,7 @@ export default function SwapWidget() {
   const [selectedQuoteId, setSelectedQuoteId] = useState("");
   const [recipient, setRecipient] = useState("");
   const wallet = useWallet();
-  const history = useSwapHistory(wallet.address);
+  const history = useSwapHistory([wallet.address ?? "", wallet.solanaAddress ?? ""]);
 
   const defaultFromChainId =
     chains.find((chain) => chain.short_name === "ethereum")?.id ??
@@ -102,10 +102,19 @@ export default function SwapWidget() {
   );
 
   const manualRecipient = recipient.trim();
-  const quoteSender = fromChain?.family === "evm" ? (wallet.address ?? "") : "";
-  const quoteRecipient =
-    manualRecipient ||
-    (wallet.address && toChain?.family === "evm" ? wallet.address : "");
+  const quoteSender =
+    fromChain?.family === "evm"
+      ? (wallet.address ?? "")
+      : fromChain?.family === "solana"
+        ? (wallet.solanaAddress ?? "")
+        : "";
+  const autoRecipient =
+    toChain?.family === "evm"
+      ? (wallet.address ?? "")
+      : toChain?.family === "solana"
+        ? (wallet.solanaAddress ?? "")
+        : "";
+  const quoteRecipient = manualRecipient || autoRecipient;
 
   const quoteRequest = useMemo<QuoteRequest | null>(() => {
     if (!canQuote || !fromChainId || !toChainId || !fromSymbol || !toSymbol) {
@@ -290,8 +299,12 @@ export default function SwapWidget() {
               <span>Recipient address</span>
               <span>
                 {toChain?.family === "evm"
-                  ? "Defaults to connected wallet"
-                  : `${toChain?.name ?? "Destination"} address`}
+                  ? "Defaults to connected EVM wallet"
+                  : toChain?.family === "solana"
+                    ? fromChain?.family === "solana" && fromChainId === toChainId
+                      ? "Defaults to connected Solana wallet"
+                      : "Solana wallet address"
+                    : `${toChain?.name ?? "Destination"} address`}
               </span>
             </label>
             <input
@@ -301,7 +314,7 @@ export default function SwapWidget() {
               onChange={(event) => setRecipient(event.target.value)}
               placeholder={
                 toChain?.family === "solana"
-                  ? "Solana wallet address"
+                  ? "Solana wallet address (optional — defaults to wallet)"
                   : toChain?.family === "bitcoin"
                     ? "Bitcoin address"
                     : "0x… (optional — defaults to wallet)"
@@ -386,7 +399,7 @@ export default function SwapWidget() {
         records={history.records}
         loading={history.loading}
         error={history.error}
-        connectedAddress={wallet.address}
+        connectedAddress={wallet.address ?? wallet.solanaAddress}
         chains={chains}
         onRefresh={history.refresh}
         onRefreshStatus={history.refreshStatus}

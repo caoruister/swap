@@ -128,7 +128,8 @@ func EvaluateBuild(resp models.SwapBuildResponse, req models.SwapBuildRequest) m
 	if strings.TrimSpace(resp.AmountOut) == "" {
 		addSignal(&result, levelMedium, "missing_amount_out")
 	}
-	if resp.Transaction.Type != "" && !strings.EqualFold(resp.Transaction.Type, "evm") {
+	if txType := strings.TrimSpace(resp.Transaction.Type); txType != "" &&
+		!strings.EqualFold(txType, "evm") && !strings.EqualFold(txType, "solana") {
 		addSignal(&result, levelHigh, "unsupported_transaction_type")
 	}
 	if resp.Approval != nil && strings.EqualFold(strings.TrimSpace(resp.FromToken.Address), "native") {

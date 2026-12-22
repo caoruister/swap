@@ -31,11 +31,12 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	providerName := strings.TrimSpace(req.Provider)
+	providerName := strings.ToLower(strings.TrimSpace(req.Provider))
 	if providerName == "" {
 		writeJSONError(w, http.StatusBadRequest, "provider is required")
 		return
 	}
+	req.Provider = providerName
 
 	fromChain, ok := resolveRequestChain(req.FromChainID, req.NetworkFrom, req.ChainID)
 	if !ok {
@@ -57,11 +58,6 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		toChain = c
-	}
-
-	if fromChain.Family != chains.FamilyEVM {
-		writeJSONError(w, http.StatusBadRequest, "wallet execution currently supports EVM source chains only")
-		return
 	}
 
 	fromTokenID := firstNonEmpty(req.FromToken, req.TickerFrom)
@@ -93,13 +89,35 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 	req.Amount = amount
 
 	sender := strings.TrimSpace(req.Sender)
-	if !isValidEthAddress(sender) {
-		writeJSONError(w, http.StatusBadRequest, "sender must be a valid EVM address")
+	if !validAddressForFamily(fromChain.Family, sender) {
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("sender must be a valid %s address", fromChain.Family))
 		return
 	}
 	req.Sender = sender
 
+	useJupiter := fromChain.Family == chains.FamilySolana
+	if useJupiter {
+		if providerName != "jupiter" {
+			writeJSONError(w, http.StatusBadRequest, "Solana source chains currently support Jupiter same-chain swaps only")
+			return
+		}
+		if toChain.ID != fromChain.ID {
+			writeJSONError(w, http.StatusBadRequest, "Solana source chains currently support same-chain swaps only")
+			return
+		}
+		if jupiterProvider == nil {
+			writeJSONError(w, http.StatusBadRequest, "provider \"jupiter\" is not configured")
+			return
+		}
+	} else if fromChain.Family != chains.FamilyEVM {
+		writeJSONError(w, http.StatusBadRequest, "wallet execution currently supports EVM and Solana source chains")
+		return
+	}
+
 	recipient := strings.TrimSpace(req.Recipient)
+	if useJupiter && recipient == "" {
+		recipient = sender
+	}
 	if !validAddressForFamily(toChain.Family, recipient) {
 		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("recipient must be a valid %s address", toChain.Family))
 		return
@@ -119,7 +137,13 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, warnings, err := crossChainAggregator.BuildSwap(ctx, providerName, req, fromChain, toChain, fromToken, toToken)
+	var resp models.SwapBuildResponse
+	var warnings []string
+	if useJupiter {
+		resp, warnings, err = jupiterProvider.BuildSwap(ctx, req, fromChain, toChain, fromToken, toToken)
+	} else {
+		resp, warnings, err = crossChainAggregator.BuildSwap(ctx, providerName, req, fromChain, toChain, fromToken, toToken)
+	}
 	if err != nil {
 		if isCancellationErr(err) || isCancellationErr(ctx.Err()) {
 			return
@@ -130,7 +154,15 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if err := transaction.ValidateBuildResponse(resp, fromChain.EVMChainID); err != nil {
+	if useJupiter {
+		if err := transaction.ValidateSolanaTransaction(resp.Transaction, fromChain.ID); err != nil {
+			writeJSON(w, http.StatusBadGateway, models.ErrorResponse{
+				Error:    fmt.Sprintf("provider returned an invalid transaction: %v", err),
+				Warnings: uniqueStrings(warnings),
+			})
+			return
+		}
+	} else if err := transaction.ValidateBuildResponse(resp, fromChain.EVMChainID); err != nil {
 		writeJSON(w, http.StatusBadGateway, models.ErrorResponse{
 			Error:    fmt.Sprintf("provider returned an invalid transaction: %v", err),
 			Warnings: uniqueStrings(warnings),

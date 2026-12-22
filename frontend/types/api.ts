@@ -127,9 +127,11 @@ export interface TransactionPayload {
   type?: string;
   chain_id?: string;
   from?: string;
-  to: string;
+  to?: string;
   value?: string;
   data?: string;
+  encoding?: string;
+  last_valid_block_height?: string;
   gas_limit?: string;
   gas_price?: string;
   max_fee_per_gas?: string;

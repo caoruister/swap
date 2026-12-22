@@ -60,13 +60,15 @@ function statusDetail(record: SwapRecord): string {
   if (record.substatus_message) return record.substatus_message;
   switch (record.status) {
     case "done":
-      return "Cross-chain delivery completed.";
+      return record.from_chain_id && record.from_chain_id === record.to_chain_id
+        ? "Swap confirmed on the source chain."
+        : "Cross-chain delivery completed.";
     case "failed":
       return "Transfer failed. Check the provider explorer or recovery guide if available.";
     case "pending":
       return record.substatus
         ? `Status: ${record.substatus.replaceAll("_", " ").toLowerCase()}`
-        : "Cross-chain delivery in progress.";
+        : "Swap in progress.";
     case "not_found":
       return "Waiting for the provider to index the source transaction.";
     default:
@@ -216,7 +218,7 @@ export default function TransactionHistory({
         <div>
           <h2 className="text-sm font-semibold text-white">Recent swaps</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Live cross-chain status for swaps executed from this wallet
+            Live status for swaps executed from this wallet
             {connectedAddress ? ` · ${shortAddress(connectedAddress)}` : ""}
           </p>
         </div>
@@ -288,6 +290,10 @@ export default function TransactionHistory({
             const updated = formatTimestamp(record.updated_at);
             const created = formatTimestamp(record.created_at);
             const providerTool = record.tool || record.bridge;
+            const showProviderTool = Boolean(
+              providerTool &&
+                providerTool.toLowerCase() !== record.provider.toLowerCase(),
+            );
 
             return (
               <article
@@ -309,7 +315,7 @@ export default function TransactionHistory({
                       <span className="text-[11px] font-medium text-slate-300">
                         {providerLabel(record.provider)}
                       </span>
-                      {providerTool ? (
+                      {showProviderTool ? (
                         <span className="truncate text-[11px] text-slate-500">
                           · {providerTool}
                         </span>

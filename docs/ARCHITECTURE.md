@@ -14,6 +14,7 @@ cmd/httpapi/                 HTTP API (package main)
   observability.go           security headers, rate limit, metrics middleware/handler
   config.go                  /v1/config public platform configuration
   crosschain_hub.go          cross-chain provider selection from env (LI.FI default)
+  dex_hub.go                 same-chain DEX provider selection from env (Jupiter default)
   http_middleware.go         optional CORS allowlist + quote headers
   types.go                   legacy quote/trade models + provider interfaces
   globals.go                 shared configuration, caches, circuit state
@@ -41,12 +42,13 @@ internal/
   tracking/                  swap record store (memory/JSON file) + status service
   providers/crosschain/lifi/   LI.FI quote, transaction and status adapter
   providers/crosschain/rango/  Rango Basic API quote, swap and status adapter
+  providers/dex/jupiter/       Jupiter Solana quote, swap and status adapter
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
   app/                       page, layout, global styles
   components/                SwapWidget, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, selectors, icons
   hooks/                     useChains, useTokens, useQuotes (debounce + abort), useSwapHistory (polling)
-  lib/                       typed API client, EIP-1193 wallet helpers, formatting
+  lib/                       typed API client, EIP-1193/Solana wallet helpers, formatting
   types/                     API models
 ```
 
@@ -54,6 +56,11 @@ The cross-chain providers are registered by `cmd/httpapi/crosschain_hub.go` at
 startup. LI.FI is enabled by default; Rango is added when `SWAP_RANGO_API_KEY`
 is configured (or when listed in `SWAP_CROSSCHAIN_PROVIDERS`).
 `SWAP_CROSSCHAIN_PROVIDERS=none` disables all cross-chain providers.
+
+Same-chain Solana support is registered by `cmd/httpapi/dex_hub.go`. Jupiter is
+enabled by default (`SWAP_DEX_PROVIDERS=jupiter`); set `SWAP_DEX_PROVIDERS=none`
+to disable it. `SWAP_JUPITER_RPC_URL` configures the Solana JSON-RPC endpoint
+used for status tracking.
 
 LI.FI quotes are mapped into the unified `models.Quote` format, including
 normalized amounts, fee/gas USD breakdown, route steps from `includedSteps`,
@@ -78,35 +85,45 @@ as `provider_request_id` so `/basic/status` can poll it later.
    `internal/tokens`; unsupported chain/token/amount values return HTTP 400
    with a JSON `{ "error": ... }` envelope.
 3. Same-chain EVM requests are adapted to the existing `QuoteProvider`
-   interface. Provider amounts are normalized into both decimal strings and
-   base units using token decimals from the registry. Sorting compares
-   normalized outputs; mock quotes are marked `executable: false`.
+   interface. Solana same-chain requests go to Jupiter (`/swap/v1/quote`),
+   mapping native SOL to wrapped SOL and converting `priceImpactPct` and
+   `routePlan` into the unified quote model. Provider amounts are normalized
+   into both decimal strings and base units using token decimals from the
+   registry. Sorting compares normalized outputs; mock quotes are marked
+   `executable: false`.
 4. Cross-chain requests go through `internal/aggregator.CrossChainAggregator`,
    which fans out to the configured providers (LI.FI by default, Rango when
    `SWAP_RANGO_API_KEY` is set). If no provider is configured the response is
    `200` with an empty quote list and an explanatory warning.
-5. For executable cross-chain quotes, the client calls `POST /v1/swap/build`
-   with the selected provider and real sender/recipient. The handler validates
-   the request (EVM source chain, destination address family, amount/slippage),
-   re-quotes the provider and returns the unsigned transaction plus an optional
-   ERC20 approval payload.
+5. For executable quotes, the client calls `POST /v1/swap/build` with the
+   selected provider and real sender/recipient. The handler validates the
+   request (source chain family, destination address family, amount/slippage).
+   EVM cross-chain routes call the selected aggregator provider and return an
+   unsigned EVM transaction plus optional ERC20 approval; Solana same-chain
+   routes call Jupiter `/swap/v1/swap` and return a base64 serialized
+   `VersionedTransaction` with `last_valid_block_height`.
 6. Before returning built transactions, the handler validates payload structure
-   (EVM chain, non-zero target, calldata selector/hex, quantity fields) and
+   (EVM chain, non-zero target, calldata selector/hex, quantity fields; or
+   Solana chain/addresses, base64 payload size and block-height integer) and
    attaches a merged risk assessment (slippage, price impact, missing min output,
    long ETA, placeholder/mock flags). Malformed provider transactions return 502.
 7. In the Web UI, the injected EIP-1193 wallet switches to the source chain,
    sends and confirms the approval transaction when present, then sends the swap
-   transaction. Signing is non-custodial and keys never reach the backend.
+   transaction. For Jupiter routes, an injected Solana wallet
+   (`window.phantom.solana`/`window.solana`) deserializes the versioned
+   transaction, signs and broadcasts it, then polls Solana RPC for confirmation.
+   Signing is non-custodial and keys never reach the backend.
 8. After source confirmation the UI calls `POST /v1/swap/track`; the backend
    stores a pending record keyed by sender address (optionally persisted to
-   `SWAP_TRACKING_FILE`). `GET /v1/swap/status` maps LI.FI `/v1/status` and
-   Rango `/basic/status` into a normalized lifecycle (`not_found`, `pending`,
-   `done`, `failed`, `unknown`), preserving source/destination tx details,
-   explorer links and diagnosis URLs. Active records are polled until final or
-   until the bounded retry window; failures stop polling and surface recovery
-   details.
+   `SWAP_TRACKING_FILE`). `GET /v1/swap/status` maps LI.FI `/v1/status`, Rango
+   `/basic/status` and Solana RPC `getSignatureStatuses` into a normalized
+   lifecycle (`not_found`, `pending`, `done`, `failed`, `unknown`), preserving
+   source/destination tx details, explorer links and diagnosis URLs. Active
+   records are polled until final or until the bounded retry window; failures
+   stop polling and surface recovery details.
 9. `GET /v1/swap/history?address=...` returns recent records for the connected
-   wallet. Records contain public addresses, hashes and route metadata only.
+   wallet address (the UI queries both connected EVM and Solana addresses).
+   Records contain public addresses, hashes and route metadata only.
 10. `/v1/*` requests pass through security headers, CORS, request metrics and
     per-client rate limiting (`SWAP_RATE_LIMIT_RPM`). `GET /metrics` exposes
     Prometheus text metrics and `GET /v1/config` exposes non-secret platform
@@ -161,9 +178,8 @@ as `provider_request_id` so `/basic/status` can poll it later.
 ## Planned modules (not yet implemented)
 
 - `internal/providers/crosschain/relay`, `bungee`, `thorchain`, `chainflip` — future cross-chain providers
-- `internal/providers/dex/jupiter` — Solana same-chain aggregation
 - `internal/routing`
-- Solana/Bitcoin wallet signing and WalletConnect support for wallet execution
+- Bitcoin wallet signing, cross-chain Solana source swaps and WalletConnect support for wallet execution
 - Server-side authentication/retention policies for shared history deployments
 - External security audit and production TLS/edge rate-limit configuration
 

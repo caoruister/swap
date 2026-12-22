@@ -263,9 +263,9 @@ The HTTP backend exposes a chain-aware API that is the foundation for the Web UI
 - `GET /v1/chains` — canonical chain registry (CAIP-2 ids, EVM chain ids, families, explorers).
 - `GET /v1/tokens?chain_id=eip155:42161&q=usdc` — curated token registry (`chain_id`/`chain`, `q`/`search`, `symbol` filters).
 - `POST /v1/quotes` — unified quote request and normalized quote response.
-- `POST /v1/swap/build` — build an executable transaction (and optional ERC20 approval) for a selected quote provider. EVM source chains only.
+- `POST /v1/swap/build` — build an executable transaction (and optional ERC20 approval) for a selected quote provider. Supports EVM cross-chain providers and Jupiter Solana same-chain swaps.
 - `POST /v1/swap/track` — register a broadcast swap for status tracking and wallet history.
-- `GET /v1/swap/status` — normalized cross-chain status from the selected provider (LI.FI or Rango).
+- `GET /v1/swap/status` — normalized status from the selected provider (LI.FI, Rango or Jupiter).
 - `GET /v1/swap/history?address=0x...` — recent tracked swaps for a sender address.
 - `GET /v1/config` — public non-secret platform configuration (providers, fee settings, limits).
 - `GET /metrics` — Prometheus text metrics for monitoring (disable with `SWAP_METRICS_ENABLED=0`).
@@ -336,9 +336,36 @@ Rango uses the Basic API (`GET https://api.rango.exchange/basic/quote`) and requ
 
 Rango quotes include normalized output, ETA, route steps, price impact and fee USD. The Basic `/basic/quote` response does not include a transaction payload; `/v1/swap/build` calls `/basic/swap` (with `disableEstimate=true`) to construct the transaction. Optional live smoke test: `SWAP_LIVE_SMOKE=1 SWAP_RANGO_API_KEY=<key> go test ./internal/providers/crosschain/rango -run TestLiveQuote -v`.
 
+### Jupiter Solana same-chain quotes
+
+Jupiter aggregates Solana DEX liquidity through `GET /swap/v1/quote` and builds serialized Solana transactions through `POST /swap/v1/swap`. Native SOL is mapped automatically to wrapped SOL (`So11111111111111111111111111111111111111112`), and `wrapAndUnwrapSol` is enabled when building. Configuration:
+
+- `SWAP_DEX_PROVIDERS=jupiter` — same-chain DEX providers; Jupiter is enabled by default. Set `none` to disable.
+- `SWAP_JUPITER_BASE_URL=https://lite-api.jup.ag` — Jupiter API base URL.
+- `SWAP_JUPITER_API_KEY=<key>` — optional `x-api-key` header for higher rate limits.
+- `SWAP_JUPITER_RPC_URL=https://api.mainnet-beta.solana.com` — Solana JSON-RPC endpoint used for `getSignatureStatuses` status tracking.
+- `SWAP_JUPITER_TIMEOUT_MS=20000` — request timeout.
+
+Same-chain Solana quote example:
+
+```bash
+curl -s http://127.0.0.1:8081/v1/quotes \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "from_chain_id": "solana",
+    "to_chain_id": "solana",
+    "from_token": "SOL",
+    "to_token": "USDC",
+    "amount": "0.1",
+    "slippage": 0.5
+  }'
+```
+
+Jupiter quotes include normalized output and minimum received amounts, USD output value, price impact (`priceImpactPct` converted to percent), route hops (`routePlan`) and expiry. Optional live smoke test: `SWAP_LIVE_SMOKE=1 go test ./internal/providers/dex/jupiter -run TestLiveQuote -v`.
+
 ### Swap execution (`POST /v1/swap/build`)
 
-The build endpoint re-quotes the selected provider with the real sender/recipient, validates the returned transaction and returns the payload for wallet signing. EVM source chains are supported; the caller connects an injected EIP-1193 wallet in the Web UI, which switches networks, sends an approval transaction when required, then sends the swap transaction.
+The build endpoint re-quotes the selected provider with the real sender/recipient, validates the returned transaction and returns the payload for wallet signing. EVM source chains are supported for LI.FI/Rango cross-chain swaps; Solana same-chain swaps are supported through Jupiter. In the Web UI, the caller connects an injected EIP-1193 wallet for EVM routes (switch network, optional approval, send swap) or an injected Solana wallet such as Phantom for Jupiter swaps, then signs the serialized `VersionedTransaction`.
 
 ```bash
 curl -s http://127.0.0.1:8081/v1/swap/build \
@@ -358,10 +385,10 @@ curl -s http://127.0.0.1:8081/v1/swap/build \
 
 Response highlights:
 
-- `transaction` — unsigned EVM transaction (`to`, `value`, `data`, optional gas fields, `chain_id`).
+- `transaction` — unsigned EVM transaction (`to`, `value`, `data`, optional gas fields, `chain_id`) or a Solana transaction (`type: "solana"`, base64 `data` under `encoding: "base64"`, optional `last_valid_block_height`).
 - `approval` — present for ERC20 source tokens when the provider requires an allowance; contains `token`, `spender` and an approval `transaction`.
 - `amount_out_min` — minimum received after slippage.
-- Execution scope: EVM source chains only; Solana/Bitcoin source signing and WalletConnect are tracked for later milestones.
+- Execution scope: EVM source chains (LI.FI/Rango) and Solana same-chain swaps (Jupiter). Solana same-chain swaps currently send output to the connected sender wallet, so `recipient` must match `sender` (or be omitted); Bitcoin signing, cross-chain Solana source swaps and WalletConnect are tracked for later milestones.
 
 ### Swap tracking and history (V0.4)
 
@@ -369,6 +396,7 @@ After a swap transaction is confirmed on the source chain, the Web UI registers 
 
 - **LI.FI**: `GET /v1/status?txHash=...&fromChain=...&toChain=...&bridge=...`; a `404`/`NOT_FOUND` response is treated as `not_found`, not a failure.
 - **Rango**: `GET /basic/status?requestId=...&txId=...&apiKey=...`; the raw Rango `requestId` from `/basic/swap` is stored as `provider_request_id` on the build response and tracking record.
+- **Jupiter**: Solana JSON-RPC `getSignatureStatuses` maps `processed` to `pending`, `confirmed`/`finalized` to `done` and `err` to `failed`; unknown signatures return `not_found`.
 - **History**: records are stored by sender address. Set `SWAP_TRACKING_FILE=/path/to/tracking.json` for file-backed persistence across restarts; leave empty for in-memory storage. Docker Compose sets `/var/lib/swap/tracking.json` on the `swap-tracking` named volume. History contains public wallet addresses and transaction hashes; no private keys or signatures are stored.
 
 Example tracking flow:
@@ -406,7 +434,7 @@ Chain ids accepted by the API include CAIP-2 (`eip155:1`, `eip155:42161`, `solan
 - `SWAP_RATE_LIMIT_RPM=120` — per-client requests per minute for `/v1/*` endpoints (default `120`, set `0` to disable). Denied requests return `429` with `Retry-After` and `X-RateLimit-Limit` / `X-RateLimit-Remaining` headers.
 - `SWAP_TRUST_PROXY=0` — set to `1` only when running behind a trusted reverse proxy that overwrites `X-Forwarded-For`; otherwise the limiter uses the socket peer address.
 - JSON request bodies are capped at 64 KiB; chains, tokens, addresses, amounts, slippage and fee percentages are validated before providers are called.
-- Every provider-built transaction is validated before returning it for signing: EVM chain ID must match the source chain, `to` must be a non-zero 20-byte address, calldata must be valid `0x` hex with a function selector, and numeric fields must be valid hex quantities. Invalid provider payloads return `502`.
+- Every provider-built transaction is validated before returning it for signing: EVM chain ID must match the source chain, `to` must be a non-zero 20-byte address, calldata must be valid `0x` hex with a function selector, and numeric fields must be valid hex quantities. Solana transactions must use `type: "solana"`, a valid sender address, valid base64 payload within the size limit and an unsigned-integer `last_valid_block_height` when present. Invalid provider payloads return `502`.
 - API responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cross-Origin-Resource-Policy: same-site` and `Cache-Control: no-store`. The Next.js frontend disables `X-Powered-By` and sets equivalent security headers.
 
 ### Risk assessment
@@ -423,7 +451,7 @@ Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIF
 
 ## Web Frontend (Next.js)
 
-The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193), non-custodial transaction execution for executable cross-chain quotes (LI.FI and Rango), build risk warnings, and a Recent swaps history panel with live cross-chain status polling, explorer links and failure/recovery details. For non-EVM destinations, enter the recipient address manually; EVM destinations default to the connected wallet.
+The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), non-custodial transaction execution for cross-chain quotes (LI.FI and Rango) and Jupiter Solana same-chain swaps, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
 
 Local run:
 

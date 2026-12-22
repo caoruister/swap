@@ -13,6 +13,7 @@ func main() {
 	quoteProvider = runProviderSelfCheck(quoteProvider)
 
 	crossChainAggregator = newCrossChainAggregatorFromEnv()
+	jupiterProvider = newJupiterProviderFromEnv()
 	trackingService = newTrackingServiceFromEnv()
 	apiRateLimiter = newRateLimiterFromEnv()
 
