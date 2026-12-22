@@ -114,6 +114,8 @@ func TestQuotesV2HandlerValidation(t *testing.T) {
 		{"bad amount", `{"from_chain_id":"eip155:1","to_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"abc"}`},
 		{"unsupported side", `{"from_chain_id":"eip155:1","to_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"1","side":"exact_out"}`},
 		{"bad slippage", `{"from_chain_id":"eip155:1","to_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"1","slippage":99}`},
+		{"invalid sender", `{"from_chain_id":"eip155:1","to_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"1","sender":"not-an-address"}`},
+		{"invalid recipient", `{"from_chain_id":"eip155:1","to_chain_id":"solana","from_token":"ETH","to_token":"USDC","amount":"1","recipient":"0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0"}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

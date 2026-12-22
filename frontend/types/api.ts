@@ -92,11 +92,13 @@ export interface Quote {
   amount_out_base_units?: string;
   amount_in_usd?: string;
   amount_out_usd?: string;
+  amount_out_min?: string;
   net_amount_out_usd?: string;
   fees: FeeBreakdown;
   eta_seconds: number;
   price_impact?: string;
   route?: RouteStep[];
+  approval_address?: string;
   tx?: unknown;
   risk: RiskAssessment;
   warnings?: string[];
@@ -119,4 +121,49 @@ export interface QuoteResponse {
 export interface ErrorResponse {
   error: string;
   warnings?: string[];
+}
+
+export interface TransactionPayload {
+  type?: string;
+  chain_id?: string;
+  from?: string;
+  to: string;
+  value?: string;
+  data?: string;
+  gas_limit?: string;
+  gas_price?: string;
+  max_fee_per_gas?: string;
+  max_priority_fee_per_gas?: string;
+  raw?: unknown;
+}
+
+export interface ApprovalPayload {
+  token?: string;
+  spender?: string;
+  transaction: TransactionPayload;
+}
+
+export interface SwapBuildRequest extends QuoteRequest {
+  provider: string;
+}
+
+export interface SwapBuildResponse {
+  request_id?: string;
+  provider: string;
+  provider_type: string;
+  quote_id?: string;
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: TokenRef;
+  to_token: TokenRef;
+  sender: string;
+  recipient: string;
+  amount_in: string;
+  amount_out: string;
+  amount_out_min?: string;
+  approval?: ApprovalPayload;
+  transaction: TransactionPayload;
+  expires_at?: string;
+  warnings?: string[];
+  raw?: unknown;
 }

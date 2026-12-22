@@ -1,4 +1,11 @@
-import type { Chain, QuoteRequest, QuoteResponse, Token } from "@/types/api";
+import type {
+  Chain,
+  QuoteRequest,
+  QuoteResponse,
+  SwapBuildRequest,
+  SwapBuildResponse,
+  Token,
+} from "@/types/api";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") || "/api";
@@ -75,6 +82,18 @@ export async function getQuotes(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(quoteRequest),
+    signal,
+  });
+}
+
+export async function buildSwap(
+  buildRequest: SwapBuildRequest,
+  signal?: AbortSignal,
+): Promise<SwapBuildResponse> {
+  return request<SwapBuildResponse>("/v1/swap/build", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(buildRequest),
     signal,
   });
 }

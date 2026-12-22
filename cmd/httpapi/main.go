@@ -24,6 +24,7 @@ func main() {
 	http.HandleFunc("/v1/chains", withCORS(chainsV2Handler))
 	http.HandleFunc("/v1/tokens", withCORS(tokensV2Handler))
 	http.HandleFunc("/v1/quotes", withCORS(quotesV2Handler))
+	http.HandleFunc("/v1/swap/build", withCORS(swapBuildHandler))
 
 	addr := ":8081"
 	srv := &http.Server{

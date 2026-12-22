@@ -274,6 +274,12 @@ export default function QuotePanel({
                 value={formatUsd(selectedQuote.fees.integrator_fee_usd)}
               />
             ) : null}
+            {selectedQuote.amount_out_min ? (
+              <DetailRow
+                label="Minimum received"
+                value={`${formatAmount(selectedQuote.amount_out_min, 6)} ${selectedQuote.to_token.symbol}`}
+              />
+            ) : null}
             <DetailRow label="Total fees" value={totalFeeLabel(selectedQuote)} />
             <DetailRow label="Estimated time" value={formatEta(selectedQuote.eta_seconds)} />
             {selectedQuote.price_impact ? (

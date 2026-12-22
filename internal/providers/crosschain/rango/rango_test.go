@@ -475,3 +475,199 @@ func TestSampleFixtureParses(t *testing.T) {
 		t.Fatalf("sample fixture invalid: %v", err)
 	}
 }
+
+const sampleSwapJSON = `{
+  "requestId": "swap-123",
+  "resultType": "OK",
+  "route": {
+    "estimatedTimeInSeconds": 45,
+    "feeUsd": 0.25,
+    "from": {"blockchain":"ARBITRUM","symbol":"ETH","decimals":18,"usdPrice":1500},
+    "to": {"blockchain":"SOLANA","symbol":"USDC","decimals":6},
+    "outputAmount": "146397573",
+    "outputAmountMin": "145665585",
+    "outputAmountUsd": 146.3594,
+    "path": []
+  },
+  "tx": {
+    "type": "EVM",
+    "blockChain": {"chainId": "42161"},
+    "from": "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0",
+    "txTo": "0x69460570c93f9DE5E2edbC3052bf10125f0Ca22d",
+    "approveTo": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+    "approveData": "0x095ea7b300000000000000000000000069460570c93f9de5e2edbc3052bf10125f0ca22d",
+    "txData": "0xdeadbeef",
+    "value": "0x16345785d8a0000",
+    "gasLimit": "0x5208",
+    "gasPrice": null,
+    "maxFeePerGas": 1000000000,
+    "maxPriorityFeePerGas": 500000000
+  }
+}`
+
+func TestBuildSwapSuccess(t *testing.T) {
+	var gotPath string
+	var gotQuery map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotQuery = map[string]string{}
+		for key := range r.URL.Query() {
+			gotQuery[key] = r.URL.Query().Get(key)
+		}
+		_, _ = w.Write([]byte(sampleSwapJSON))
+	}))
+	defer srv.Close()
+
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	sender := "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0"
+	recipient := "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+	p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+	resp, warnings, err := p.BuildSwap(context.Background(), models.SwapBuildRequest{
+		QuoteRequest: models.QuoteRequest{Amount: "0.1", Sender: sender, Recipient: recipient},
+		Provider:     "rango",
+	}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("BuildSwap: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v", warnings)
+	}
+	if gotPath != "/basic/swap" {
+		t.Errorf("path = %q want /basic/swap", gotPath)
+	}
+	if gotQuery["fromAddress"] != sender || gotQuery["toAddress"] != recipient || gotQuery["disableEstimate"] != "true" {
+		t.Errorf("query = %+v", gotQuery)
+	}
+	if resp.Provider != "rango" || resp.ProviderType != "crosschain" || resp.QuoteID != "rango-swap-123" {
+		t.Fatalf("resp identity = %+v", resp)
+	}
+	if resp.AmountOut != "146.397573" || resp.AmountOutMin != "145.665585" {
+		t.Fatalf("amounts = %+v", resp)
+	}
+	if resp.Approval == nil {
+		t.Fatal("expected approval payload")
+	}
+	if resp.Approval.Transaction.To != "0xaf88d065e77c8cC2239327C5EDb3A432268e5831" || !strings.HasPrefix(resp.Approval.Transaction.Data, "0x095ea7b3") {
+		t.Fatalf("approval tx = %+v", resp.Approval.Transaction)
+	}
+	tx := resp.Transaction
+	if tx.Type != "evm" || tx.ChainID != "42161" || tx.From != sender {
+		t.Fatalf("tx identity = %+v", tx)
+	}
+	if tx.To != "0x69460570c93f9DE5E2edbC3052bf10125f0Ca22d" || tx.Data != "0xdeadbeef" {
+		t.Fatalf("tx target/data = %+v", tx)
+	}
+	if tx.Value != "0x16345785d8a0000" || tx.GasLimit != "0x5208" {
+		t.Fatalf("tx quantities = %+v", tx)
+	}
+	if tx.MaxFeePerGas != "0x3b9aca00" || tx.MaxPriorityFeePerGas != "0x1dcd6500" {
+		t.Fatalf("tx fee fields = %+v", tx)
+	}
+	if len(tx.Raw) == 0 || len(resp.Raw) == 0 {
+		t.Fatal("expected raw tx/response")
+	}
+}
+
+func TestBuildSwapNativeNoApproval(t *testing.T) {
+	body := strings.Replace(sampleSwapJSON, `"approveTo": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831"`, `"approveTo": null`, 1)
+	body = strings.Replace(body, `"approveData": "0x095ea7b300000000000000000000000069460570c93f9de5e2edbc3052bf10125f0ca22d"`, `"approveData": null`, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+	resp, _, err := p.BuildSwap(context.Background(), models.SwapBuildRequest{
+		QuoteRequest: models.QuoteRequest{
+			Amount:    "0.1",
+			Sender:    "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0",
+			Recipient: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+		},
+	}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("BuildSwap: %v", err)
+	}
+	if resp.Approval != nil {
+		t.Fatalf("expected no approval, got %+v", resp.Approval)
+	}
+}
+
+func TestBuildSwapErrors(t *testing.T) {
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	req := models.SwapBuildRequest{
+		QuoteRequest: models.QuoteRequest{
+			Amount:    "0.1",
+			Sender:    "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0",
+			Recipient: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+		},
+	}
+
+	t.Run("api key required", func(t *testing.T) {
+		p := New(Config{BaseURL: "http://127.0.0.1:1"})
+		_, _, err := p.BuildSwap(context.Background(), req, fromChain, toChain, fromToken, toToken)
+		if err == nil || !strings.Contains(err.Error(), "API key required") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+
+	t.Run("missing tx", func(t *testing.T) {
+		body := strings.Replace(sampleSwapJSON, `"tx": {`, `"tx_removed": {`, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"requestId":"x","resultType":"OK","route":{"outputAmount":"1"}}`))
+			_ = body
+		}))
+		defer srv.Close()
+		p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+		_, _, err := p.BuildSwap(context.Background(), req, fromChain, toChain, fromToken, toToken)
+		if err == nil || !strings.Contains(err.Error(), "missing tx") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+
+	t.Run("non-EVM tx", func(t *testing.T) {
+		body := strings.Replace(sampleSwapJSON, `"type": "EVM"`, `"type": "SVM"`, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(body))
+		}))
+		defer srv.Close()
+		p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+		_, _, err := p.BuildSwap(context.Background(), req, fromChain, toChain, fromToken, toToken)
+		if err == nil || !strings.Contains(err.Error(), "not supported") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+
+	t.Run("chain mismatch", func(t *testing.T) {
+		body := strings.Replace(sampleSwapJSON, `"chainId": "42161"`, `"chainId": "1"`, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(body))
+		}))
+		defer srv.Close()
+		p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+		_, _, err := p.BuildSwap(context.Background(), req, fromChain, toChain, fromToken, toToken)
+		if err == nil || !strings.Contains(err.Error(), "does not match source chain") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+
+	t.Run("http error", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"Bad swap","errorCode":1200}`))
+		}))
+		defer srv.Close()
+		p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+		_, _, err := p.BuildSwap(context.Background(), req, fromChain, toChain, fromToken, toToken)
+		if err == nil || !strings.Contains(err.Error(), "Bad swap") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+
+	t.Run("non-EVM source", func(t *testing.T) {
+		p := New(Config{BaseURL: "http://127.0.0.1:1", APIKey: "k"})
+		_, _, err := p.BuildSwap(context.Background(), req, toChain, fromChain, toToken, fromToken)
+		if err == nil || !strings.Contains(err.Error(), "EVM source") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+}

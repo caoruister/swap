@@ -49,14 +49,17 @@ the frontend origin to `SWAP_CORS_ORIGINS`).
 
 ```
 app/             App Router page, layout and global styles
-components/      SwapWidget, SwapPanel, QuotePanel, ChainSelect, TokenSelect, icons
+components/      SwapWidget, SwapPanel, QuotePanel, ExecuteSwap, WalletProvider, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable)
-lib/             typed API client and formatting helpers
+lib/             typed API client, EIP-1193 wallet helpers and formatting helpers
 types/           backend API models
 ```
 
 ## Scope
 
-V0.1 shows live quotes and comparison only. Wallet connection and transaction
-execution are planned for V0.3; mock quotes are marked non-executable and never
-selected as the best route.
+The UI shows live quotes and route comparison, connects an injected EIP-1193 EVM
+wallet, switches to the source network, sends an approval transaction when
+required and sends the swap transaction for executable cross-chain quotes
+(LI.FI and Rango). EVM source chains are supported; non-EVM source signing and
+cross-chain status tracking are planned for later milestones. Mock quotes are
+marked non-executable and never selected as the best route.

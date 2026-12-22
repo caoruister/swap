@@ -9,6 +9,7 @@ foundation and the planned modules for the Web UI and cross-chain providers.
 cmd/httpapi/                 HTTP API (package main)
   main.go                    route registration + server entry
   api_v2.go                  /v1/chains, /v1/tokens, /v1/quotes
+  swap_build.go              /v1/swap/build transaction construction
   crosschain_hub.go          cross-chain provider selection from env (LI.FI default)
   http_middleware.go         optional CORS allowlist + quote headers
   types.go                   legacy quote/trade models + provider interfaces
@@ -29,15 +30,16 @@ internal/
   tokens/                    curated token registry per chain
   models/                    unified QuoteRequest / Quote / QuoteResponse
   pricing/                   exact big.Int decimal <-> base-unit helpers
-  aggregator/                cross-chain aggregator fan-out
-  providers/crosschain/lifi/   LI.FI cross-chain quote adapter
-  providers/crosschain/rango/  Rango Basic API cross-chain quote adapter
+  aggregator/                cross-chain aggregator fan-out + swap build dispatch
+  transaction/               EVM transaction/approval normalization helpers
+  providers/crosschain/lifi/   LI.FI cross-chain quote + transaction adapter
+  providers/crosschain/rango/  Rango Basic API cross-chain quote + swap adapter
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
   app/                       page, layout, global styles
-  components/                SwapWidget, SwapPanel, QuotePanel, ChainSelect, TokenSelect, icons
+  components/                SwapWidget, SwapPanel, QuotePanel, ExecuteSwap, WalletProvider, selectors, icons
   hooks/                     useChains, useTokens, useQuotes (debounce + abort)
-  lib/                       typed API client + formatting helpers
+  lib/                       typed API client, EIP-1193 wallet helpers, formatting
   types/                     API models
 ```
 
@@ -57,7 +59,8 @@ amounts, `feeUsd`, `estimatedTimeInSeconds`, `path` steps, `priceImpact` and
 `resultType` (`OK`/`HIGH_IMPACT`; `NO_ROUTE` and `INPUT_LIMIT_ISSUE` become
 provider errors). Numeric fields accept both JSON numbers and strings because
 Rango returns some numeric values as strings. Rango's Basic quote does not
-include a transaction payload; execution will call `/basic/swap` later.
+include a transaction payload; `/v1/swap/build` calls `/basic/swap` with
+`disableEstimate=true` to construct it.
 
 ## Unified quote flow
 
@@ -74,10 +77,18 @@ include a transaction payload; execution will call `/basic/swap` later.
    which fans out to the configured providers (LI.FI by default, Rango when
    `SWAP_RANGO_API_KEY` is set). If no provider is configured the response is
    `200` with an empty quote list and an explanatory warning.
-5. The Next.js frontend calls `/api/*`, rewritten to the Go API by
+5. For executable cross-chain quotes, the client calls `POST /v1/swap/build`
+   with the selected provider and real sender/recipient. The handler validates
+   the request (EVM source chain, destination address family, amount/slippage),
+   re-quotes the provider and returns the unsigned transaction plus an optional
+   ERC20 approval payload.
+6. In the Web UI, the injected EIP-1193 wallet switches to the source chain,
+   sends and confirms the approval transaction when present, then sends the swap
+   transaction. Signing is non-custodial and keys never reach the backend.
+7. The Next.js frontend calls `/api/*`, rewritten to the Go API by
    `frontend/next.config.ts`; same-origin proxy avoids browser CORS and keeps
    provider keys server-side.
-6. Responses include `X-Request-Id` for correlation with backend logs.
+8. Responses include `X-Request-Id` for correlation with backend logs.
 
 ## Models
 
@@ -90,6 +101,9 @@ include a transaction payload; execution will call `/basic/swap` later.
   raw payload.
 - `models.QuoteResponse`: echoes request context, quotes sorted best-first and
   `best_quote_id` pointing at the best executable quote.
+- `models.SwapBuildRequest` / `models.SwapBuildResponse`: provider selection plus
+  sender/recipient, returning an unsigned `TransactionPayload` and optional
+  `ApprovalPayload`.
 
 ## Chain and token registry
 
@@ -117,7 +131,8 @@ include a transaction payload; execution will call `/basic/swap` later.
 
 - `internal/providers/crosschain/relay`, `bungee`, `thorchain`, `chainflip` — future cross-chain providers
 - `internal/providers/dex/jupiter` — Solana same-chain aggregation
-- `internal/routing`, `internal/risk`, `internal/transaction`, `internal/tracking`
+- `internal/routing`, `internal/risk`, `internal/tracking`
+- Solana/Bitcoin wallet signing and WalletConnect support for wallet execution
 
 ## Compatibility
 
@@ -125,4 +140,5 @@ include a transaction payload; execution will call `/basic/swap` later.
   `/v1/healthz/providers`, `/healthz` are preserved for the TUI and existing
   clients.
 - `/v1/swaptrade` and `/v1/swapstatus/stream` remain mock implementations until
-  the transaction/tracking work (V0.3/V0.4).
+  the tracking work (V0.4). EVM transaction execution is available through the
+  Web UI and `/v1/swap/build`.

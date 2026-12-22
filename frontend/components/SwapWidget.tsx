@@ -8,6 +8,8 @@ import type { QuoteRequest, Token } from "@/types/api";
 import { formatAmount, formatUsd } from "@/lib/format";
 import QuotePanel from "@/components/QuotePanel";
 import SwapPanel from "@/components/SwapPanel";
+import ExecuteSwap from "@/components/ExecuteSwap";
+import { useWallet } from "@/components/WalletProvider";
 import { SwapVerticalIcon } from "@/components/icons";
 
 const PREFERRED_FROM = ["ETH", "USDC", "USDT", "BNB", "POL", "AVAX", "SOL", "BTC"];
@@ -38,6 +40,8 @@ export default function SwapWidget() {
   const [selectedToSymbol, setSelectedToSymbol] = useState("");
   const [amount, setAmount] = useState("0.1");
   const [selectedQuoteId, setSelectedQuoteId] = useState("");
+  const [recipient, setRecipient] = useState("");
+  const wallet = useWallet();
 
   const defaultFromChainId =
     chains.find((chain) => chain.short_name === "ethereum")?.id ??
@@ -54,6 +58,8 @@ export default function SwapWidget() {
   const toChainId = chains.some((chain) => chain.id === selectedToChainId)
     ? selectedToChainId
     : defaultToChainId;
+  const fromChain = chains.find((chain) => chain.id === fromChainId);
+  const toChain = chains.find((chain) => chain.id === toChainId);
 
   const fromTokensState = useTokens(fromChainId);
   const toTokensState = useTokens(toChainId);
@@ -92,11 +98,17 @@ export default function SwapWidget() {
       !(fromChainId === toChainId && fromToken.symbol === toToken.symbol),
   );
 
+  const manualRecipient = recipient.trim();
+  const quoteSender = fromChain?.family === "evm" ? (wallet.address ?? "") : "";
+  const quoteRecipient =
+    manualRecipient ||
+    (wallet.address && toChain?.family === "evm" ? wallet.address : "");
+
   const quoteRequest = useMemo<QuoteRequest | null>(() => {
     if (!canQuote || !fromChainId || !toChainId || !fromSymbol || !toSymbol) {
       return null;
     }
-    return {
+    const request: QuoteRequest = {
       from_chain_id: fromChainId,
       to_chain_id: toChainId,
       from_token: fromSymbol,
@@ -105,7 +117,23 @@ export default function SwapWidget() {
       side: "exact_in",
       slippage: 0.5,
     };
-  }, [canQuote, fromChainId, toChainId, fromSymbol, toSymbol, amount]);
+    if (quoteSender) {
+      request.sender = quoteSender;
+    }
+    if (quoteRecipient) {
+      request.recipient = quoteRecipient;
+    }
+    return request;
+  }, [
+    canQuote,
+    fromChainId,
+    toChainId,
+    fromSymbol,
+    toSymbol,
+    amount,
+    quoteSender,
+    quoteRecipient,
+  ]);
 
   const { data, loading, error, errorWarnings, refresh } = useQuotes(quoteRequest);
   const quotes = useMemo(() => data?.quotes ?? [], [data]);
@@ -126,6 +154,10 @@ export default function SwapWidget() {
   };
 
   const handleToChainChange = (chainId: string) => {
+    const nextChain = chains.find((chain) => chain.id === chainId);
+    if (nextChain && toChain && nextChain.family !== toChain.family) {
+      setRecipient("");
+    }
     setSelectedToChainId(chainId);
     setSelectedToSymbol("");
   };
@@ -146,6 +178,9 @@ export default function SwapWidget() {
 
   const handleFlip = () => {
     if (!fromChainId || !toChainId) return;
+    if (fromChain && toChain && fromChain.family !== toChain.family) {
+      setRecipient("");
+    }
     setSelectedFromChainId(toChainId);
     setSelectedToChainId(fromChainId);
     setSelectedFromSymbol(toSymbol);
@@ -243,6 +278,36 @@ export default function SwapWidget() {
             onTokenChange={handleToTokenChange}
           />
 
+          <div className="mt-3">
+            <label
+              htmlFor="recipient-address"
+              className="flex items-center justify-between gap-2 text-[11px] text-slate-500"
+            >
+              <span>Recipient address</span>
+              <span>
+                {toChain?.family === "evm"
+                  ? "Defaults to connected wallet"
+                  : `${toChain?.name ?? "Destination"} address`}
+              </span>
+            </label>
+            <input
+              id="recipient-address"
+              type="text"
+              value={recipient}
+              onChange={(event) => setRecipient(event.target.value)}
+              placeholder={
+                toChain?.family === "solana"
+                  ? "Solana wallet address"
+                  : toChain?.family === "bitcoin"
+                    ? "Bitcoin address"
+                    : "0x… (optional — defaults to wallet)"
+              }
+              spellCheck={false}
+              autoComplete="off"
+              className="mt-1.5 w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-sky-400/30 focus:outline-none"
+            />
+          </div>
+
           <button
             type="button"
             onClick={refresh}
@@ -281,9 +346,19 @@ export default function SwapWidget() {
             ) : null}
           </div>
 
+          {selectedQuote && fromChain && toChain && quoteRequest ? (
+            <ExecuteSwap
+              quote={selectedQuote}
+              quoteRequest={quoteRequest}
+              fromChain={fromChain}
+              toChain={toChain}
+              recipient={quoteRecipient}
+            />
+          ) : null}
+
           <p className="mt-4 text-center text-[11px] leading-relaxed text-slate-600">
-            Quotes are indicative and non-custodial. Wallet connection and transaction
-            signing arrive in V0.3.
+            Quotes are indicative and non-custodial. Always verify transactions in your
+            wallet before confirming.
           </p>
         </div>
       </section>

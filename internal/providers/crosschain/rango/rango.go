@@ -19,6 +19,7 @@ import (
 	"github.com/lfaoro/swap/internal/models"
 	"github.com/lfaoro/swap/internal/pricing"
 	"github.com/lfaoro/swap/internal/tokens"
+	"github.com/lfaoro/swap/internal/transaction"
 )
 
 const (
@@ -37,6 +38,7 @@ type Config struct {
 	BaseURL            string
 	APIKey             string
 	ReferrerCode       string
+	ReferrerAddress    string
 	ReferrerFeePercent float64
 	Timeout            time.Duration
 }
@@ -44,9 +46,10 @@ type Config struct {
 // ConfigFromEnv loads Rango configuration from SWAP_RANGO_* environment variables.
 func ConfigFromEnv() Config {
 	cfg := Config{
-		BaseURL:      strings.TrimSpace(os.Getenv("SWAP_RANGO_BASE_URL")),
-		APIKey:       strings.TrimSpace(os.Getenv("SWAP_RANGO_API_KEY")),
-		ReferrerCode: strings.TrimSpace(os.Getenv("SWAP_RANGO_REFERRER_CODE")),
+		BaseURL:         strings.TrimSpace(os.Getenv("SWAP_RANGO_BASE_URL")),
+		APIKey:          strings.TrimSpace(os.Getenv("SWAP_RANGO_API_KEY")),
+		ReferrerCode:    strings.TrimSpace(os.Getenv("SWAP_RANGO_REFERRER_CODE")),
+		ReferrerAddress: strings.TrimSpace(os.Getenv("SWAP_RANGO_REFERRER_ADDRESS")),
 	}
 	if raw := strings.TrimSpace(os.Getenv("SWAP_RANGO_REFERRER_FEE_PERCENT")); raw != "" {
 		if v, err := strconv.ParseFloat(raw, 64); err == nil && v >= 0 && v <= maxReferrerPercent {
@@ -66,6 +69,7 @@ type Provider struct {
 	baseURL            string
 	apiKey             string
 	referrerCode       string
+	referrerAddress    string
 	referrerFeePercent float64
 	client             *http.Client
 }
@@ -88,6 +92,7 @@ func New(cfg Config) *Provider {
 		baseURL:            baseURL,
 		apiKey:             strings.TrimSpace(cfg.APIKey),
 		referrerCode:       strings.TrimSpace(cfg.ReferrerCode),
+		referrerAddress:    strings.TrimSpace(cfg.ReferrerAddress),
 		referrerFeePercent: fee,
 		client:             &http.Client{Timeout: timeout},
 	}
@@ -204,12 +209,13 @@ type rangoRoute struct {
 }
 
 type rangoQuoteResponse struct {
-	RequestID  string      `json:"requestId"`
-	ResultType string      `json:"resultType"`
-	Route      *rangoRoute `json:"route"`
-	Error      string      `json:"error"`
-	ErrorCode  int         `json:"errorCode"`
-	TraceID    int64       `json:"traceId"`
+	RequestID  string          `json:"requestId"`
+	ResultType string          `json:"resultType"`
+	Route      *rangoRoute     `json:"route"`
+	Tx         json.RawMessage `json:"tx"`
+	Error      string          `json:"error"`
+	ErrorCode  int             `json:"errorCode"`
+	TraceID    int64           `json:"traceId"`
 }
 
 // GetQuotes requests a quote from Rango Basic API.
@@ -341,6 +347,248 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 	return []models.Quote{quote}, warnings, nil
 }
 
+type rangoSwapTx struct {
+	Type       string `json:"type"`
+	BlockChain struct {
+		ChainID string `json:"chainId"`
+	} `json:"blockChain"`
+	From                 string          `json:"from"`
+	TxTo                 string          `json:"txTo"`
+	ApproveTo            string          `json:"approveTo"`
+	ApproveData          string          `json:"approveData"`
+	TxData               string          `json:"txData"`
+	Value                string          `json:"value"`
+	GasLimit             string          `json:"gasLimit"`
+	GasPrice             string          `json:"gasPrice"`
+	MaxFeePerGas         json.RawMessage `json:"maxFeePerGas"`
+	MaxPriorityFeePerGas json.RawMessage `json:"maxPriorityFeePerGas"`
+}
+
+// BuildSwap calls Rango Basic /basic/swap with real wallet addresses and
+// returns the unsigned EVM transaction plus optional approval transaction.
+func (p *Provider) BuildSwap(ctx context.Context, req models.SwapBuildRequest, fromChain, toChain chains.Chain, fromToken, toToken tokens.Token) (models.SwapBuildResponse, []string, error) {
+	if p.apiKey == "" {
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("rango: API key required (set SWAP_RANGO_API_KEY)")
+	}
+	if fromChain.Family != chains.FamilyEVM {
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("rango: wallet transaction building currently supports EVM source chains only")
+	}
+	qreq := req.QuoteRequest
+	sender := strings.TrimSpace(qreq.Sender)
+	recipient := strings.TrimSpace(qreq.Recipient)
+	if sender == "" || recipient == "" {
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("rango: sender and recipient are required to build a swap")
+	}
+	fromAsset, err := rangoAsset(fromChain, fromToken)
+	if err != nil {
+		return models.SwapBuildResponse{}, nil, err
+	}
+	toAsset, err := rangoAsset(toChain, toToken)
+	if err != nil {
+		return models.SwapBuildResponse{}, nil, err
+	}
+	amountBase, err := pricing.DecimalToBaseUnits(qreq.Amount, fromToken.Decimals)
+	if err != nil {
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("rango: invalid amount: %w", err)
+	}
+	if amountBase == "0" {
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("rango: amount must be positive")
+	}
+
+	var warnings []string
+	slippage := qreq.Slippage
+	if slippage <= 0 {
+		slippage = defaultSlippage
+	}
+	if slippage < minSlippagePercent {
+		slippage = minSlippagePercent
+	}
+	if slippage > maxSlippagePercent {
+		slippage = maxSlippagePercent
+		warnings = append(warnings, fmt.Sprintf("rango: slippage clamped to %.2f%%", maxSlippagePercent))
+	}
+	feePercent := qreq.IntegratorFee
+	if feePercent <= 0 {
+		feePercent = p.referrerFeePercent
+	}
+	if feePercent > maxReferrerPercent {
+		feePercent = maxReferrerPercent
+		warnings = append(warnings, fmt.Sprintf("rango: referrer fee clamped to %.2f%%", maxReferrerPercent))
+	}
+
+	params := url.Values{}
+	params.Set("from", fromAsset)
+	params.Set("to", toAsset)
+	params.Set("amount", amountBase)
+	params.Set("slippage", strconv.FormatFloat(slippage, 'f', -1, 64))
+	params.Set("fromAddress", sender)
+	params.Set("toAddress", recipient)
+	params.Set("disableEstimate", "true")
+	params.Set("apiKey", p.apiKey)
+	if feePercent > 0 {
+		params.Set("referrerFee", strconv.FormatFloat(feePercent, 'f', -1, 64))
+		if p.referrerAddress != "" {
+			params.Set("referrerAddress", p.referrerAddress)
+		} else {
+			warnings = append(warnings, "rango: referrerAddress not configured; referrer fee may not be applied")
+		}
+	}
+	if p.referrerCode != "" {
+		params.Set("referrerCode", p.referrerCode)
+	}
+
+	requestURL := p.baseURL + "/basic/swap?" + params.Encode()
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
+	if err != nil {
+		return models.SwapBuildResponse{}, nil, err
+	}
+	httpReq.Header.Set("Accept", "application/json")
+	httpReq.Header.Set("User-Agent", userAgent)
+
+	resp, err := p.client.Do(httpReq)
+	if err != nil {
+		return models.SwapBuildResponse{}, warnings, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return models.SwapBuildResponse{}, warnings, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		var er rangoQuoteResponse
+		_ = json.Unmarshal(body, &er)
+		msg := strings.TrimSpace(er.Error)
+		if msg == "" {
+			msg = strings.TrimSpace(string(body))
+			if len(msg) > 200 {
+				msg = msg[:200] + "..."
+			}
+		}
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango: rate limited (status 429): %s", msg)
+		}
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango swap error status=%d code=%d message=%s", resp.StatusCode, er.ErrorCode, msg)
+	}
+
+	var out rangoQuoteResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango: invalid JSON response: %w", err)
+	}
+	if msg := strings.TrimSpace(out.Error); msg != "" {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango swap error code=%d message=%s", out.ErrorCode, msg)
+	}
+	resultType := strings.ToUpper(strings.TrimSpace(out.ResultType))
+	switch resultType {
+	case "NO_ROUTE":
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango: no route found (resultType=%s)", resultType)
+	case "INPUT_LIMIT_ISSUE":
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango: input amount outside route limits")
+	case "HIGH_IMPACT":
+		warnings = append(warnings, "rango: route flagged HIGH_IMPACT")
+	case "OK", "":
+	default:
+		warnings = append(warnings, fmt.Sprintf("rango: resultType=%s", resultType))
+	}
+	if out.Route == nil {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango: response missing route")
+	}
+	txRaw := strings.TrimSpace(string(out.Tx))
+	if txRaw == "" || txRaw == "null" {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango: response missing tx")
+	}
+	var rtx rangoSwapTx
+	if err := json.Unmarshal(out.Tx, &rtx); err != nil {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango: invalid tx payload: %w", err)
+	}
+	if rtx.Type != "" && !strings.EqualFold(rtx.Type, "EVM") {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango: transaction type %q is not supported for wallet execution yet", rtx.Type)
+	}
+	chainID := strings.TrimSpace(rtx.BlockChain.ChainID)
+	if chainID == "" {
+		chainID = fromChain.EVMChainID
+	}
+	if chainID != fromChain.EVMChainID {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango: transaction chainId %s does not match source chain %s", chainID, fromChain.EVMChainID)
+	}
+	txTo := strings.TrimSpace(rtx.TxTo)
+	if txTo == "" {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango: tx missing txTo")
+	}
+
+	txPayload := transaction.EVM(
+		chainID,
+		sender,
+		txTo,
+		rtx.TxData,
+		rtx.Value,
+		rtx.GasLimit,
+		rtx.GasPrice,
+		transaction.RawString(rtx.MaxFeePerGas),
+		transaction.RawString(rtx.MaxPriorityFeePerGas),
+	)
+	txPayload.Raw = append(json.RawMessage(nil), out.Tx...)
+
+	var approval *models.ApprovalPayload
+	if approveTo := strings.TrimSpace(rtx.ApproveTo); approveTo != "" && strings.TrimSpace(rtx.ApproveData) != "" {
+		approvalTx := transaction.EVM(chainID, sender, approveTo, rtx.ApproveData, "0x0", "", "", "", "")
+		approval = &models.ApprovalPayload{
+			Token:       fromToken.Address,
+			Transaction: approvalTx,
+		}
+	}
+
+	amountOutBase := strings.TrimSpace(out.Route.OutputAmount)
+	if amountOutBase == "" {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango: response missing route.outputAmount")
+	}
+	amountIn, err := pricing.BaseUnitsToDecimal(amountBase, fromToken.Decimals)
+	if err != nil {
+		amountIn = ""
+	}
+	amountOut, err := pricing.BaseUnitsToDecimal(amountOutBase, toToken.Decimals)
+	if err != nil {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango: invalid route.outputAmount %q: %w", amountOutBase, err)
+	}
+	amountOutMin := ""
+	if rawMin := strings.TrimSpace(out.Route.OutputAmountMin); rawMin != "" {
+		if normalized, err := pricing.BaseUnitsToDecimal(rawMin, toToken.Decimals); err == nil {
+			amountOutMin = normalized
+		} else {
+			amountOutMin = rawMin
+		}
+	}
+
+	now := time.Now().UTC()
+	expires := now.Add(5 * time.Minute)
+	id := strings.TrimSpace(out.RequestID)
+	if id == "" {
+		id = fmt.Sprintf("rango-%d", now.UnixNano())
+	} else {
+		id = "rango-" + id
+	}
+
+	build := models.SwapBuildResponse{
+		Provider:     "rango",
+		ProviderType: "crosschain",
+		QuoteID:      id,
+		FromChainID:  fromChain.ID,
+		ToChainID:    toChain.ID,
+		FromToken:    tokenRef(fromToken),
+		ToToken:      tokenRef(toToken),
+		Sender:       sender,
+		Recipient:    recipient,
+		AmountIn:     amountIn,
+		AmountOut:    amountOut,
+		AmountOutMin: amountOutMin,
+		Approval:     approval,
+		Transaction:  txPayload,
+		ExpiresAt:    &expires,
+		Warnings:     warnings,
+		Raw:          append(json.RawMessage(nil), body...),
+	}
+	return build, warnings, nil
+}
+
 func toQuote(out rangoQuoteResponse, raw []byte, fromChain, toChain chains.Chain, fromToken, toToken tokens.Token, amountInBase, resultType string, warnings []string) (models.Quote, error) {
 	route := out.Route
 	if route == nil {
@@ -357,6 +605,14 @@ func toQuote(out rangoQuoteResponse, raw []byte, fromChain, toChain chains.Chain
 	amountOut, err := pricing.BaseUnitsToDecimal(amountOutBase, toToken.Decimals)
 	if err != nil {
 		return models.Quote{}, fmt.Errorf("rango: invalid route.outputAmount %q: %w", amountOutBase, err)
+	}
+	amountOutMin := ""
+	if rawMin := strings.TrimSpace(route.OutputAmountMin); rawMin != "" {
+		if normalized, err := pricing.BaseUnitsToDecimal(rawMin, toToken.Decimals); err == nil {
+			amountOutMin = normalized
+		} else {
+			amountOutMin = rawMin
+		}
 	}
 
 	fees := models.FeeBreakdown{}
@@ -417,6 +673,7 @@ func toQuote(out rangoQuoteResponse, raw []byte, fromChain, toChain chains.Chain
 		AmountOutBaseUnits: amountOutBase,
 		AmountInUSD:        multiplyByPrice(amountIn, route.From.USDPrice.Float64()),
 		AmountOutUSD:       formatFloat(route.OutputAmountUsd.Float64()),
+		AmountOutMin:       amountOutMin,
 		NetAmountOutUSD:    formatFloat(route.OutputAmountUsd.Float64()),
 		Fees:               fees,
 		ETA:                etaSeconds(int(route.EstimatedTimeInSeconds)),

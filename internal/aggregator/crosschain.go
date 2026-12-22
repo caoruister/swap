@@ -19,6 +19,12 @@ type CrossChainProvider interface {
 	GetQuotes(ctx context.Context, req models.QuoteRequest, fromChain chains.Chain, toChain chains.Chain, fromToken tokens.Token, toToken tokens.Token) ([]models.Quote, []string, error)
 }
 
+// SwapBuilder is implemented by providers that can build unsigned wallet
+// transactions for a quote.
+type SwapBuilder interface {
+	BuildSwap(ctx context.Context, req models.SwapBuildRequest, fromChain chains.Chain, toChain chains.Chain, fromToken tokens.Token, toToken tokens.Token) (models.SwapBuildResponse, []string, error)
+}
+
 // NamedProvider binds a provider to a stable name used in warnings and logs.
 type NamedProvider struct {
 	Name     string
@@ -52,6 +58,36 @@ func (a *CrossChainAggregator) Providers() []string {
 		out = append(out, name)
 	}
 	return out
+}
+
+// BuildSwap asks the named provider to build unsigned approval/swap
+// transactions with real wallet addresses.
+func (a *CrossChainAggregator) BuildSwap(ctx context.Context, providerName string, req models.SwapBuildRequest, fromChain chains.Chain, toChain chains.Chain, fromToken tokens.Token, toToken tokens.Token) (models.SwapBuildResponse, []string, error) {
+	if a == nil || len(a.providers) == 0 {
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("no cross-chain providers configured")
+	}
+	name := strings.TrimSpace(providerName)
+	if name == "" {
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("provider is required")
+	}
+	for _, np := range a.providers {
+		providerKey := np.Name
+		if providerKey == "" && np.Provider != nil {
+			providerKey = np.Provider.Name()
+		}
+		if !strings.EqualFold(providerKey, name) {
+			continue
+		}
+		if np.Provider == nil {
+			return models.SwapBuildResponse{}, nil, fmt.Errorf("provider %s is not configured", name)
+		}
+		builder, ok := np.Provider.(SwapBuilder)
+		if !ok {
+			return models.SwapBuildResponse{}, nil, fmt.Errorf("provider %s does not support swap building", name)
+		}
+		return builder.BuildSwap(ctx, req, fromChain, toChain, fromToken, toToken)
+	}
+	return models.SwapBuildResponse{}, nil, fmt.Errorf("unknown cross-chain provider %q", name)
 }
 
 // HasProviders reports whether any cross-chain provider is configured.

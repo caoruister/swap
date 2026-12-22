@@ -19,6 +19,7 @@ import (
 	"github.com/lfaoro/swap/internal/models"
 	"github.com/lfaoro/swap/internal/pricing"
 	"github.com/lfaoro/swap/internal/tokens"
+	"github.com/lfaoro/swap/internal/transaction"
 )
 
 const (
@@ -317,6 +318,115 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 	return []models.Quote{quote}, warnings, nil
 }
 
+type rawTransactionRequest struct {
+	From                 json.RawMessage `json:"from"`
+	To                   json.RawMessage `json:"to"`
+	Data                 json.RawMessage `json:"data"`
+	Value                json.RawMessage `json:"value"`
+	ChainID              json.RawMessage `json:"chainId"`
+	GasLimit             json.RawMessage `json:"gasLimit"`
+	GasPrice             json.RawMessage `json:"gasPrice"`
+	MaxFeePerGas         json.RawMessage `json:"maxFeePerGas"`
+	MaxPriorityFeePerGas json.RawMessage `json:"maxPriorityFeePerGas"`
+}
+
+// BuildSwap re-quotes with real wallet addresses and returns the unsigned EVM
+// swap transaction plus an optional ERC20 approval payload.
+func (p *Provider) BuildSwap(ctx context.Context, req models.SwapBuildRequest, fromChain, toChain chains.Chain, fromToken, toToken tokens.Token) (models.SwapBuildResponse, []string, error) {
+	if fromChain.Family != chains.FamilyEVM {
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("lifi: wallet transaction building currently supports EVM source chains only")
+	}
+	qreq := req.QuoteRequest
+	sender := strings.TrimSpace(qreq.Sender)
+	recipient := strings.TrimSpace(qreq.Recipient)
+	if sender == "" || recipient == "" {
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("lifi: sender and recipient are required to build a swap")
+	}
+
+	quotes, warnings, err := p.GetQuotes(ctx, qreq, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		return models.SwapBuildResponse{}, warnings, err
+	}
+	if len(quotes) == 0 {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("lifi: no quote available")
+	}
+	q := quotes[0]
+
+	var rawTx rawTransactionRequest
+	if len(q.TX) > 0 {
+		if err := json.Unmarshal(q.TX, &rawTx); err != nil {
+			return models.SwapBuildResponse{}, warnings, fmt.Errorf("lifi: invalid transactionRequest: %w", err)
+		}
+	}
+	to := transaction.RawString(rawTx.To)
+	if to == "" {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("lifi: transactionRequest missing to")
+	}
+	chainID := transaction.NormalizeDecimal(transaction.RawString(rawTx.ChainID))
+	if chainID == "" {
+		chainID = fromChain.EVMChainID
+	}
+	if chainID != fromChain.EVMChainID {
+		return models.SwapBuildResponse{}, warnings, fmt.Errorf("lifi: transaction chainId %s does not match source chain %s", chainID, fromChain.EVMChainID)
+	}
+
+	tx := transaction.EVM(
+		chainID,
+		sender,
+		to,
+		transaction.RawString(rawTx.Data),
+		transaction.RawString(rawTx.Value),
+		transaction.RawString(rawTx.GasLimit),
+		transaction.RawString(rawTx.GasPrice),
+		transaction.RawString(rawTx.MaxFeePerGas),
+		transaction.RawString(rawTx.MaxPriorityFeePerGas),
+	)
+	if len(q.TX) > 0 {
+		tx.Raw = append(json.RawMessage(nil), q.TX...)
+	}
+
+	var approval *models.ApprovalPayload
+	if approvalAddress := strings.TrimSpace(q.ApprovalAddress); approvalAddress != "" && !fromToken.IsNative() {
+		calldata, err := transaction.ApproveCalldata(approvalAddress, q.AmountInBaseUnits)
+		if err != nil {
+			return models.SwapBuildResponse{}, warnings, fmt.Errorf("lifi: build approval: %w", err)
+		}
+		approvalTx := transaction.EVM(chainID, sender, fromToken.Address, calldata, "0x0", "", "", "", "")
+		approval = &models.ApprovalPayload{
+			Token:       fromToken.Address,
+			Spender:     approvalAddress,
+			Transaction: approvalTx,
+		}
+	}
+
+	now := time.Now().UTC()
+	expires := now.Add(60 * time.Second)
+	if q.ExpiresAt != nil {
+		expires = *q.ExpiresAt
+	}
+
+	resp := models.SwapBuildResponse{
+		Provider:     "lifi",
+		ProviderType: "crosschain",
+		QuoteID:      q.ID,
+		FromChainID:  fromChain.ID,
+		ToChainID:    toChain.ID,
+		FromToken:    tokenRef(fromToken),
+		ToToken:      tokenRef(toToken),
+		Sender:       sender,
+		Recipient:    recipient,
+		AmountIn:     q.AmountIn,
+		AmountOut:    q.AmountOut,
+		AmountOutMin: q.AmountOutMin,
+		Approval:     approval,
+		Transaction:  tx,
+		ExpiresAt:    &expires,
+		Warnings:     append([]string(nil), q.Warnings...),
+		Raw:          append(json.RawMessage(nil), q.Raw...),
+	}
+	return resp, warnings, nil
+}
+
 func toQuote(out quoteResponse, raw []byte, req models.QuoteRequest, fromChain, toChain chains.Chain, fromToken, toToken tokens.Token, requestedBase string, warnings []string) (models.Quote, error) {
 	amountInBase := firstNonEmpty(out.Estimate.FromAmount, out.Action.FromAmount, requestedBase)
 	amountOutBase := strings.TrimSpace(out.Estimate.ToAmount)
@@ -376,6 +486,15 @@ func toQuote(out quoteResponse, raw []byte, req models.QuoteRequest, fromChain, 
 		id = "lifi-" + id
 	}
 
+	amountOutMin := ""
+	if rawMin := strings.TrimSpace(out.Estimate.ToAmountMin); rawMin != "" {
+		if normalized, err := pricing.BaseUnitsToDecimal(rawMin, toToken.Decimals); err == nil {
+			amountOutMin = normalized
+		} else {
+			amountOutMin = rawMin
+		}
+	}
+
 	route := buildRoute(out, fromChain, toChain, fromToken, toToken, amountIn, amountOut)
 	quoteWarnings := append([]string(nil), warnings...)
 	if strings.TrimSpace(out.Estimate.ToAmountMin) == "" {
@@ -398,10 +517,12 @@ func toQuote(out quoteResponse, raw []byte, req models.QuoteRequest, fromChain, 
 		AmountOutBaseUnits: amountOutBase,
 		AmountInUSD:        strings.TrimSpace(out.Estimate.FromAmountUSD),
 		AmountOutUSD:       strings.TrimSpace(out.Estimate.ToAmountUSD),
+		AmountOutMin:       amountOutMin,
 		NetAmountOutUSD:    strings.TrimSpace(out.Estimate.ToAmountUSD),
 		Fees:               fees,
 		ETA:                etaSeconds(out.Estimate.ExecutionDuration),
 		Route:              route,
+		ApprovalAddress:    strings.TrimSpace(out.Estimate.ApprovalAddress),
 		TX:                 tx,
 		Risk:               risk,
 		Warnings:           quoteWarnings,

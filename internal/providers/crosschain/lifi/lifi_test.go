@@ -550,3 +550,124 @@ func TestRawResponseIsValidJSON(t *testing.T) {
 		t.Fatalf("sample fixture invalid: %v", err)
 	}
 }
+
+func TestBuildSwapNative(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(sampleQuoteJSON))
+	}))
+	defer srv.Close()
+
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	sender := "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0"
+	recipient := "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+	p := New(Config{BaseURL: srv.URL})
+	req := models.SwapBuildRequest{
+		QuoteRequest: models.QuoteRequest{Amount: "0.1", Sender: sender, Recipient: recipient},
+		Provider:     "lifi",
+	}
+	resp, warnings, err := p.BuildSwap(context.Background(), req, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("BuildSwap: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v", warnings)
+	}
+	if resp.Provider != "lifi" || resp.ProviderType != "crosschain" {
+		t.Fatalf("provider = %+v", resp)
+	}
+	if resp.AmountOut != "146.397573" || resp.AmountOutMin != "145.665585" {
+		t.Fatalf("amounts = %+v", resp)
+	}
+	if resp.Approval != nil {
+		t.Fatalf("native ETH should not need approval: %+v", resp.Approval)
+	}
+	tx := resp.Transaction
+	if tx.Type != "evm" || tx.ChainID != "42161" || tx.From != sender {
+		t.Fatalf("tx identity = %+v", tx)
+	}
+	if tx.To != "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE" || tx.Data != "0xdeadbeef" {
+		t.Fatalf("tx target/data = %+v", tx)
+	}
+	if tx.Value != "0x16345785d8a0000" || tx.GasLimit != "0x3d090" {
+		t.Fatalf("tx quantities = %+v", tx)
+	}
+	if len(tx.Raw) == 0 || len(resp.Raw) == 0 {
+		t.Fatal("expected raw transaction/response to be preserved")
+	}
+}
+
+func TestBuildSwapERC20Approval(t *testing.T) {
+	body := strings.ReplaceAll(sampleQuoteJSON, "100000000000000000", "1000000")
+	body = strings.ReplaceAll(body, `"symbol": "ETH"`, `"symbol": "USDC"`)
+	body = strings.ReplaceAll(body, `"decimals": 18`, `"decimals": 6`)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	fromChain, _ := chains.Resolve("arbitrum")
+	toChain, _ := chains.Resolve("solana")
+	fromToken, _ := tokens.Find(fromChain.ID, "USDC")
+	toToken, _ := tokens.Find(toChain.ID, "USDC")
+	sender := "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0"
+	recipient := "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+	p := New(Config{BaseURL: srv.URL})
+	resp, _, err := p.BuildSwap(context.Background(), models.SwapBuildRequest{
+		QuoteRequest: models.QuoteRequest{Amount: "1", Sender: sender, Recipient: recipient},
+		Provider:     "lifi",
+	}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("BuildSwap: %v", err)
+	}
+	if resp.Approval == nil {
+		t.Fatal("expected ERC20 approval payload")
+	}
+	if resp.Approval.Token != fromToken.Address || resp.Approval.Spender == "" {
+		t.Fatalf("approval metadata = %+v", resp.Approval)
+	}
+	atx := resp.Approval.Transaction
+	if atx.Type != "evm" || atx.To != fromToken.Address || !strings.HasPrefix(atx.Data, "0x095ea7b3") {
+		t.Fatalf("approval tx = %+v", atx)
+	}
+}
+
+func TestBuildSwapValidation(t *testing.T) {
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: "http://127.0.0.1:1"})
+	sender := "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0"
+	recipient := "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+
+	_, _, err := p.BuildSwap(context.Background(), models.SwapBuildRequest{
+		QuoteRequest: models.QuoteRequest{Amount: "0.1", Sender: sender},
+	}, fromChain, toChain, fromToken, toToken)
+	if err == nil || !strings.Contains(err.Error(), "sender and recipient") {
+		t.Fatalf("missing recipient error = %v", err)
+	}
+
+	_, _, err = p.BuildSwap(context.Background(), models.SwapBuildRequest{
+		QuoteRequest: models.QuoteRequest{Amount: "0.1", Sender: sender, Recipient: recipient},
+	}, toChain, fromChain, fromToken, fromToken)
+	if err == nil || !strings.Contains(err.Error(), "EVM source") {
+		t.Fatalf("non-EVM source error = %v", err)
+	}
+}
+
+func TestBuildSwapChainMismatch(t *testing.T) {
+	body := strings.Replace(sampleQuoteJSON, `"chainId":42161,"gasLimit":"250000"`, `"chainId":1,"gasLimit":"250000"`, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL})
+	_, _, err := p.BuildSwap(context.Background(), models.SwapBuildRequest{
+		QuoteRequest: models.QuoteRequest{
+			Amount:    "0.1",
+			Sender:    "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0",
+			Recipient: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+		},
+	}, fromChain, toChain, fromToken, toToken)
+	if err == nil || !strings.Contains(err.Error(), "does not match source chain") {
+		t.Fatalf("chain mismatch error = %v", err)
+	}
+}

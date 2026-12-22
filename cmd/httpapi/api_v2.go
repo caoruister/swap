@@ -146,6 +146,20 @@ func quotesV2Handler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "amount must be a positive decimal number")
 		return
 	}
+	if sender := strings.TrimSpace(req.Sender); sender != "" {
+		if !validAddressForFamily(fromChain.Family, sender) {
+			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("sender must be a valid %s address", fromChain.Family))
+			return
+		}
+		req.Sender = sender
+	}
+	if recipient := strings.TrimSpace(req.Recipient); recipient != "" {
+		if !validAddressForFamily(toChain.Family, recipient) {
+			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("recipient must be a valid %s address", toChain.Family))
+			return
+		}
+		req.Recipient = recipient
+	}
 
 	resp := models.QuoteResponse{
 		RequestID:   reqID,

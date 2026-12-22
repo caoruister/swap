@@ -95,11 +95,13 @@ type Quote struct {
 	AmountOutBaseUnits string          `json:"amount_out_base_units,omitempty"`
 	AmountInUSD        string          `json:"amount_in_usd,omitempty"`
 	AmountOutUSD       string          `json:"amount_out_usd,omitempty"`
+	AmountOutMin       string          `json:"amount_out_min,omitempty"`
 	NetAmountOutUSD    string          `json:"net_amount_out_usd,omitempty"`
 	Fees               FeeBreakdown    `json:"fees"`
 	ETA                int             `json:"eta_seconds"`
 	PriceImpact        string          `json:"price_impact,omitempty"`
 	Route              []RouteStep     `json:"route,omitempty"`
+	ApprovalAddress    string          `json:"approval_address,omitempty"`
 	TX                 json.RawMessage `json:"tx,omitempty"`
 	Risk               RiskAssessment  `json:"risk"`
 	Warnings           []string        `json:"warnings,omitempty"`
@@ -124,4 +126,56 @@ type QuoteResponse struct {
 type ErrorResponse struct {
 	Error    string   `json:"error"`
 	Warnings []string `json:"warnings,omitempty"`
+}
+
+// SwapBuildRequest asks a provider to build unsigned wallet transactions for a
+// quote. Sender and recipient must be real addresses.
+type SwapBuildRequest struct {
+	QuoteRequest
+	Provider string `json:"provider"`
+}
+
+// TransactionPayload is a chain transaction ready for wallet signing.
+type TransactionPayload struct {
+	Type                 string          `json:"type,omitempty"`
+	ChainID              string          `json:"chain_id,omitempty"`
+	From                 string          `json:"from,omitempty"`
+	To                   string          `json:"to"`
+	Value                string          `json:"value,omitempty"`
+	Data                 string          `json:"data,omitempty"`
+	GasLimit             string          `json:"gas_limit,omitempty"`
+	GasPrice             string          `json:"gas_price,omitempty"`
+	MaxFeePerGas         string          `json:"max_fee_per_gas,omitempty"`
+	MaxPriorityFeePerGas string          `json:"max_priority_fee_per_gas,omitempty"`
+	Raw                  json.RawMessage `json:"raw,omitempty"`
+}
+
+// ApprovalPayload is an optional token approval transaction that must be
+// confirmed before the main swap transaction.
+type ApprovalPayload struct {
+	Token       string             `json:"token,omitempty"`
+	Spender     string             `json:"spender,omitempty"`
+	Transaction TransactionPayload `json:"transaction"`
+}
+
+// SwapBuildResponse returns the unsigned approval and swap transactions.
+type SwapBuildResponse struct {
+	RequestID    string             `json:"request_id,omitempty"`
+	Provider     string             `json:"provider"`
+	ProviderType string             `json:"provider_type"`
+	QuoteID      string             `json:"quote_id,omitempty"`
+	FromChainID  string             `json:"from_chain_id"`
+	ToChainID    string             `json:"to_chain_id"`
+	FromToken    TokenRef           `json:"from_token"`
+	ToToken      TokenRef           `json:"to_token"`
+	Sender       string             `json:"sender"`
+	Recipient    string             `json:"recipient"`
+	AmountIn     string             `json:"amount_in"`
+	AmountOut    string             `json:"amount_out"`
+	AmountOutMin string             `json:"amount_out_min,omitempty"`
+	Approval     *ApprovalPayload   `json:"approval,omitempty"`
+	Transaction  TransactionPayload `json:"transaction"`
+	ExpiresAt    *time.Time         `json:"expires_at,omitempty"`
+	Warnings     []string           `json:"warnings,omitempty"`
+	Raw          json.RawMessage    `json:"raw,omitempty"`
 }

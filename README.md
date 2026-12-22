@@ -263,6 +263,7 @@ The HTTP backend exposes a chain-aware API that is the foundation for the Web UI
 - `GET /v1/chains` — canonical chain registry (CAIP-2 ids, EVM chain ids, families, explorers).
 - `GET /v1/tokens?chain_id=eip155:42161&q=usdc` — curated token registry (`chain_id`/`chain`, `q`/`search`, `symbol` filters).
 - `POST /v1/quotes` — unified quote request and normalized quote response.
+- `POST /v1/swap/build` — build an executable transaction (and optional ERC20 approval) for a selected quote provider. EVM source chains only.
 - `SWAP_CORS_ORIGINS=http://localhost:3000,https://app.example.com` — optional browser CORS allowlist (comma-separated, or `*`). Not required when the frontend proxies `/api/*` to the Go API.
 
 Example request:
@@ -324,16 +325,44 @@ Rango uses the Basic API (`GET https://api.rango.exchange/basic/quote`) and requ
 - `SWAP_RANGO_BASE_URL=https://api.rango.exchange` — Rango API base URL.
 - `SWAP_RANGO_API_KEY=<key>` — required for Rango; when set, Rango is auto-enabled unless `SWAP_CROSSCHAIN_PROVIDERS` is explicitly set.
 - `SWAP_RANGO_REFERRER_CODE=<code>` — optional referrer code.
+- `SWAP_RANGO_REFERRER_ADDRESS=0x...` — optional EVM referrer address passed to `/basic/swap`.
 - `SWAP_RANGO_REFERRER_FEE_PERCENT=0.2` — optional referrer fee percent (max 3%); request `integrator_fee` overrides it.
 - `SWAP_RANGO_TIMEOUT_MS=20000` — request timeout.
 
-Rango quotes include normalized output, ETA, route steps, price impact and fee USD. The Basic `/basic/quote` response does not include a transaction payload; the swap transaction is created by `/basic/swap` during execution (V0.3). Optional live smoke test: `SWAP_LIVE_SMOKE=1 SWAP_RANGO_API_KEY=<key> go test ./internal/providers/crosschain/rango -run TestLiveQuote -v`.
+Rango quotes include normalized output, ETA, route steps, price impact and fee USD. The Basic `/basic/quote` response does not include a transaction payload; `/v1/swap/build` calls `/basic/swap` (with `disableEstimate=true`) to construct the transaction. Optional live smoke test: `SWAP_LIVE_SMOKE=1 SWAP_RANGO_API_KEY=<key> go test ./internal/providers/crosschain/rango -run TestLiveQuote -v`.
+
+### Swap execution (`POST /v1/swap/build`)
+
+The build endpoint re-quotes the selected provider with the real sender/recipient, validates the returned transaction and returns the payload for wallet signing. EVM source chains are supported; the caller connects an injected EIP-1193 wallet in the Web UI, which switches networks, sends an approval transaction when required, then sends the swap transaction.
+
+```bash
+curl -s http://127.0.0.1:8081/v1/swap/build \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "provider": "lifi",
+    "from_chain_id": "eip155:42161",
+    "to_chain_id": "solana",
+    "from_token": "ETH",
+    "to_token": "USDC",
+    "amount": "0.01",
+    "slippage": 0.5,
+    "sender": "0xYourEvmAddress",
+    "recipient": "YourSolanaAddress"
+  }'
+```
+
+Response highlights:
+
+- `transaction` — unsigned EVM transaction (`to`, `value`, `data`, optional gas fields, `chain_id`).
+- `approval` — present for ERC20 source tokens when the provider requires an allowance; contains `token`, `spender` and an approval `transaction`.
+- `amount_out_min` — minimum received after slippage.
+- Execution scope: EVM source chains only; Solana/Bitcoin source signing, WalletConnect and status tracking are tracked for later milestones (V0.4+).
 
 Chain ids accepted by the API include CAIP-2 (`eip155:1`, `eip155:42161`, `solana:...`, `bip122:...`), numeric EVM ids (`1`, `42161`, `8453`, ...), and common aliases (`ethereum`, `arbitrum`, `base`, `bsc`, `polygon`, `optimism`, `solana`, `bitcoin`).
 
 ## Web Frontend (Next.js)
 
-The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching and a multi-provider route comparison panel.
+The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193) and non-custodial transaction execution for executable cross-chain quotes (LI.FI and Rango). For non-EVM destinations, enter the recipient address manually; EVM destinations default to the connected wallet.
 
 Local run:
 

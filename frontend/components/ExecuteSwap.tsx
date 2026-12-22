@@ -1,0 +1,295 @@
+"use client";
+
+import { useState } from "react";
+import { useWallet } from "@/components/WalletProvider";
+import { buildSwap } from "@/lib/api";
+import { formatAmount } from "@/lib/format";
+import { walletErrorMessage, type WalletTxRequest } from "@/lib/wallet";
+import type { Chain, Quote, QuoteRequest, TransactionPayload } from "@/types/api";
+
+type BuildStep =
+  | "idle"
+  | "building"
+  | "switching"
+  | "approving"
+  | "confirming_approval"
+  | "signing"
+  | "confirming_swap"
+  | "success";
+
+const STEP_LABELS: Record<BuildStep, string> = {
+  idle: "Execute Swap",
+  building: "Building transaction…",
+  switching: "Switching network…",
+  approving: "Confirm approval in wallet…",
+  confirming_approval: "Waiting for approval confirmation…",
+  signing: "Confirm swap in wallet…",
+  confirming_swap: "Waiting for swap confirmation…",
+  success: "Swap submitted",
+};
+
+function toWalletTx(
+  tx: TransactionPayload,
+  sender: string,
+): WalletTxRequest {
+  if (!tx.to) {
+    throw new Error("Transaction is missing a target address");
+  }
+  return {
+    from: tx.from || sender,
+    to: tx.to,
+    data: tx.data,
+    value: tx.value,
+    gas: tx.gas_limit,
+    gasPrice: tx.gas_price,
+    maxFeePerGas: tx.max_fee_per_gas,
+    maxPriorityFeePerGas: tx.max_priority_fee_per_gas,
+  };
+}
+
+function explorerTxUrl(chain: Chain, hash: string): string | null {
+  if (!chain.explorer_url) return null;
+  return `${chain.explorer_url.replace(/\/$/, "")}/tx/${hash}`;
+}
+
+interface ExecuteSwapProps {
+  quote: Quote;
+  quoteRequest: QuoteRequest;
+  fromChain: Chain;
+  toChain: Chain;
+  recipient: string;
+}
+
+export default function ExecuteSwap({
+  quote,
+  quoteRequest,
+  fromChain,
+  toChain,
+  recipient,
+}: ExecuteSwapProps) {
+  const wallet = useWallet();
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<BuildStep>("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [approvalHash, setApprovalHash] = useState("");
+  const [swapHash, setSwapHash] = useState("");
+
+  const providerSupported = quote.provider === "lifi" || quote.provider === "rango";
+  const sourceSupported = fromChain.family === "evm";
+
+  const execute = async () => {
+    if (!wallet.address) {
+      setError("Connect a wallet first");
+      return;
+    }
+    if (!quote.executable) {
+      setError("This quote is not executable");
+      return;
+    }
+    if (!providerSupported) {
+      setError(`Wallet execution for ${quote.provider} is not available yet`);
+      return;
+    }
+    if (!sourceSupported) {
+      setError("Wallet execution currently supports EVM source chains only");
+      return;
+    }
+    const trimmedRecipient = recipient.trim();
+    if (!trimmedRecipient) {
+      setError(
+        `Enter a ${toChain.family === "evm" ? "recipient" : toChain.name} address before executing`,
+      );
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    setApprovalHash("");
+    setSwapHash("");
+    setStep("building");
+
+    try {
+      const built = await buildSwap({
+        ...quoteRequest,
+        provider: quote.provider,
+        sender: wallet.address,
+        recipient: trimmedRecipient,
+      });
+      const chainId = fromChain.evm_chain_id ?? built.transaction.chain_id ?? "";
+      if (!chainId) {
+        throw new Error("Source chain id is missing");
+      }
+      if (built.transaction.chain_id && built.transaction.chain_id !== chainId) {
+        throw new Error("Provider transaction chain does not match the source chain");
+      }
+
+      if (wallet.chainId !== chainId) {
+        setStep("switching");
+        await wallet.switchChain(chainId);
+      }
+
+      if (built.approval?.transaction) {
+        setStep("approving");
+        const approvalTxHash = await wallet.sendTransaction(
+          toWalletTx(built.approval.transaction, wallet.address),
+        );
+        setApprovalHash(approvalTxHash);
+        setStep("confirming_approval");
+        const approvalReceipt = await wallet.waitForReceipt(approvalTxHash);
+        if (approvalReceipt.status !== "0x1") {
+          throw new Error("Approval transaction failed");
+        }
+      }
+
+      setStep("signing");
+      const swapTxHash = await wallet.sendTransaction(
+        toWalletTx(built.transaction, wallet.address),
+      );
+      setSwapHash(swapTxHash);
+      setStep("confirming_swap");
+      const swapReceipt = await wallet.waitForReceipt(swapTxHash);
+      if (swapReceipt.status !== "0x1") {
+        throw new Error("Swap transaction failed");
+      }
+      setStep("success");
+    } catch (err) {
+      setError(walletErrorMessage(err));
+      setStep("idle");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleClick = () => {
+    if (!wallet.address) {
+      void wallet.connect();
+      return;
+    }
+    void execute();
+  };
+
+  const approvalUrl = approvalHash ? explorerTxUrl(fromChain, approvalHash) : null;
+  const swapUrl = swapHash ? explorerTxUrl(fromChain, swapHash) : null;
+
+  return (
+    <div className="mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
+            Execute swap
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            {quote.executable
+              ? `${quote.provider.toUpperCase()} · ${formatAmount(quote.amount_out, 6)} ${quote.to_token.symbol}`
+              : "This quote cannot be executed"}
+          </p>
+        </div>
+        {wallet.address ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-medium text-emerald-300">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            Wallet connected
+          </span>
+        ) : null}
+      </div>
+
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={busy || !quote.executable || !providerSupported || !sourceSupported}
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 text-sm font-semibold text-emerald-200 transition hover:bg-emerald-400/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/60 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {busy ? (
+          <>
+            <span
+              aria-hidden="true"
+              className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-300/30 border-t-emerald-200"
+            />
+            {STEP_LABELS[step]}
+          </>
+        ) : !wallet.address ? (
+          wallet.connecting
+            ? "Connecting…"
+            : "Connect Wallet to Execute"
+        ) : (
+          "Execute Swap"
+        )}
+      </button>
+
+      {!providerSupported ? (
+        <p className="mt-2 text-[11px] text-slate-500">
+          Wallet execution is available for cross-chain provider quotes (LI.FI and Rango).
+        </p>
+      ) : null}
+      {!sourceSupported ? (
+        <p className="mt-2 text-[11px] text-amber-300/80">
+          Wallet execution currently supports EVM source chains only.
+        </p>
+      ) : null}
+      {providerSupported && sourceSupported && !recipient.trim() ? (
+        <p className="mt-2 text-[11px] text-amber-300/80">
+          Enter a destination address above to enable execution.
+        </p>
+      ) : null}
+
+      {error ? (
+        <p
+          role="alert"
+          className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs leading-relaxed text-rose-200"
+        >
+          {error}
+        </p>
+      ) : null}
+
+      {approvalHash ? (
+        <p className="mt-2 break-all text-[11px] text-slate-400">
+          Approval:{" "}
+          {approvalUrl ? (
+            <a
+              href={approvalUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="font-mono text-sky-300 hover:text-sky-200"
+            >
+              {approvalHash}
+            </a>
+          ) : (
+            <span className="font-mono text-slate-300">{approvalHash}</span>
+          )}
+        </p>
+      ) : null}
+
+      {swapHash ? (
+        <p className="mt-1 break-all text-[11px] text-slate-400">
+          Swap:{" "}
+          {swapUrl ? (
+            <a
+              href={swapUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="font-mono text-sky-300 hover:text-sky-200"
+            >
+              {swapHash}
+            </a>
+          ) : (
+            <span className="font-mono text-slate-300">{swapHash}</span>
+          )}
+        </p>
+      ) : null}
+
+      {step === "success" ? (
+        <p
+          role="status"
+          className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.08] px-3 py-2 text-xs leading-relaxed text-emerald-200"
+        >
+          Source transaction confirmed. Cross-chain delivery continues in the background;
+          status tracking arrives in V0.4.
+        </p>
+      ) : null}
+
+      <p className="mt-3 text-[11px] leading-relaxed text-slate-600">
+        Signing is non-custodial. Always verify the target contract, value and network in
+        your wallet before confirming.
+      </p>
+    </div>
+  );
+}
