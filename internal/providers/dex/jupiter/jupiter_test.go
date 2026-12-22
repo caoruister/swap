@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -267,5 +268,154 @@ func TestGetStatusMapsSignatureStatuses(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func feeQuoteJSON(outAmount, swapUsd, feeAmount string, feeBps int) string {
+	return `{
+		"inputMint":"So11111111111111111111111111111111111111112",
+		"inAmount":"100000000",
+		"outputMint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+		"outAmount":"` + outAmount + `",
+		"otherAmountThreshold":"4950000",
+		"priceImpactPct":"0",
+		"platformFee":{"amount":"` + feeAmount + `","feeBps":` + strconv.Itoa(feeBps) + `},
+		"swapUsdValue":"` + swapUsd + `",
+		"routePlan":[{"swapInfo":{"label":"Raydium","inputMint":"So11111111111111111111111111111111111111112","outputMint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"},"percent":100}]
+	}`
+}
+
+func TestGetQuotesPlatformFee(t *testing.T) {
+	var gotFee string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotFee = r.URL.Query().Get("platformFeeBps")
+		_, _ = w.Write([]byte(feeQuoteJSON("5000000", "5", "10000", 20)))
+	}))
+	defer srv.Close()
+	chain, fromToken, toToken := solanaContext(t)
+	p := New(Config{BaseURL: srv.URL, FeeBps: 20, FeeAccount: testSolanaAddress})
+	quotes, warnings, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1", Slippage: 0.5}, chain, chain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v", warnings)
+	}
+	if len(quotes) != 1 {
+		t.Fatalf("quotes = %v", quotes)
+	}
+	q := quotes[0]
+	if gotFee != "20" {
+		t.Fatalf("platformFeeBps = %q want 20", gotFee)
+	}
+	if q.Fees.IntegratorFeeUSD != "0.01" || q.Fees.TotalUSD != "0.01" {
+		t.Fatalf("fees = %+v", q.Fees)
+	}
+}
+
+func TestGetQuotesPlatformFeeOverride(t *testing.T) {
+	var gotFee string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotFee = r.URL.Query().Get("platformFeeBps")
+		_, _ = w.Write([]byte(feeQuoteJSON("5000000", "5", "25000", 50)))
+	}))
+	defer srv.Close()
+	chain, fromToken, toToken := solanaContext(t)
+	p := New(Config{BaseURL: srv.URL, FeeAccount: testSolanaAddress})
+	quotes, warnings, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1", Slippage: 0.5, IntegratorFee: 0.5}, chain, chain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v", warnings)
+	}
+	if len(quotes) != 1 {
+		t.Fatalf("quotes = %v", quotes)
+	}
+	q := quotes[0]
+	if gotFee != "50" {
+		t.Fatalf("platformFeeBps = %q want 50", gotFee)
+	}
+	if q.Fees.IntegratorFeeUSD != "0.025" {
+		t.Fatalf("fees = %+v", q.Fees)
+	}
+}
+
+func TestGetQuotesFeeWithoutAccountWarns(t *testing.T) {
+	var gotFee string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotFee = r.URL.Query().Get("platformFeeBps")
+		_, _ = w.Write([]byte(feeQuoteJSON("5000000", "5", "0", 0)))
+	}))
+	defer srv.Close()
+	chain, fromToken, toToken := solanaContext(t)
+	p := New(Config{BaseURL: srv.URL})
+	quotes, warnings, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1", Slippage: 0.5, IntegratorFee: 0.2}, chain, chain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if len(quotes) != 1 {
+		t.Fatalf("quotes = %v", quotes)
+	}
+	q := quotes[0]
+	if gotFee != "" {
+		t.Fatalf("platformFeeBps = %q want empty", gotFee)
+	}
+	found := false
+	for _, warning := range warnings {
+		if strings.Contains(warning, "SWAP_JUPITER_FEE_ACCOUNT") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("warnings = %v", warnings)
+	}
+	if q.Fees.TotalUSD != "" {
+		t.Fatalf("fees = %+v", q.Fees)
+	}
+}
+
+func TestBuildSwapIncludesFeeAccount(t *testing.T) {
+	txBytes := make([]byte, 120)
+	txBytes[0] = 1
+	encodedTx := base64.StdEncoding.EncodeToString(txBytes)
+	var gotFeeAccount string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/swap/v1/quote":
+			_, _ = w.Write([]byte(feeQuoteJSON("5000000", "5", "10000", 20)))
+		case "/swap/v1/swap":
+			var body map[string]json.RawMessage
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Fatalf("decode swap: %v", err)
+			}
+			_ = json.Unmarshal(body["feeAccount"], &gotFeeAccount)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"swapTransaction":      encodedTx,
+				"lastValidBlockHeight": 12345,
+				"simulationError":      nil,
+			})
+		}
+	}))
+	defer srv.Close()
+	chain, fromToken, toToken := solanaContext(t)
+	p := New(Config{BaseURL: srv.URL, FeeBps: 20, FeeAccount: testSolanaAddress})
+	_, warnings, err := p.BuildSwap(context.Background(), models.SwapBuildRequest{
+		QuoteRequest: models.QuoteRequest{
+			Amount:    "0.1",
+			Slippage:  0.5,
+			Sender:    testSolanaAddress,
+			Recipient: testSolanaAddress,
+		},
+		Provider: "jupiter",
+	}, chain, chain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("BuildSwap: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v", warnings)
+	}
+	if gotFeeAccount != testSolanaAddress {
+		t.Fatalf("feeAccount = %q want %q", gotFeeAccount, testSolanaAddress)
 	}
 }

@@ -233,3 +233,20 @@ func TestJupiterSwapTrackAndStatus(t *testing.T) {
 		t.Fatalf("tx link = %q", updated.Sending.TxLink)
 	}
 }
+
+func TestConfigHandlerJupiterFee(t *testing.T) {
+	t.Setenv("SWAP_JUPITER_FEE_BPS", "20")
+	t.Setenv("SWAP_JUPITER_FEE_ACCOUNT", validSolanaRecipient)
+	w := httptest.NewRecorder()
+	configHandler(w, httptest.NewRequest(http.MethodGet, "/v1/config", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var cfg publicConfigResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &cfg); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if cfg.JupiterFeeBps != 20 || !cfg.JupiterFeeAccountConfigured {
+		t.Fatalf("jupiter config = %+v", cfg)
+	}
+}

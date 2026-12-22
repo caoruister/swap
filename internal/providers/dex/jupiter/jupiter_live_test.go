@@ -15,7 +15,7 @@ func TestLiveQuote(t *testing.T) {
 		t.Skip("set SWAP_LIVE_SMOKE=1 to run live Jupiter smoke test")
 	}
 	chain, fromToken, toToken := solanaContext(t)
-	provider := New(Config{})
+	provider := New(ConfigFromEnv())
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	quotes, warnings, err := provider.GetQuotes(ctx, models.QuoteRequest{
@@ -31,6 +31,9 @@ func TestLiveQuote(t *testing.T) {
 	q := quotes[0]
 	if q.Provider != "jupiter" || q.AmountOut == "" || q.AmountOutMin == "" {
 		t.Fatalf("unexpected live quote: %+v", q)
+	}
+	if os.Getenv("SWAP_JUPITER_FEE_ACCOUNT") != "" && q.Fees.IntegratorFeeUSD == "" {
+		t.Fatalf("expected platform fee in live quote: %+v", q.Fees)
 	}
 	t.Logf("live Jupiter quote: in=%s SOL out=%s %s impact=%s route=%d warnings=%v",
 		q.AmountIn, q.AmountOut, q.ToToken.Symbol, q.PriceImpact, len(q.Route), warnings)

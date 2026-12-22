@@ -369,6 +369,8 @@ Jupiter aggregates Solana DEX liquidity through `GET /swap/v1/quote` and builds 
 - `SWAP_JUPITER_BASE_URL=https://lite-api.jup.ag` — Jupiter API base URL.
 - `SWAP_JUPITER_API_KEY=<key>` — optional `x-api-key` header for higher rate limits.
 - `SWAP_JUPITER_RPC_URL=https://api.mainnet-beta.solana.com` — Solana JSON-RPC endpoint used for `getSignatureStatuses` status tracking.
+- `SWAP_JUPITER_FEE_BPS=20` — optional Jupiter platform fee in basis points (20 = 0.2%). Requires `SWAP_JUPITER_FEE_ACCOUNT`.
+- `SWAP_JUPITER_FEE_ACCOUNT=<solana-token-account>` — initialized Solana token account for the input or output mint that receives platform fees. Request `integrator_fee` overrides the configured bps when an account is set.
 - `SWAP_JUPITER_TIMEOUT_MS=20000` — request timeout.
 
 Same-chain Solana quote example:
@@ -474,7 +476,7 @@ Quotes merge provider risk flags with platform checks: high slippage (`>5%`) or 
 
 ### Integrator fees and audit readiness
 
-Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIFI_FEE_PERCENT` (LI.FI) and `SWAP_RANGO_REFERRER_CODE` / `SWAP_RANGO_REFERRER_ADDRESS` + `SWAP_RANGO_REFERRER_FEE_PERCENT` (Rango). Requests may supply `integrator_fee` within the documented limits; review this override policy before launching paid traffic. No private keys, signatures or wallet secrets are handled by the backend. Before mainnet launch, review `SECURITY.md` reporting contacts, add external security audit coverage for the Go API and frontend dependencies, and configure TLS/rate limiting at the edge.
+Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIFI_FEE_PERCENT` (LI.FI), `SWAP_RANGO_REFERRER_CODE` / `SWAP_RANGO_REFERRER_ADDRESS` + `SWAP_RANGO_REFERRER_FEE_PERCENT` (Rango), `SWAP_BUNGEE_FEE_TAKER_ADDRESS` + `SWAP_BUNGEE_FEE_BPS` (Bungee/Socket), and `SWAP_JUPITER_FEE_ACCOUNT` + `SWAP_JUPITER_FEE_BPS` (Jupiter). Requests may supply `integrator_fee` within the documented limits; review this override policy before launching paid traffic. No private keys, signatures or wallet secrets are handled by the backend. Before mainnet launch, review `SECURITY.md` reporting contacts, add external security audit coverage for the Go API and frontend dependencies, and configure TLS/rate limiting at the edge.
 
 ## Web Frontend (Next.js)
 

@@ -64,7 +64,10 @@ be listed explicitly in `SWAP_CROSSCHAIN_PROVIDERS`).
 Same-chain Solana support is registered by `cmd/httpapi/dex_hub.go`. Jupiter is
 enabled by default (`SWAP_DEX_PROVIDERS=jupiter`); set `SWAP_DEX_PROVIDERS=none`
 to disable it. `SWAP_JUPITER_RPC_URL` configures the Solana JSON-RPC endpoint
-used for status tracking.
+used for status tracking. Optional Jupiter platform fees use
+`SWAP_JUPITER_FEE_BPS` + `SWAP_JUPITER_FEE_ACCOUNT`; quote requests pass
+`platformFeeBps`, swap builds pass `feeAccount`, and quote responses map
+`platformFee.amount` to `fees.integrator_fee_usd`.
 
 LI.FI quotes are mapped into the unified `models.Quote` format, including
 normalized amounts, fee/gas USD breakdown, route steps from `includedSteps`,

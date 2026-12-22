@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"net/url"
@@ -34,18 +35,26 @@ const (
 
 // Config configures the Jupiter provider.
 type Config struct {
-	BaseURL string
-	APIKey  string
-	RPCURL  string
-	Timeout time.Duration
+	BaseURL    string
+	APIKey     string
+	RPCURL     string
+	FeeBps     int
+	FeeAccount string
+	Timeout    time.Duration
 }
 
 // ConfigFromEnv loads Jupiter configuration from SWAP_JUPITER_* variables.
 func ConfigFromEnv() Config {
 	cfg := Config{
-		BaseURL: strings.TrimSpace(os.Getenv("SWAP_JUPITER_BASE_URL")),
-		APIKey:  strings.TrimSpace(os.Getenv("SWAP_JUPITER_API_KEY")),
-		RPCURL:  strings.TrimSpace(os.Getenv("SWAP_JUPITER_RPC_URL")),
+		BaseURL:    strings.TrimSpace(os.Getenv("SWAP_JUPITER_BASE_URL")),
+		APIKey:     strings.TrimSpace(os.Getenv("SWAP_JUPITER_API_KEY")),
+		RPCURL:     strings.TrimSpace(os.Getenv("SWAP_JUPITER_RPC_URL")),
+		FeeAccount: strings.TrimSpace(os.Getenv("SWAP_JUPITER_FEE_ACCOUNT")),
+	}
+	if raw := strings.TrimSpace(os.Getenv("SWAP_JUPITER_FEE_BPS")); raw != "" {
+		if bps, err := strconv.Atoi(raw); err == nil && bps >= 0 && bps <= 10000 {
+			cfg.FeeBps = bps
+		}
 	}
 	if raw := strings.TrimSpace(os.Getenv("SWAP_JUPITER_TIMEOUT_MS")); raw != "" {
 		if ms, err := strconv.Atoi(raw); err == nil && ms > 0 {
@@ -58,10 +67,12 @@ func ConfigFromEnv() Config {
 // Provider implements same-chain Solana quotes, swap building and status for
 // the Jupiter API.
 type Provider struct {
-	baseURL string
-	apiKey  string
-	rpcURL  string
-	client  *http.Client
+	baseURL    string
+	apiKey     string
+	rpcURL     string
+	feeBps     int
+	feeAccount string
+	client     *http.Client
 }
 
 // New returns a configured Jupiter provider.
@@ -74,15 +85,30 @@ func New(cfg Config) *Provider {
 	if rpcURL == "" {
 		rpcURL = defaultRPCURL
 	}
+	feeAccount := strings.TrimSpace(cfg.FeeAccount)
+	if feeAccount != "" && !isSolanaAddress(feeAccount) {
+		log.Printf("SWAP_JUPITER_FEE_ACCOUNT is not a valid Solana address; ignoring")
+		feeAccount = ""
+	}
+	feeBps := cfg.FeeBps
+	if feeBps < 0 || feeBps > 10000 {
+		feeBps = 0
+	}
+	if feeBps > 0 && feeAccount == "" {
+		log.Printf("SWAP_JUPITER_FEE_BPS is set without SWAP_JUPITER_FEE_ACCOUNT; Jupiter platform fee disabled")
+		feeBps = 0
+	}
 	timeout := cfg.Timeout
 	if timeout <= 0 {
 		timeout = defaultTimeout
 	}
 	return &Provider{
-		baseURL: baseURL,
-		apiKey:  strings.TrimSpace(cfg.APIKey),
-		rpcURL:  rpcURL,
-		client:  &http.Client{Timeout: timeout},
+		baseURL:    baseURL,
+		apiKey:     strings.TrimSpace(cfg.APIKey),
+		rpcURL:     rpcURL,
+		feeBps:     feeBps,
+		feeAccount: feeAccount,
+		client:     &http.Client{Timeout: timeout},
 	}
 }
 
@@ -111,20 +137,26 @@ type quoteRoutePlan struct {
 	Percent float64 `json:"percent"`
 }
 
+type jupiterPlatformFee struct {
+	Amount string `json:"amount"`
+	FeeBps int    `json:"feeBps"`
+}
+
 type quoteResponse struct {
-	InputMint            string           `json:"inputMint"`
-	InAmount             string           `json:"inAmount"`
-	OutputMint           string           `json:"outputMint"`
-	OutAmount            string           `json:"outAmount"`
-	OtherAmountThreshold string           `json:"otherAmountThreshold"`
-	SwapMode             string           `json:"swapMode"`
-	SlippageBps          int              `json:"slippageBps"`
-	PriceImpactPct       string           `json:"priceImpactPct"`
-	RoutePlan            []quoteRoutePlan `json:"routePlan"`
-	SwapUsdValue         string           `json:"swapUsdValue"`
-	TimeTaken            float64          `json:"timeTaken"`
-	Error                string           `json:"error"`
-	ErrorCode            string           `json:"errorCode"`
+	InputMint            string              `json:"inputMint"`
+	InAmount             string              `json:"inAmount"`
+	OutputMint           string              `json:"outputMint"`
+	OutAmount            string              `json:"outAmount"`
+	OtherAmountThreshold string              `json:"otherAmountThreshold"`
+	SwapMode             string              `json:"swapMode"`
+	SlippageBps          int                 `json:"slippageBps"`
+	PriceImpactPct       string              `json:"priceImpactPct"`
+	PlatformFee          *jupiterPlatformFee `json:"platformFee"`
+	RoutePlan            []quoteRoutePlan    `json:"routePlan"`
+	SwapUsdValue         string              `json:"swapUsdValue"`
+	TimeTaken            float64             `json:"timeTaken"`
+	Error                string              `json:"error"`
+	ErrorCode            string              `json:"errorCode"`
 }
 
 // GetQuotes requests a same-chain Solana quote from Jupiter.
@@ -160,12 +192,21 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 	params.Set("amount", amountBase)
 	params.Set("slippageBps", strconv.Itoa(slippageBps(req.Slippage)))
 	params.Set("swapMode", "ExactIn")
+	var warnings []string
+	feeBps, feeWarning := p.effectiveFeeBps(req.IntegratorFee)
+	if feeWarning != "" {
+		warnings = append(warnings, feeWarning)
+	}
+	if feeBps > 0 {
+		params.Set("platformFeeBps", strconv.Itoa(feeBps))
+	}
 
 	endpoint := p.swapBase() + "/quote?" + params.Encode()
-	body, warnings, err := p.getJSON(ctx, endpoint)
+	body, requestWarnings, err := p.getJSON(ctx, endpoint)
 	if err != nil {
-		return nil, warnings, err
+		return nil, append(warnings, requestWarnings...), err
 	}
+	warnings = append(warnings, requestWarnings...)
 
 	var out quoteResponse
 	if err := json.Unmarshal(body, &out); err != nil {
@@ -209,11 +250,12 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 	now := time.Now().UTC()
 	expires := now.Add(60 * time.Second)
 	quoteWarnings := append([]string(nil), warnings...)
-	if req.IntegratorFee > 0 {
-		quoteWarnings = append(quoteWarnings, "jupiter: integrator fees are not supported yet")
-	}
 	priceImpact := normalizePriceImpact(out.PriceImpactPct)
 	fees := models.FeeBreakdown{}
+	if feeUSD := platformFeeUSD(out.PlatformFee, out, toToken); feeUSD != "" {
+		fees.IntegratorFeeUSD = feeUSD
+		fees.TotalUSD = feeUSD
+	}
 
 	idSuffix := strings.TrimSpace(out.InputMint) + "-" + strings.TrimSpace(out.OutputMint)
 	q := models.Quote{
@@ -329,12 +371,16 @@ func (p *Provider) BuildSwap(ctx context.Context, req models.SwapBuildRequest, f
 		return models.SwapBuildResponse{}, warnings, fmt.Errorf("jupiter: quote response is missing raw data")
 	}
 
+	feeBps, _ := p.effectiveFeeBps(req.IntegratorFee)
 	payload := map[string]any{
 		"quoteResponse":             json.RawMessage(q.Raw),
 		"userPublicKey":             sender,
 		"wrapAndUnwrapSol":          true,
 		"dynamicComputeUnitLimit":   true,
 		"prioritizationFeeLamports": "auto",
+	}
+	if feeBps > 0 {
+		payload["feeAccount"] = p.feeAccount
 	}
 	bodyBytes, err := json.Marshal(payload)
 	if err != nil {
@@ -382,9 +428,6 @@ func (p *Provider) BuildSwap(ctx context.Context, req models.SwapBuildRequest, f
 		AmountOutMin: q.AmountOutMin,
 		Transaction:  tx,
 		ExpiresAt:    &expires,
-	}
-	if req.IntegratorFee > 0 {
-		warnings = append(warnings, "jupiter: integrator fees are not supported yet")
 	}
 	return resp, warnings, nil
 }
@@ -582,6 +625,62 @@ func jupiterMint(t tokens.Token) (string, error) {
 		return "", fmt.Errorf("jupiter: token %s has no mint address", t.Symbol)
 	}
 	return mint, nil
+}
+
+func (p *Provider) effectiveFeeBps(integratorFee float64) (int, string) {
+	if integratorFee > 0 {
+		if p.feeAccount == "" {
+			return 0, "jupiter: integrator fee requested but SWAP_JUPITER_FEE_ACCOUNT is not configured; fee ignored"
+		}
+		bps := int(math.Round(integratorFee * 100))
+		if bps < 1 {
+			bps = 1
+		}
+		if bps > 10000 {
+			bps = 10000
+		}
+		return bps, ""
+	}
+	if p.feeBps <= 0 {
+		return 0, ""
+	}
+	if p.feeAccount == "" {
+		return 0, "jupiter: SWAP_JUPITER_FEE_ACCOUNT is not configured; fee ignored"
+	}
+	return p.feeBps, ""
+}
+
+func platformFeeUSD(fee *jupiterPlatformFee, out quoteResponse, toToken tokens.Token) string {
+	if fee == nil || fee.FeeBps <= 0 || strings.TrimSpace(fee.Amount) == "" || strings.TrimSpace(fee.Amount) == "0" {
+		return ""
+	}
+	feeDecimal, err := pricing.BaseUnitsToDecimal(fee.Amount, toToken.Decimals)
+	if err != nil {
+		return ""
+	}
+	outDecimal, err := pricing.BaseUnitsToDecimal(out.OutAmount, toToken.Decimals)
+	if err != nil {
+		return ""
+	}
+	feeFloat, err := strconv.ParseFloat(feeDecimal, 64)
+	if err != nil {
+		return ""
+	}
+	outFloat, err := strconv.ParseFloat(outDecimal, 64)
+	if err != nil || outFloat <= 0 {
+		return ""
+	}
+	swapUSD, err := strconv.ParseFloat(strings.TrimSpace(out.SwapUsdValue), 64)
+	if err != nil || swapUSD <= 0 {
+		return ""
+	}
+	feeUSD := feeFloat * (swapUSD / outFloat)
+	if feeUSD <= 0 {
+		return ""
+	}
+	s := strconv.FormatFloat(feeUSD, 'f', 6, 64)
+	s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
+	return s
 }
 
 func slippageBps(percent float64) int {
