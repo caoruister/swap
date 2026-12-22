@@ -1,4 +1,4 @@
-.PHONY: build proto release clean audit sha tools run-dev
+.PHONY: build proto release clean audit sha tools run-dev test fmt vet compose-up compose-build compose-down test-frontend
 
 FLAGS=-trimpath -buildvcs=false -tags='netgo,osusergo,static_build'
 LDFLAGS=-ldflags='-s -w -extldflags "-static"'
@@ -51,8 +51,29 @@ run-dev:
 	echo "Launching swap TUI (SWAP_API_URL=http://127.0.0.1:$$PORT) ..."; \
 	CGO_ENABLED=0 SWAP_API_URL=http://127.0.0.1:$$PORT go run ./cmd/swap
 
+test:
+	go test ./...
+
 test-api:
 	go test ./cmd/httpapi/ -v -count=1
+
+fmt:
+	go fmt ./...
+
+vet:
+	go vet ./...
+
+test-frontend:
+	cd frontend && npm run typecheck && npm run lint && npm run build
+
+compose-up:
+	docker compose up --build
+
+compose-build:
+	docker compose build
+
+compose-down:
+	docker compose down
 
 pre: audit
 	go mod tidy

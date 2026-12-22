@@ -1,0 +1,122 @@
+export type ChainFamily = "evm" | "solana" | "bitcoin";
+
+export interface Chain {
+  id: string;
+  name: string;
+  family: ChainFamily | string;
+  evm_chain_id?: string;
+  short_name?: string;
+  native_symbol: string;
+  native_decimals: number;
+  explorer_url?: string;
+  confirmations: number;
+  logo_uri?: string;
+}
+
+export interface Token {
+  chain_id: string;
+  address: string;
+  symbol: string;
+  name: string;
+  decimals: number;
+  coingecko_id?: string;
+  logo_uri?: string;
+  verified: boolean;
+  tags?: string[];
+}
+
+export type QuoteSide = "exact_in" | "exact_out";
+
+export interface QuoteRequest {
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: string;
+  to_token: string;
+  amount: string;
+  side?: QuoteSide;
+  slippage?: number;
+  sender?: string;
+  recipient?: string;
+  refund_to?: string;
+  integrator_fee?: number;
+}
+
+export interface TokenRef {
+  chain_id: string;
+  address: string;
+  symbol: string;
+  name?: string;
+  decimals: number;
+}
+
+export interface FeeBreakdown {
+  gas_raw?: string;
+  gas_usd?: string;
+  bridge_fee_usd?: string;
+  protocol_fee_usd?: string;
+  integrator_fee_usd?: string;
+  total_usd?: string;
+}
+
+export interface RouteStep {
+  type: string;
+  provider?: string;
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: string;
+  to_token: string;
+  amount_in?: string;
+  amount_out?: string;
+  eta_seconds?: number;
+}
+
+export interface RiskAssessment {
+  level: string;
+  flags?: string[];
+}
+
+export interface Quote {
+  id: string;
+  provider: string;
+  provider_type: string;
+  executable: boolean;
+  fixed?: boolean;
+  kyc_rating?: string;
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: TokenRef;
+  to_token: TokenRef;
+  amount_in: string;
+  amount_in_base_units?: string;
+  amount_out: string;
+  amount_out_base_units?: string;
+  amount_in_usd?: string;
+  amount_out_usd?: string;
+  net_amount_out_usd?: string;
+  fees: FeeBreakdown;
+  eta_seconds: number;
+  price_impact?: string;
+  route?: RouteStep[];
+  tx?: unknown;
+  risk: RiskAssessment;
+  warnings?: string[];
+  expires_at?: string;
+  raw?: unknown;
+}
+
+export interface QuoteResponse {
+  request_id?: string;
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: TokenRef;
+  to_token: TokenRef;
+  side: QuoteSide;
+  quotes: Quote[];
+  warnings?: string[];
+  best_quote_id?: string;
+}
+
+export interface ErrorResponse {
+  error: string;
+  warnings?: string[];
+}

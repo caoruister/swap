@@ -1,0 +1,61 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      SWAP_QUOTE_PROVIDER: ${SWAP_QUOTE_PROVIDER:-mock}
+      SWAP_SELF_CHECK: ${SWAP_SELF_CHECK:-0}
+      SWAP_COINS_SOURCE: ${SWAP_COINS_SOURCE:-static}
+      SWAP_COINS_LIMIT: ${SWAP_COINS_LIMIT:-100}
+      SWAP_COINS_CACHE_TTL: ${SWAP_COINS_CACHE_TTL:-10m}
+      SWAP_CROSSCHAIN_PROVIDERS: ${SWAP_CROSSCHAIN_PROVIDERS:-}
+      SWAP_CORS_ORIGINS: ${SWAP_CORS_ORIGINS:-}
+      SWAP_LIFI_API_KEY: ${SWAP_LIFI_API_KEY:-}
+      SWAP_LIFI_INTEGRATOR: ${SWAP_LIFI_INTEGRATOR:-}
+      SWAP_LIFI_FEE_PERCENT: ${SWAP_LIFI_FEE_PERCENT:-0}
+      SWAP_LIFI_ORDER: ${SWAP_LIFI_ORDER:-}
+      SWAP_RANGO_API_KEY: ${SWAP_RANGO_API_KEY:-}
+      SWAP_RANGO_REFERRER_CODE: ${SWAP_RANGO_REFERRER_CODE:-}
+      SWAP_RANGO_REFERRER_FEE_PERCENT: ${SWAP_RANGO_REFERRER_FEE_PERCENT:-0}
+      SWAP_0X_API_KEY: ${SWAP_0X_API_KEY:-}
+      SWAP_0X_CHAIN_ID: ${SWAP_0X_CHAIN_ID:-1}
+      SWAP_0X_TAKER: ${SWAP_0X_TAKER:-0x0000000000000000000000000000000000010000}
+      SWAP_1INCH_API_KEY: ${SWAP_1INCH_API_KEY:-}
+      SWAP_1INCH_CHAIN_ID: ${SWAP_1INCH_CHAIN_ID:-1}
+      SWAP_PARASWAP_CHAIN_ID: ${SWAP_PARASWAP_CHAIN_ID:-1}
+      SWAP_OPENOCEAN_API_KEY: ${SWAP_OPENOCEAN_API_KEY:-}
+      SWAP_OPENOCEAN_CHAIN_ID: ${SWAP_OPENOCEAN_CHAIN_ID:-1}
+      SWAP_ODOS_API_KEY: ${SWAP_ODOS_API_KEY:-}
+      SWAP_ODOS_CHAIN_ID: ${SWAP_ODOS_CHAIN_ID:-1}
+    ports:
+      - "${API_PORT:-8081}:8081"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        API_PROXY_TARGET: http://api:8081
+    environment:
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped

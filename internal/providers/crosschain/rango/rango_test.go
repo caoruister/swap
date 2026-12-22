@@ -1,0 +1,477 @@
+package rango
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lfaoro/swap/internal/chains"
+	"github.com/lfaoro/swap/internal/models"
+	"github.com/lfaoro/swap/internal/tokens"
+)
+
+const sampleQuoteJSON = `{
+  "requestId": "req-123",
+  "resultType": "OK",
+  "route": {
+    "estimatedTimeInSeconds": 45,
+    "feeUsd": 0.25,
+    "fee": [
+      {"amount":"1000000000000000","expenseType":"FROM_SOURCE_WALLET","name":"Network Fee","token":{"blockchain":"ARBITRUM","symbol":"ETH","decimals":18}},
+      {"amount":"1000000","expenseType":"DECREASE_FROM_OUTPUT","name":"Swapper Fee","token":{"blockchain":"SOLANA","symbol":"USDC","decimals":6}}
+    ],
+    "from": {"blockchain":"ARBITRUM","symbol":"ETH","address":null,"decimals":18,"usdPrice":1500.0},
+    "to": {"blockchain":"SOLANA","symbol":"USDC","address":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","decimals":6,"usdPrice":1.0},
+    "outputAmount": "146397573",
+    "outputAmountMin": "145665585",
+    "outputAmountUsd": 146.3594,
+    "priceImpactUsd": 0.12,
+    "priceImpactUsdPercent": 0.0011,
+    "swapper": {"id":"mayan","title":"Mayan","enabled":true,"logo":"","swapperGroup":"bridge","types":["BRIDGE"]},
+    "path": [
+      {
+        "estimatedTimeInSeconds": 6,
+        "expectedOutput": "146397573",
+        "from": {"blockchain":"ARBITRUM","symbol":"ETH","decimals":18},
+        "inputAmount": "99850000000000000",
+        "swapperType": "BRIDGE",
+        "swapper": {"id":"mayan","title":"Mayan","enabled":true,"logo":"","swapperGroup":"bridge","types":["BRIDGE"]},
+        "to": {"blockchain":"SOLANA","symbol":"USDC","decimals":6}
+      }
+    ]
+  }
+}`
+
+func testChainsAndTokens(t *testing.T) (chains.Chain, chains.Chain, tokens.Token, tokens.Token) {
+	t.Helper()
+	fromChain, ok := chains.Resolve("arbitrum")
+	if !ok {
+		t.Fatal("resolve arbitrum")
+	}
+	toChain, ok := chains.Resolve("solana")
+	if !ok {
+		t.Fatal("resolve solana")
+	}
+	fromToken, ok := tokens.Find(fromChain.ID, "ETH")
+	if !ok {
+		t.Fatal("find ETH on arbitrum")
+	}
+	toToken, ok := tokens.Find(toChain.ID, "USDC")
+	if !ok {
+		t.Fatal("find USDC on solana")
+	}
+	return fromChain, toChain, fromToken, toToken
+}
+
+func TestGetQuotesSuccess(t *testing.T) {
+	var gotQuery map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/basic/quote" {
+			t.Errorf("path = %q, want /basic/quote", r.URL.Path)
+		}
+		gotQuery = map[string]string{}
+		for key := range r.URL.Query() {
+			gotQuery[key] = r.URL.Query().Get(key)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(sampleQuoteJSON))
+	}))
+	defer srv.Close()
+
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL, APIKey: "test-key"})
+	quotes, warnings, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1"}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v, want none", warnings)
+	}
+	if len(quotes) != 1 {
+		t.Fatalf("quotes len=%d want 1", len(quotes))
+	}
+
+	wantQuery := map[string]string{
+		"from":     "ARBITRUM",
+		"to":       "SOLANA--EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+		"amount":   "100000000000000000",
+		"slippage": "0.5",
+		"apiKey":   "test-key",
+	}
+	for k, want := range wantQuery {
+		if got := gotQuery[k]; got != want {
+			t.Errorf("query %s = %q, want %q", k, got, want)
+		}
+	}
+	if _, ok := gotQuery["referrerFee"]; ok {
+		t.Errorf("unexpected referrerFee param %q", gotQuery["referrerFee"])
+	}
+	if _, ok := gotQuery["referrerCode"]; ok {
+		t.Errorf("unexpected referrerCode param %q", gotQuery["referrerCode"])
+	}
+
+	q := quotes[0]
+	if q.ID != "rango-req-123" || q.Provider != "rango" || q.ProviderType != "crosschain" {
+		t.Fatalf("quote identity = %+v", q)
+	}
+	if !q.Executable || q.Fixed {
+		t.Fatalf("executable=%v fixed=%v", q.Executable, q.Fixed)
+	}
+	if q.AmountIn != "0.1" || q.AmountInBaseUnits != "100000000000000000" {
+		t.Fatalf("amount in = %q / %q", q.AmountIn, q.AmountInBaseUnits)
+	}
+	if q.AmountOut != "146.397573" || q.AmountOutBaseUnits != "146397573" {
+		t.Fatalf("amount out = %q / %q", q.AmountOut, q.AmountOutBaseUnits)
+	}
+	if q.AmountInUSD != "150.00" || q.AmountOutUSD != "146.3594" {
+		t.Fatalf("usd amounts = %q / %q", q.AmountInUSD, q.AmountOutUSD)
+	}
+	if q.ETA != 45 {
+		t.Fatalf("ETA=%d want 45", q.ETA)
+	}
+	if q.Fees.ProtocolFeeUSD != "0.25" || q.Fees.TotalUSD != "0.25" || q.Fees.GasRaw != "1000000000000000" {
+		t.Fatalf("fees = %+v", q.Fees)
+	}
+	if q.PriceImpact != "0.0011%" {
+		t.Fatalf("price impact = %q", q.PriceImpact)
+	}
+	if len(q.Route) != 1 {
+		t.Fatalf("route = %+v", q.Route)
+	}
+	step := q.Route[0]
+	if step.Type != "bridge" || step.Provider != "Mayan" {
+		t.Fatalf("route step = %+v", step)
+	}
+	if step.FromChainID != fromChain.ID || step.ToChainID != toChain.ID {
+		t.Fatalf("route chains = %s -> %s", step.FromChainID, step.ToChainID)
+	}
+	if step.AmountIn != "0.09985" || step.AmountOut != "146.397573" || step.ETA != 6 {
+		t.Fatalf("route amounts = %+v", step)
+	}
+	if q.Risk.Level != "low" || q.ExpiresAt == nil {
+		t.Fatalf("risk/expiry = %+v / %v", q.Risk, q.ExpiresAt)
+	}
+	if !q.ExpiresAt.After(time.Now().Add(4 * time.Minute)) {
+		t.Fatalf("expiresAt too early: %v", q.ExpiresAt)
+	}
+	if len(q.TX) != 0 {
+		t.Fatalf("Rango quote should not include tx, got %s", string(q.TX))
+	}
+	if len(q.Raw) == 0 {
+		t.Fatal("expected raw response")
+	}
+}
+
+func TestGetQuotesRequiresAPIKey(t *testing.T) {
+	called := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		_, _ = w.Write([]byte(sampleQuoteJSON))
+	}))
+	defer srv.Close()
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL})
+	_, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1"}, fromChain, toChain, fromToken, toToken)
+	if err == nil || !strings.Contains(err.Error(), "API key required") {
+		t.Fatalf("error = %v, want API key required", err)
+	}
+	if called {
+		t.Fatal("provider should not call Rango without an API key")
+	}
+}
+
+func TestGetQuotesResultTypes(t *testing.T) {
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+
+	t.Run("no route", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"requestId":"x","resultType":"NO_ROUTE"}`))
+		}))
+		defer srv.Close()
+		p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+		_, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1"}, fromChain, toChain, fromToken, toToken)
+		if err == nil || !strings.Contains(err.Error(), "no route found") {
+			t.Fatalf("error = %v, want no route", err)
+		}
+	})
+
+	t.Run("input limit issue", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"requestId":"x","resultType":"INPUT_LIMIT_ISSUE","route":{"amountRestriction":{"type":"INCLUSIVE","min":"100","max":"1000"}}}`))
+		}))
+		defer srv.Close()
+		p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+		_, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1"}, fromChain, toChain, fromToken, toToken)
+		if err == nil || !strings.Contains(err.Error(), "outside route limits") || !strings.Contains(err.Error(), "min=100") {
+			t.Fatalf("error = %v, want input limit details", err)
+		}
+	})
+
+	t.Run("high impact", func(t *testing.T) {
+		body := strings.Replace(sampleQuoteJSON, `"resultType": "OK"`, `"resultType": "HIGH_IMPACT"`, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(body))
+		}))
+		defer srv.Close()
+		p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+		quotes, warnings, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1"}, fromChain, toChain, fromToken, toToken)
+		if err != nil {
+			t.Fatalf("GetQuotes: %v", err)
+		}
+		if len(quotes) != 1 {
+			t.Fatalf("quotes len=%d", len(quotes))
+		}
+		if quotes[0].Risk.Level != "medium" {
+			t.Fatalf("risk = %+v", quotes[0].Risk)
+		}
+		found := false
+		for _, w := range warnings {
+			if strings.Contains(w, "HIGH_IMPACT") {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("warnings = %v, want HIGH_IMPACT warning", warnings)
+		}
+	})
+}
+
+func TestGetQuotesErrors(t *testing.T) {
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	validReq := models.QuoteRequest{Amount: "0.1"}
+
+	cases := []struct {
+		name    string
+		status  int
+		body    string
+		wantErr string
+	}{
+		{"bad request", http.StatusBadRequest, `{"error":"Invalid api key","errorCode":1401,"traceId":1}`, "Invalid api key"},
+		{"rate limited", http.StatusTooManyRequests, `{"error":"Too many requests","errorCode":1429}`, "rate limited"},
+		{"server error", http.StatusInternalServerError, `oops`, "status=500"},
+		{"invalid json", http.StatusOK, `{`, "invalid JSON"},
+		{"error field", http.StatusOK, `{"error":"Route expired","errorCode":1304}`, "Route expired"},
+		{"missing route", http.StatusOK, `{"requestId":"x","resultType":"OK"}`, "missing route"},
+		{"missing output", http.StatusOK, `{"requestId":"x","resultType":"OK","route":{}}`, "missing route.outputAmount"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+			_, _, err := p.GetQuotes(context.Background(), validReq, fromChain, toChain, fromToken, toToken)
+			if err == nil {
+				t.Fatalf("expected error containing %q", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %v, want substring %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestGetQuotesInvalidInputs(t *testing.T) {
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: "http://127.0.0.1:1", APIKey: "k"})
+
+	for _, amount := range []string{"abc", "0"} {
+		req := models.QuoteRequest{Amount: amount}
+		if _, _, err := p.GetQuotes(context.Background(), req, fromChain, toChain, fromToken, toToken); err == nil {
+			t.Errorf("expected error for amount %q", amount)
+		}
+	}
+	unknown := chains.Chain{ID: "unknown:1", Name: "Unknown", Family: chains.FamilyEVM}
+	if _, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1"}, unknown, toChain, fromToken, toToken); err == nil {
+		t.Error("expected error for unsupported chain")
+	}
+	emptyToken := tokens.Token{ChainID: fromChain.ID, Address: "", Symbol: "X", Decimals: 18}
+	if _, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1"}, fromChain, toChain, emptyToken, toToken); err == nil {
+		t.Error("expected error for token without address")
+	}
+}
+
+func TestGetQuotesSlippageAndFeeParams(t *testing.T) {
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	var gotQuery map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = map[string]string{}
+		for key := range r.URL.Query() {
+			gotQuery[key] = r.URL.Query().Get(key)
+		}
+		_, _ = w.Write([]byte(sampleQuoteJSON))
+	}))
+	defer srv.Close()
+
+	p := New(Config{BaseURL: srv.URL, APIKey: "k", ReferrerCode: "swap-ref", ReferrerFeePercent: 0.2})
+	_, warnings, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1"}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if gotQuery["slippage"] != "0.5" {
+		t.Errorf("default slippage = %q want 0.5", gotQuery["slippage"])
+	}
+	if gotQuery["referrerFee"] != "0.2" || gotQuery["referrerCode"] != "swap-ref" {
+		t.Errorf("referrer = %q/%q", gotQuery["referrerFee"], gotQuery["referrerCode"])
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v", warnings)
+	}
+
+	req := models.QuoteRequest{Amount: "0.1", Slippage: 50, IntegratorFee: 5}
+	_, warnings, err = p.GetQuotes(context.Background(), req, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes clamped: %v", err)
+	}
+	if gotQuery["slippage"] != "30" {
+		t.Errorf("clamped slippage = %q want 30", gotQuery["slippage"])
+	}
+	if gotQuery["referrerFee"] != "3" {
+		t.Errorf("clamped referrerFee = %q want 3", gotQuery["referrerFee"])
+	}
+	if len(warnings) < 2 {
+		t.Fatalf("warnings = %v, want clamp warnings", warnings)
+	}
+
+	req = models.QuoteRequest{Amount: "0.1", Slippage: 0.001}
+	if _, _, err := p.GetQuotes(context.Background(), req, fromChain, toChain, fromToken, toToken); err != nil {
+		t.Fatalf("GetQuotes min slippage: %v", err)
+	}
+	if gotQuery["slippage"] != "0.01" {
+		t.Errorf("min slippage = %q want 0.01", gotQuery["slippage"])
+	}
+}
+
+func TestAssetIdentifiersAndChainMappings(t *testing.T) {
+	arb, _ := chains.Resolve("arbitrum")
+	sol, _ := chains.Resolve("solana")
+	bsc, _ := chains.Resolve("bsc")
+	btc, _ := chains.Resolve("bitcoin")
+
+	eth, _ := tokens.Find(arb.ID, "ETH")
+	usdcArb, _ := tokens.Find(arb.ID, "USDC")
+	usdcSol, _ := tokens.Find(sol.ID, "USDC")
+	bnb, _ := tokens.Find(bsc.ID, "BNB")
+	btcToken, _ := tokens.Find(btc.ID, "BTC")
+
+	if got, err := rangoAsset(arb, eth); err != nil || got != "ARBITRUM" {
+		t.Fatalf("native EVM asset = (%q, %v)", got, err)
+	}
+	if got, err := rangoAsset(arb, usdcArb); err != nil || got != "ARBITRUM--0xaf88d065e77c8cc2239327c5edb3a432268e5831" {
+		t.Fatalf("EVM token asset = (%q, %v)", got, err)
+	}
+	if got, err := rangoAsset(sol, usdcSol); err != nil || got != "SOLANA--EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" {
+		t.Fatalf("Solana token asset = (%q, %v)", got, err)
+	}
+	if got, err := rangoAsset(bsc, bnb); err != nil || got != "BSC" {
+		t.Fatalf("BSC native asset = (%q, %v)", got, err)
+	}
+	if got, err := rangoAsset(btc, btcToken); err != nil || got != "BTC" {
+		t.Fatalf("BTC asset = (%q, %v)", got, err)
+	}
+	if got := chainIDFromRango("ARBITRUM"); got != "eip155:42161" {
+		t.Errorf("chainIDFromRango(ARBITRUM) = %q", got)
+	}
+	if got := chainIDFromRango("SOLANA"); got != "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" {
+		t.Errorf("chainIDFromRango(SOLANA) = %q", got)
+	}
+	if got := chainIDFromRango("UNKNOWN"); got != "rango:unknown" {
+		t.Errorf("chainIDFromRango(UNKNOWN) = %q", got)
+	}
+}
+
+func TestPriceImpactRisk(t *testing.T) {
+	body := strings.Replace(sampleQuoteJSON, `"priceImpactUsdPercent": 0.0011`, `"priceImpactUsdPercent": 6.5`, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+	quotes, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1"}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if quotes[0].Risk.Level != "medium" || len(quotes[0].Risk.Flags) == 0 {
+		t.Fatalf("risk = %+v, want medium with high_price_impact flag", quotes[0].Risk)
+	}
+	if quotes[0].PriceImpact != "6.5%" {
+		t.Fatalf("price impact = %q", quotes[0].PriceImpact)
+	}
+}
+
+func TestFlexibleNumericFields(t *testing.T) {
+	body := `{"requestId":"strnums","resultType":"OK","route":{"estimatedTimeInSeconds":"30","feeUsd":"0.2","from":{"blockchain":"ARBITRUM","symbol":"ETH","decimals":18,"usdPrice":"1500.0"},"to":{"blockchain":"SOLANA","symbol":"USDC","decimals":6},"outputAmount":"146397573","outputAmountMin":"145665585","outputAmountUsd":"146.3594","priceImpactUsd":"-1.14","priceImpactUsdPercent":"-0.0077","path":[]}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL, APIKey: "k"})
+	quotes, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1"}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	q := quotes[0]
+	if q.ETA != 30 || q.AmountOut != "146.397573" || q.AmountOutUSD != "146.3594" {
+		t.Fatalf("quote = %+v", q)
+	}
+	if q.AmountInUSD != "150.00" || q.PriceImpact != "-0.0077%" || q.Fees.ProtocolFeeUSD != "0.2" {
+		t.Fatalf("converted fields = %+v", q)
+	}
+}
+
+func TestConfigFromEnv(t *testing.T) {
+	t.Setenv("SWAP_RANGO_BASE_URL", "https://example.test")
+	t.Setenv("SWAP_RANGO_API_KEY", "key")
+	t.Setenv("SWAP_RANGO_REFERRER_CODE", "ref")
+	t.Setenv("SWAP_RANGO_REFERRER_FEE_PERCENT", "0.2")
+	t.Setenv("SWAP_RANGO_TIMEOUT_MS", "5000")
+	cfg := ConfigFromEnv()
+	if cfg.BaseURL != "https://example.test" || cfg.APIKey != "key" || cfg.ReferrerCode != "ref" {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+	if cfg.ReferrerFeePercent != 0.2 || cfg.Timeout != 5*time.Second {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+
+	t.Setenv("SWAP_RANGO_REFERRER_FEE_PERCENT", "9")
+	t.Setenv("SWAP_RANGO_TIMEOUT_MS", "bad")
+	cfg = ConfigFromEnv()
+	if cfg.ReferrerFeePercent != 0 || cfg.Timeout != 0 {
+		t.Fatalf("invalid env should be ignored: %+v", cfg)
+	}
+}
+
+func TestFormatAndMultiplyHelpers(t *testing.T) {
+	if got := formatFloat(146.3594); got != "146.3594" {
+		t.Errorf("formatFloat = %q", got)
+	}
+	if got := formatFloat(mathNaN()); got != "" {
+		t.Errorf("formatFloat(NaN) = %q", got)
+	}
+	if got := multiplyByPrice("0.1", 1500); got != "150.00" {
+		t.Errorf("multiplyByPrice = %q", got)
+	}
+	if got := multiplyByPrice("0.1", 0); got != "" {
+		t.Errorf("multiplyByPrice zero price = %q", got)
+	}
+}
+
+func mathNaN() float64 {
+	var f float64
+	return f / f
+}
+
+func TestSampleFixtureParses(t *testing.T) {
+	var out rangoQuoteResponse
+	if err := json.Unmarshal([]byte(sampleQuoteJSON), &out); err != nil {
+		t.Fatalf("sample fixture invalid: %v", err)
+	}
+}

@@ -1,0 +1,87 @@
+import type { Chain, QuoteRequest, QuoteResponse, Token } from "@/types/api";
+
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") || "/api";
+
+export class ApiError extends Error {
+  status: number;
+  warnings?: string[];
+
+  constructor(message: string, status: number, warnings?: string[]) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.warnings = warnings;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    cache: "no-store",
+    headers: {
+      Accept: "application/json",
+      ...(init?.headers ?? {}),
+    },
+  });
+
+  const text = await response.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+
+  if (!response.ok) {
+    const body = (data ?? {}) as { error?: string; warnings?: string[] };
+    const message =
+      body.error?.trim() ||
+      text.trim() ||
+      `Request failed with status ${response.status}`;
+    throw new ApiError(message, response.status, body.warnings);
+  }
+
+  if (data === null) {
+    throw new ApiError("Server returned an invalid JSON response", response.status);
+  }
+  return data as T;
+}
+
+export async function getChains(signal?: AbortSignal): Promise<Chain[]> {
+  const data = await request<{ chains: Chain[] }>("/v1/chains", { signal });
+  return data.chains ?? [];
+}
+
+export async function getTokens(
+  chainId: string,
+  signal?: AbortSignal,
+): Promise<Token[]> {
+  const params = new URLSearchParams({ chain_id: chainId });
+  const data = await request<{ tokens: Token[] }>(
+    `/v1/tokens?${params.toString()}`,
+    { signal },
+  );
+  return data.tokens ?? [];
+}
+
+export async function getQuotes(
+  quoteRequest: QuoteRequest,
+  signal?: AbortSignal,
+): Promise<QuoteResponse> {
+  return request<QuoteResponse>("/v1/quotes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(quoteRequest),
+    signal,
+  });
+}
+
+export function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof DOMException && error.name === "AbortError") ||
+    (error instanceof Error && error.name === "AbortError")
+  );
+}

@@ -1,0 +1,552 @@
+package lifi
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lfaoro/swap/internal/chains"
+	"github.com/lfaoro/swap/internal/models"
+	"github.com/lfaoro/swap/internal/tokens"
+)
+
+const sampleQuoteJSON = `{
+  "id": "0xabc123",
+  "type": "lifi",
+  "tool": "mayan",
+  "toolDetails": {"key": "mayan", "name": "Mayan (Swift)"},
+  "action": {
+    "fromChainId": 42161,
+    "toChainId": 1151111081099710,
+    "fromToken": {"address": "0x0000000000000000000000000000000000000000", "symbol": "ETH", "decimals": 18, "chainId": 42161},
+    "toToken": {"address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "symbol": "USDC", "decimals": 6, "chainId": 1151111081099710},
+    "fromAmount": "100000000000000000",
+    "fromAddress": "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0",
+    "toAddress": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+    "slippage": 0.005
+  },
+  "estimate": {
+    "tool": "mayan",
+    "fromAmount": "100000000000000000",
+    "fromAmountUSD": "147.0950",
+    "toAmount": "146397573",
+    "toAmountMin": "145665585",
+    "toAmountUSD": "146.3594",
+    "approvalAddress": "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE",
+    "executionDuration": 6,
+    "feeCosts": [
+      {"name":"LIFI Fixed Fee","amount":"367700","amountUSD":"0.3677","included":true,"token":{"address":"0x0000000000000000000000000000000000000000","symbol":"ETH","decimals":18,"chainId":42161}}
+    ],
+    "gasCosts": [
+      {"type":"SEND","estimate":"140000","amount":"176400000000000","amountUSD":"0.0139","token":{"address":"0x0000000000000000000000000000000000000000","symbol":"ETH","decimals":18,"chainId":42161}}
+    ]
+  },
+  "includedSteps": [
+    {
+      "id":"step-1",
+      "type":"protocol",
+      "tool":"feeCollection",
+      "toolDetails":{"key":"feeCollection","name":"Integrator Fee"},
+      "action":{"fromChainId":42161,"toChainId":42161,"fromToken":{"address":"0x0000000000000000000000000000000000000000","symbol":"ETH","decimals":18},"toToken":{"address":"0x0000000000000000000000000000000000000000","symbol":"ETH","decimals":18},"fromAmount":"367700"},
+      "estimate":{"fromAmount":"367700","toAmount":"367700","executionDuration":0}
+    },
+    {
+      "id":"step-2",
+      "type":"cross",
+      "tool":"mayan",
+      "toolDetails":{"key":"mayan","name":"Mayan (Swift)"},
+      "action":{"fromChainId":42161,"toChainId":1151111081099710,"fromToken":{"address":"0x0000000000000000000000000000000000000000","symbol":"ETH","decimals":18},"toToken":{"address":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","symbol":"USDC","decimals":6},"fromAmount":"100000000000000000"},
+      "estimate":{"fromAmount":"100000000000000000","toAmount":"146397573","executionDuration":6}
+    }
+  ],
+  "transactionRequest": {"to":"0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE","data":"0xdeadbeef","value":"100000000000000000","from":"0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0","chainId":42161,"gasLimit":"250000"},
+  "transactionId": "0xabc123"
+}`
+
+func testChainsAndTokens(t *testing.T) (chains.Chain, chains.Chain, tokens.Token, tokens.Token) {
+	t.Helper()
+	fromChain, ok := chains.Resolve("arbitrum")
+	if !ok {
+		t.Fatal("resolve arbitrum")
+	}
+	toChain, ok := chains.Resolve("solana")
+	if !ok {
+		t.Fatal("resolve solana")
+	}
+	fromToken, ok := tokens.Find(fromChain.ID, "ETH")
+	if !ok {
+		t.Fatal("find ETH on arbitrum")
+	}
+	toToken, ok := tokens.Find(toChain.ID, "USDC")
+	if !ok {
+		t.Fatal("find USDC on solana")
+	}
+	return fromChain, toChain, fromToken, toToken
+}
+
+func TestGetQuotesSuccess(t *testing.T) {
+	var gotQuery map[string]string
+	var gotHeader string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/quote" {
+			t.Errorf("path = %q, want /v1/quote", r.URL.Path)
+		}
+		gotQuery = map[string]string{}
+		for key := range r.URL.Query() {
+			gotQuery[key] = r.URL.Query().Get(key)
+		}
+		gotHeader = r.Header.Get("x-lifi-api-key")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(sampleQuoteJSON))
+	}))
+	defer srv.Close()
+
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL})
+	req := models.QuoteRequest{
+		Amount:    "0.1",
+		Sender:    "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0",
+		Recipient: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+	}
+	quotes, warnings, err := p.GetQuotes(context.Background(), req, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v, want none", warnings)
+	}
+	if len(quotes) != 1 {
+		t.Fatalf("quotes len=%d want 1", len(quotes))
+	}
+
+	wantQuery := map[string]string{
+		"fromChain":   "42161",
+		"toChain":     "1151111081099710",
+		"fromToken":   "0x0000000000000000000000000000000000000000",
+		"toToken":     "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+		"fromAmount":  "100000000000000000",
+		"fromAddress": req.Sender,
+		"toAddress":   req.Recipient,
+		"slippage":    "0.005",
+	}
+	for k, want := range wantQuery {
+		if got := gotQuery[k]; got != want {
+			t.Errorf("query %s = %q, want %q", k, got, want)
+		}
+	}
+	if _, ok := gotQuery["integrator"]; ok {
+		t.Errorf("unexpected integrator param %q", gotQuery["integrator"])
+	}
+	if gotHeader != "" {
+		t.Errorf("unexpected API key header %q", gotHeader)
+	}
+
+	q := quotes[0]
+	if q.ID != "lifi-0xabc123" || q.Provider != "lifi" || q.ProviderType != "crosschain" {
+		t.Fatalf("quote identity = %+v", q)
+	}
+	if !q.Executable || q.Fixed {
+		t.Fatalf("executable=%v fixed=%v", q.Executable, q.Fixed)
+	}
+	if q.AmountIn != "0.1" || q.AmountInBaseUnits != "100000000000000000" {
+		t.Fatalf("amount in = %q / %q", q.AmountIn, q.AmountInBaseUnits)
+	}
+	if q.AmountOut != "146.397573" || q.AmountOutBaseUnits != "146397573" {
+		t.Fatalf("amount out = %q / %q", q.AmountOut, q.AmountOutBaseUnits)
+	}
+	if q.AmountInUSD != "147.0950" || q.AmountOutUSD != "146.3594" {
+		t.Fatalf("usd amounts = %q / %q", q.AmountInUSD, q.AmountOutUSD)
+	}
+	if q.ETA != 6 {
+		t.Fatalf("ETA=%d want 6", q.ETA)
+	}
+	if q.Fees.GasUSD != "0.0139" || q.Fees.ProtocolFeeUSD != "0.3677" || q.Fees.TotalUSD != "0.3816" || q.Fees.GasRaw != "140000" {
+		t.Fatalf("fees = %+v", q.Fees)
+	}
+	if len(q.Route) != 2 {
+		t.Fatalf("route len=%d want 2: %+v", len(q.Route), q.Route)
+	}
+	if q.Route[0].Type != "protocol" || q.Route[0].Provider != "Integrator Fee" {
+		t.Fatalf("route[0] = %+v", q.Route[0])
+	}
+	if q.Route[1].Type != "bridge" || q.Route[1].Provider != "Mayan (Swift)" {
+		t.Fatalf("route[1] = %+v", q.Route[1])
+	}
+	if q.Route[1].FromChainID != fromChain.ID || q.Route[1].ToChainID != toChain.ID {
+		t.Fatalf("route chains = %s -> %s", q.Route[1].FromChainID, q.Route[1].ToChainID)
+	}
+	if q.Route[1].AmountOut != "146.397573" || q.Route[1].ETA != 6 {
+		t.Fatalf("route[1] amounts = %+v", q.Route[1])
+	}
+	if len(q.TX) == 0 || !strings.Contains(string(q.TX), "deadbeef") {
+		t.Fatalf("tx = %s", string(q.TX))
+	}
+	if q.Risk.Level != "low" || q.ExpiresAt == nil {
+		t.Fatalf("risk/expiry = %+v / %v", q.Risk, q.ExpiresAt)
+	}
+	if q.FromToken.Symbol != "ETH" || q.ToToken.Symbol != "USDC" {
+		t.Fatalf("token refs = %+v / %+v", q.FromToken, q.ToToken)
+	}
+	if len(q.Raw) == 0 {
+		t.Fatal("expected raw response to be stored")
+	}
+}
+
+func TestGetQuotesPlaceholderAddresses(t *testing.T) {
+	var gotQuery map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = map[string]string{}
+		for key := range r.URL.Query() {
+			gotQuery[key] = r.URL.Query().Get(key)
+		}
+		_, _ = w.Write([]byte(sampleQuoteJSON))
+	}))
+	defer srv.Close()
+
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL})
+	quotes, warnings, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1"}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if gotQuery["fromAddress"] != evmPlaceholder {
+		t.Errorf("fromAddress = %q, want %q", gotQuery["fromAddress"], evmPlaceholder)
+	}
+	if gotQuery["toAddress"] != solPlaceholder {
+		t.Errorf("toAddress = %q, want %q", gotQuery["toAddress"], solPlaceholder)
+	}
+	if len(warnings) != 2 {
+		t.Fatalf("warnings = %v, want 2 placeholder warnings", warnings)
+	}
+	if len(quotes) != 1 || len(quotes[0].Warnings) != 2 {
+		t.Fatalf("quote warnings not propagated: %+v", quotes)
+	}
+}
+
+func TestGetQuotesSenderProvidedRecipientPlaceholder(t *testing.T) {
+	var gotQuery map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = map[string]string{}
+		for key := range r.URL.Query() {
+			gotQuery[key] = r.URL.Query().Get(key)
+		}
+		_, _ = w.Write([]byte(sampleQuoteJSON))
+	}))
+	defer srv.Close()
+
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL})
+	sender := "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0"
+	_, warnings, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "0.1", Sender: sender}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if gotQuery["fromAddress"] != sender {
+		t.Errorf("fromAddress = %q want sender", gotQuery["fromAddress"])
+	}
+	if gotQuery["toAddress"] != solPlaceholder {
+		t.Errorf("toAddress = %q want %q", gotQuery["toAddress"], solPlaceholder)
+	}
+	if len(warnings) != 1 {
+		t.Fatalf("warnings = %v want 1", warnings)
+	}
+}
+
+func TestGetQuotesAPIKeyFeeAndOrder(t *testing.T) {
+	var gotQuery map[string]string
+	var gotHeader string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = map[string]string{}
+		for key := range r.URL.Query() {
+			gotQuery[key] = r.URL.Query().Get(key)
+		}
+		gotHeader = r.Header.Get("x-lifi-api-key")
+		_, _ = w.Write([]byte(sampleQuoteJSON))
+	}))
+	defer srv.Close()
+
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{
+		BaseURL:    srv.URL,
+		APIKey:     "secret-key",
+		Integrator: "swap-test",
+		FeePercent: 0.2,
+		Order:      "cheapest",
+	})
+	req := models.QuoteRequest{
+		Amount:    "0.1",
+		Sender:    "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0",
+		Recipient: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+	}
+	if _, _, err := p.GetQuotes(context.Background(), req, fromChain, toChain, fromToken, toToken); err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if gotHeader != "secret-key" {
+		t.Errorf("API key header = %q", gotHeader)
+	}
+	if gotQuery["integrator"] != "swap-test" || gotQuery["fee"] != "0.002" {
+		t.Errorf("integrator/fee = %q/%q", gotQuery["integrator"], gotQuery["fee"])
+	}
+	if gotQuery["order"] != "CHEAPEST" {
+		t.Errorf("order = %q want CHEAPEST", gotQuery["order"])
+	}
+
+	req.IntegratorFee = 0.3
+	req.Slippage = 1
+	if _, _, err := p.GetQuotes(context.Background(), req, fromChain, toChain, fromToken, toToken); err != nil {
+		t.Fatalf("GetQuotes with request fee: %v", err)
+	}
+	if gotQuery["fee"] != "0.003" {
+		t.Errorf("request fee override = %q want 0.003", gotQuery["fee"])
+	}
+	if gotQuery["slippage"] != "0.01" {
+		t.Errorf("slippage = %q want 0.01", gotQuery["slippage"])
+	}
+}
+
+func TestGetQuotesFeeWithoutIntegrator(t *testing.T) {
+	var gotQuery map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = map[string]string{}
+		for key := range r.URL.Query() {
+			gotQuery[key] = r.URL.Query().Get(key)
+		}
+		_, _ = w.Write([]byte(sampleQuoteJSON))
+	}))
+	defer srv.Close()
+
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL, FeePercent: 0.2})
+	req := models.QuoteRequest{
+		Amount:    "0.1",
+		Sender:    "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0",
+		Recipient: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+	}
+	_, warnings, err := p.GetQuotes(context.Background(), req, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if _, ok := gotQuery["fee"]; ok {
+		t.Errorf("unexpected fee param %q", gotQuery["fee"])
+	}
+	found := false
+	for _, w := range warnings {
+		if strings.Contains(w, "fee ignored") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected fee ignored warning, got %v", warnings)
+	}
+}
+
+func TestGetQuotesNoTransactionRequest(t *testing.T) {
+	body := strings.Replace(sampleQuoteJSON, `"transactionRequest": {"to":"0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE","data":"0xdeadbeef","value":"100000000000000000","from":"0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0","chainId":42161,"gasLimit":"250000"},`, `"transactionRequest": null,`, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL})
+	quotes, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{
+		Amount:    "0.1",
+		Sender:    "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0",
+		Recipient: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+	}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if len(quotes) != 1 {
+		t.Fatalf("quotes len=%d", len(quotes))
+	}
+	if quotes[0].Executable {
+		t.Fatal("quote without transactionRequest must not be executable")
+	}
+	if quotes[0].Risk.Level != "medium" {
+		t.Fatalf("risk level = %q want medium", quotes[0].Risk.Level)
+	}
+}
+
+func TestGetQuotesErrors(t *testing.T) {
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	validReq := models.QuoteRequest{
+		Amount:    "0.1",
+		Sender:    "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0",
+		Recipient: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+	}
+
+	cases := []struct {
+		name    string
+		status  int
+		body    string
+		wantErr string
+	}{
+		{"bad request", http.StatusBadRequest, `{"message":"No available quotes for the requested transfer","code":1001}`, "No available quotes"},
+		{"rate limited", http.StatusTooManyRequests, `{"message":"Too many requests","code":429}`, "rate limited"},
+		{"server error", http.StatusInternalServerError, `oops`, "status=500"},
+		{"invalid json", http.StatusOK, `{`, "invalid JSON"},
+		{"missing toAmount", http.StatusOK, `{"estimate":{"toAmount":""}}`, "missing estimate.toAmount"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			p := New(Config{BaseURL: srv.URL})
+			_, _, err := p.GetQuotes(context.Background(), validReq, fromChain, toChain, fromToken, toToken)
+			if err == nil {
+				t.Fatalf("expected error containing %q", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %v, want substring %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestGetQuotesInvalidInputs(t *testing.T) {
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: "http://127.0.0.1:1"})
+	base := models.QuoteRequest{
+		Amount:    "0.1",
+		Sender:    "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0",
+		Recipient: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+	}
+
+	badAmount := base
+	badAmount.Amount = "abc"
+	if _, _, err := p.GetQuotes(context.Background(), badAmount, fromChain, toChain, fromToken, toToken); err == nil {
+		t.Error("expected error for invalid amount")
+	}
+	zeroAmount := base
+	zeroAmount.Amount = "0"
+	if _, _, err := p.GetQuotes(context.Background(), zeroAmount, fromChain, toChain, fromToken, toToken); err == nil {
+		t.Error("expected error for zero amount")
+	}
+	badSlippage := base
+	badSlippage.Slippage = 99
+	if _, _, err := p.GetQuotes(context.Background(), badSlippage, fromChain, toChain, fromToken, toToken); err == nil {
+		t.Error("expected error for slippage")
+	}
+	unknown := chains.Chain{ID: "unknown:1", Name: "Unknown", Family: chains.FamilyEVM}
+	if _, _, err := p.GetQuotes(context.Background(), base, unknown, toChain, fromToken, toToken); err == nil {
+		t.Error("expected error for unsupported chain")
+	}
+	emptyToken := tokens.Token{ChainID: fromChain.ID, Address: "", Symbol: "X", Decimals: 18}
+	if _, _, err := p.GetQuotes(context.Background(), base, fromChain, toChain, emptyToken, toToken); err == nil {
+		t.Error("expected error for token without address")
+	}
+}
+
+func TestNativeTokenAddresses(t *testing.T) {
+	ethChain, _ := chains.Resolve("ethereum")
+	solChain, _ := chains.Resolve("solana")
+	btcChain, _ := chains.Resolve("bitcoin")
+
+	eth, _ := tokens.Find(ethChain.ID, "ETH")
+	sol, _ := tokens.Find(solChain.ID, "SOL")
+	btc, _ := tokens.Find(btcChain.ID, "BTC")
+
+	if got, err := lifiTokenAddress(ethChain, eth); err != nil || got != evmNativeAddress {
+		t.Fatalf("EVM native = (%q, %v)", got, err)
+	}
+	if got, err := lifiTokenAddress(solChain, sol); err != nil || got != solNativeAddress {
+		t.Fatalf("Solana native = (%q, %v)", got, err)
+	}
+	if got, err := lifiTokenAddress(btcChain, btc); err != nil || got != btcNativeAddress {
+		t.Fatalf("Bitcoin native = (%q, %v)", got, err)
+	}
+	if got := placeholderAddress(ethChain); got != evmPlaceholder {
+		t.Errorf("EVM placeholder = %q", got)
+	}
+	if got := placeholderAddress(solChain); got != solPlaceholder {
+		t.Errorf("Solana placeholder = %q", got)
+	}
+	if got := placeholderAddress(btcChain); got != btcPlaceholder {
+		t.Errorf("Bitcoin placeholder = %q", got)
+	}
+}
+
+func TestChainIDMappings(t *testing.T) {
+	cases := map[string]string{
+		"ethereum":  "1",
+		"arbitrum":  "42161",
+		"base":      "8453",
+		"bsc":       "56",
+		"polygon":   "137",
+		"optimism":  "10",
+		"avalanche": "43114",
+		"solana":    "1151111081099710",
+		"bitcoin":   "20000000000001",
+	}
+	for alias, want := range cases {
+		c, ok := chains.Resolve(alias)
+		if !ok {
+			t.Fatalf("resolve %s", alias)
+		}
+		got, err := lifiChainID(c)
+		if err != nil || got != want {
+			t.Errorf("lifiChainID(%s) = (%q, %v), want %q", alias, got, err, want)
+		}
+	}
+	if got := chainIDFromLifi(42161); got != "eip155:42161" {
+		t.Errorf("chainIDFromLifi(42161) = %q", got)
+	}
+	if got := chainIDFromLifi(1151111081099710); got != "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" {
+		t.Errorf("chainIDFromLifi(solana) = %q", got)
+	}
+}
+
+func TestConfigFromEnv(t *testing.T) {
+	t.Setenv("SWAP_LIFI_BASE_URL", "https://example.test")
+	t.Setenv("SWAP_LIFI_API_KEY", "k")
+	t.Setenv("SWAP_LIFI_INTEGRATOR", "swap")
+	t.Setenv("SWAP_LIFI_FEE_PERCENT", "0.25")
+	t.Setenv("SWAP_LIFI_ORDER", "fastest")
+	t.Setenv("SWAP_LIFI_TIMEOUT_MS", "5000")
+	cfg := ConfigFromEnv()
+	if cfg.BaseURL != "https://example.test" || cfg.APIKey != "k" || cfg.Integrator != "swap" {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+	if cfg.FeePercent != 0.25 || cfg.Order != "FASTEST" || cfg.Timeout != 5*time.Second {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+
+	t.Setenv("SWAP_LIFI_FEE_PERCENT", "not-a-number")
+	t.Setenv("SWAP_LIFI_TIMEOUT_MS", "-1")
+	cfg = ConfigFromEnv()
+	if cfg.FeePercent != 0 || cfg.Timeout != 0 {
+		t.Fatalf("invalid env should be ignored: %+v", cfg)
+	}
+}
+
+func TestSumDecimals(t *testing.T) {
+	cases := []struct {
+		values []string
+		want   string
+	}{
+		{[]string{"0.3677", "0.0139"}, "0.3816"},
+		{[]string{"1", "2.5"}, "3.5"},
+		{[]string{"", "abc"}, ""},
+		{[]string{"0.00"}, "0"},
+	}
+	for _, tc := range cases {
+		if got := sumDecimals(tc.values...); got != tc.want {
+			t.Errorf("sumDecimals(%v) = %q want %q", tc.values, got, tc.want)
+		}
+	}
+}
+
+func TestRawResponseIsValidJSON(t *testing.T) {
+	var out quoteResponse
+	if err := json.Unmarshal([]byte(sampleQuoteJSON), &out); err != nil {
+		t.Fatalf("sample fixture invalid: %v", err)
+	}
+}

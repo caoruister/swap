@@ -124,13 +124,13 @@ Global external defaults:
 
 OpenOcean settings:
 
-- `SWAP_OPENOCEAN_URL=https://open-api.openocean.finance/v3`
+- `SWAP_OPENOCEAN_URL=https://open-api.openocean.finance/v4`
 - `SWAP_OPENOCEAN_CHAIN_ID=1`
 - `SWAP_OPENOCEAN_TIMEOUT_MS=15000`
 
 Odos settings:
 
-- `SWAP_ODOS_URL=https://api.odos.ai`
+- `SWAP_ODOS_URL=https://api.odos.xyz`
 - `SWAP_ODOS_CHAIN_ID=1`
 - `SWAP_ODOS_TIMEOUT_MS=15000`
 
@@ -200,6 +200,7 @@ The `swap` backend supports a local HTTP API for quote providers. You can run a 
   - `43114` → Avalanche C-Chain
 - `SWAP_0X_TAKER=0x...` — valid Ethereum address for Permit2 quotes.
   - Default: `0x0000000000000000000000000000000000010000`
+- `SWAP_CORS_ORIGINS=<origins>` — optional comma-separated CORS allowlist for browser clients (or `*`). Unset by default.
 - `SWAP_COINS_SOURCE=coingecko|static` — source for `/v1/coins`.
   - Default: `coingecko` (dynamic list fetched from CoinGecko)
     - supported tickers are expanded into provider-supported network variants (for example `Bitcoin (Optimism)`, `Ethereum (Base)`)
@@ -254,6 +255,131 @@ SWAP_QUOTE_PROVIDER=0x,paraswap \
   SWAP_0X_TAKER=0x0000000000000000000000000000000000010000 \
   go run ./cmd/httpapi
 ```
+
+## Unified v2 API (chains / tokens / quotes)
+
+The HTTP backend exposes a chain-aware API that is the foundation for the Web UI and cross-chain aggregators. Legacy `/v1/swaprate` remains available for the terminal client.
+
+- `GET /v1/chains` — canonical chain registry (CAIP-2 ids, EVM chain ids, families, explorers).
+- `GET /v1/tokens?chain_id=eip155:42161&q=usdc` — curated token registry (`chain_id`/`chain`, `q`/`search`, `symbol` filters).
+- `POST /v1/quotes` — unified quote request and normalized quote response.
+- `SWAP_CORS_ORIGINS=http://localhost:3000,https://app.example.com` — optional browser CORS allowlist (comma-separated, or `*`). Not required when the frontend proxies `/api/*` to the Go API.
+
+Example request:
+
+```bash
+curl -s http://127.0.0.1:8081/v1/quotes \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "from_chain_id": "eip155:1",
+    "to_chain_id": "eip155:1",
+    "from_token": "ETH",
+    "to_token": "USDC",
+    "amount": "0.1",
+    "side": "exact_in",
+    "slippage": 0.5
+  }'
+```
+
+Response highlights:
+
+- `quotes[]` — normalized decimal `amount_in`/`amount_out` plus `amount_in_base_units`/`amount_out_base_units`, USD values, fee breakdown, `eta_seconds`, route steps, risk assessment, expiry and raw provider payload.
+- `best_quote_id` — best **executable** quote after sorting by output amount.
+- Mock provider quotes are marked `provider_type: "mock"` and `executable: false` with a risk flag; they are never selected as `best_quote_id`.
+- Cross-chain requests are routed through the cross-chain aggregator. LI.FI is enabled by default; Rango is added automatically when `SWAP_RANGO_API_KEY` is set (or list it explicitly). If no provider is configured the response is `200` with an empty `quotes` list and a warning.
+
+### LI.FI cross-chain quotes
+
+LI.FI is enabled by default (`SWAP_CROSSCHAIN_PROVIDERS=lifi`). Configuration:
+
+- `SWAP_CROSSCHAIN_PROVIDERS=lifi` — comma-separated cross-chain providers (`lifi`, `rango`); set to `none` to disable. Default: `lifi` (+ `rango` when `SWAP_RANGO_API_KEY` is set).
+- `SWAP_LIFI_BASE_URL=https://li.quest` — LI.FI API base URL.
+- `SWAP_LIFI_API_KEY=<key>` — optional `x-lifi-api-key` header (LI.FI Partner Portal).
+- `SWAP_LIFI_INTEGRATOR=<name>` — integrator identifier sent to LI.FI.
+- `SWAP_LIFI_FEE_PERCENT=0.2` — integrator fee percent (0.2 = 0.2%). Only applied when `SWAP_LIFI_INTEGRATOR` is set; request `integrator_fee` overrides it.
+- `SWAP_LIFI_ORDER=CHEAPEST|FASTEST` — optional route preference.
+- `SWAP_LIFI_TIMEOUT_MS=20000` — request timeout.
+
+Cross-chain example (Arbitrum ETH → Solana USDC):
+
+```bash
+curl -s http://127.0.0.1:8081/v1/quotes \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "from_chain_id": "eip155:42161",
+    "to_chain_id": "solana",
+    "from_token": "ETH",
+    "to_token": "USDC",
+    "amount": "0.1",
+    "slippage": 0.5
+  }'
+```
+
+LI.FI requires source/destination addresses. If `sender`/`recipient` are omitted, the backend uses chain-specific placeholder addresses for quote-only requests and adds warnings; quotes must be re-requested with the connected wallet address before execution. Optional live smoke test: `SWAP_LIVE_SMOKE=1 go test ./internal/providers/crosschain/lifi -run TestLiveQuote -v`.
+
+### Rango cross-chain quotes
+
+Rango uses the Basic API (`GET https://api.rango.exchange/basic/quote`) and requires an API key (the public test key from Rango docs is rate-limited and not for production). Configuration:
+
+- `SWAP_RANGO_BASE_URL=https://api.rango.exchange` — Rango API base URL.
+- `SWAP_RANGO_API_KEY=<key>` — required for Rango; when set, Rango is auto-enabled unless `SWAP_CROSSCHAIN_PROVIDERS` is explicitly set.
+- `SWAP_RANGO_REFERRER_CODE=<code>` — optional referrer code.
+- `SWAP_RANGO_REFERRER_FEE_PERCENT=0.2` — optional referrer fee percent (max 3%); request `integrator_fee` overrides it.
+- `SWAP_RANGO_TIMEOUT_MS=20000` — request timeout.
+
+Rango quotes include normalized output, ETA, route steps, price impact and fee USD. The Basic `/basic/quote` response does not include a transaction payload; the swap transaction is created by `/basic/swap` during execution (V0.3). Optional live smoke test: `SWAP_LIVE_SMOKE=1 SWAP_RANGO_API_KEY=<key> go test ./internal/providers/crosschain/rango -run TestLiveQuote -v`.
+
+Chain ids accepted by the API include CAIP-2 (`eip155:1`, `eip155:42161`, `solana:...`, `bip122:...`), numeric EVM ids (`1`, `42161`, `8453`, ...), and common aliases (`ethereum`, `arbitrum`, `base`, `bsc`, `polygon`, `optimism`, `solana`, `bitcoin`).
+
+## Web Frontend (Next.js)
+
+The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching and a multi-provider route comparison panel.
+
+Local run:
+
+```bash
+# terminal 1 (repo root): start backend on :8081
+SWAP_QUOTE_PROVIDER=mock SWAP_SELF_CHECK=0 SWAP_COINS_SOURCE=static go run ./cmd/httpapi
+
+# terminal 2
+cd frontend
+npm install
+npm run dev
+```
+
+Open <http://localhost:3000>. The frontend calls `/api/*`, which is rewritten to `API_PROXY_TARGET` (default `http://127.0.0.1:8081`) by `frontend/next.config.ts`. Because Next.js rewrites are evaluated at build time, set `API_PROXY_TARGET` before `npm run build` when targeting a non-default backend. `NEXT_PUBLIC_API_BASE_URL` can be used to call the Go API directly (with `SWAP_CORS_ORIGINS` configured).
+
+Frontend checks:
+
+```bash
+cd frontend
+npm run typecheck
+npm run lint
+npm run build
+```
+
+## Docker Compose (API + Web)
+
+Run the Go API and the Next.js frontend together:
+
+```bash
+cp .env.example .env   # optional: edit provider keys and settings
+docker compose up --build
+```
+
+- Web UI: <http://localhost:3000>
+- Go API: <http://localhost:8081> (health: `/healthz`)
+- The frontend proxies `/api/*` to the `api` service (`http://api:8081`) through the Next.js rewrite baked at image build time.
+- Defaults in Compose use `SWAP_QUOTE_PROVIDER=mock` and `SWAP_COINS_SOURCE=static` for an offline-friendly demo with live LI.FI cross-chain quotes. Configure real DEX keys (`SWAP_0X_API_KEY`, `SWAP_1INCH_API_KEY`, ...) and `SWAP_QUOTE_PROVIDER` for real same-chain quotes. Set `SWAP_RANGO_API_KEY` to add Rango.
+- Override ports with `API_PORT` and `FRONTEND_PORT`. Both services have healthchecks and `restart: unless-stopped`.
+
+## Continuous Integration
+
+`.github/workflows/ci.yml` runs on pushes to `main` and pull requests:
+
+- Go: `gofmt` check for `cmd/httpapi` and `internal`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`
+- Frontend: `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build`
+- Docker: `docker compose config -q`
 
 ## Storage
 

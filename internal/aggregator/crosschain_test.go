@@ -1,0 +1,117 @@
+package aggregator
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/lfaoro/swap/internal/chains"
+	"github.com/lfaoro/swap/internal/models"
+	"github.com/lfaoro/swap/internal/tokens"
+)
+
+type fakeCrossChainProvider struct {
+	name string
+	fn   func(ctx context.Context, req models.QuoteRequest, fromChain, toChain chains.Chain, fromToken, toToken tokens.Token) ([]models.Quote, []string, error)
+}
+
+func (f fakeCrossChainProvider) Name() string { return f.name }
+
+func (f fakeCrossChainProvider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromChain, toChain chains.Chain, fromToken, toToken tokens.Token) ([]models.Quote, []string, error) {
+	return f.fn(ctx, req, fromChain, toChain, fromToken, toToken)
+}
+
+func TestCrossChainAggregatorWithoutProviders(t *testing.T) {
+	a := NewCrossChainAggregator()
+	if a.HasProviders() {
+		t.Fatal("empty aggregator should not have providers")
+	}
+	quotes, warnings, err := a.GetQuotes(context.Background(), models.QuoteRequest{}, chains.Chain{}, chains.Chain{}, tokens.Token{}, tokens.Token{})
+	if err != nil || len(quotes) != 0 || len(warnings) != 0 {
+		t.Fatalf("GetQuotes = (%v, %v, %v), want empty", quotes, warnings, err)
+	}
+
+	var nilAgg *CrossChainAggregator
+	if nilAgg.HasProviders() {
+		t.Fatal("nil aggregator should not have providers")
+	}
+}
+
+func TestCrossChainAggregatorAggregatesAndToleratesFailure(t *testing.T) {
+	okProvider := fakeCrossChainProvider{
+		name: "ok",
+		fn: func(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+			return []models.Quote{{Provider: "ok", AmountOut: "2"}}, []string{"ok warning"}, nil
+		},
+	}
+	failingProvider := fakeCrossChainProvider{
+		name: "bad",
+		fn: func(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+			return nil, []string{"bad warning"}, errors.New("boom")
+		},
+	}
+	a := NewCrossChainAggregator(
+		NamedProvider{Name: "ok", Provider: okProvider},
+		NamedProvider{Name: "bad", Provider: failingProvider},
+	)
+	if !a.HasProviders() {
+		t.Fatal("expected providers")
+	}
+	if got := a.Providers(); len(got) != 2 || got[0] != "ok" || got[1] != "bad" {
+		t.Fatalf("Providers() = %v", got)
+	}
+
+	quotes, warnings, err := a.GetQuotes(context.Background(), models.QuoteRequest{}, chains.Chain{}, chains.Chain{}, tokens.Token{}, tokens.Token{})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(quotes) != 1 || quotes[0].Provider != "ok" {
+		t.Fatalf("quotes = %+v", quotes)
+	}
+	if len(warnings) != 3 {
+		t.Fatalf("warnings = %v, want 3 entries", warnings)
+	}
+}
+
+func TestCrossChainAggregatorAllFail(t *testing.T) {
+	bad := fakeCrossChainProvider{
+		name: "bad",
+		fn: func(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+			return nil, nil, errors.New("boom")
+		},
+	}
+	a := NewCrossChainAggregator(NamedProvider{Provider: bad})
+	_, warnings, err := a.GetQuotes(context.Background(), models.QuoteRequest{}, chains.Chain{}, chains.Chain{}, tokens.Token{}, tokens.Token{})
+	if err == nil {
+		t.Fatal("expected error when all providers fail")
+	}
+	if len(warnings) == 0 {
+		t.Fatal("expected warnings when all providers fail")
+	}
+}
+
+func TestCrossChainAggregatorIgnoresCancellation(t *testing.T) {
+	canceled := fakeCrossChainProvider{
+		name: "canceled",
+		fn: func(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+			return nil, nil, context.Canceled
+		},
+	}
+	okProvider := fakeCrossChainProvider{
+		name: "ok",
+		fn: func(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+			return []models.Quote{{Provider: "ok"}}, nil, nil
+		},
+	}
+	a := NewCrossChainAggregator(
+		NamedProvider{Name: "canceled", Provider: canceled},
+		NamedProvider{Name: "ok", Provider: okProvider},
+	)
+	quotes, _, err := a.GetQuotes(context.Background(), models.QuoteRequest{}, chains.Chain{}, chains.Chain{}, tokens.Token{}, tokens.Token{})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(quotes) != 1 {
+		t.Fatalf("quotes = %+v, want 1", quotes)
+	}
+}

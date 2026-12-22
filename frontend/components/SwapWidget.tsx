@@ -1,0 +1,305 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useChains } from "@/hooks/useChains";
+import { useQuotes } from "@/hooks/useQuotes";
+import { useTokens } from "@/hooks/useTokens";
+import type { QuoteRequest, Token } from "@/types/api";
+import { formatAmount, formatUsd } from "@/lib/format";
+import QuotePanel from "@/components/QuotePanel";
+import SwapPanel from "@/components/SwapPanel";
+import { SwapVerticalIcon } from "@/components/icons";
+
+const PREFERRED_FROM = ["ETH", "USDC", "USDT", "BNB", "POL", "AVAX", "SOL", "BTC"];
+const PREFERRED_TO = ["USDC", "USDT", "ETH", "SOL", "BTC"];
+
+function pickToken(tokens: Token[], preferred: string[], exclude?: string): string {
+  for (const symbol of preferred) {
+    const match = tokens.find(
+      (token) =>
+        token.symbol.toUpperCase() === symbol && token.symbol !== exclude,
+    );
+    if (match) return match.symbol;
+  }
+  const fallback = tokens.find((token) => token.symbol !== exclude) ?? tokens[0];
+  return fallback?.symbol ?? "";
+}
+
+export default function SwapWidget() {
+  const {
+    chains,
+    loading: chainsLoading,
+    error: chainsError,
+    reload: reloadChains,
+  } = useChains();
+  const [selectedFromChainId, setSelectedFromChainId] = useState("");
+  const [selectedToChainId, setSelectedToChainId] = useState("");
+  const [selectedFromSymbol, setSelectedFromSymbol] = useState("");
+  const [selectedToSymbol, setSelectedToSymbol] = useState("");
+  const [amount, setAmount] = useState("0.1");
+  const [selectedQuoteId, setSelectedQuoteId] = useState("");
+
+  const defaultFromChainId =
+    chains.find((chain) => chain.short_name === "ethereum")?.id ??
+    chains[0]?.id ??
+    "";
+  const defaultToChainId =
+    chains.find((chain) => chain.short_name === "solana")?.id ??
+    chains[1]?.id ??
+    chains[0]?.id ??
+    "";
+  const fromChainId = chains.some((chain) => chain.id === selectedFromChainId)
+    ? selectedFromChainId
+    : defaultFromChainId;
+  const toChainId = chains.some((chain) => chain.id === selectedToChainId)
+    ? selectedToChainId
+    : defaultToChainId;
+
+  const fromTokensState = useTokens(fromChainId);
+  const toTokensState = useTokens(toChainId);
+  const fromTokens = fromTokensState.tokens;
+  const toTokens = toTokensState.tokens;
+
+  const fromSymbol = useMemo(() => {
+    if (fromTokens.some((token) => token.symbol === selectedFromSymbol)) {
+      return selectedFromSymbol;
+    }
+    return pickToken(fromTokens, PREFERRED_FROM);
+  }, [fromTokens, selectedFromSymbol]);
+
+  const toSymbol = useMemo(() => {
+    const sameChain = fromChainId === toChainId;
+    if (
+      toTokens.some((token) => token.symbol === selectedToSymbol) &&
+      !(sameChain && selectedToSymbol === fromSymbol)
+    ) {
+      return selectedToSymbol;
+    }
+    return pickToken(toTokens, PREFERRED_TO, sameChain ? fromSymbol : undefined);
+  }, [toTokens, selectedToSymbol, fromChainId, toChainId, fromSymbol]);
+
+  const fromToken = fromTokens.find((token) => token.symbol === fromSymbol);
+  const toToken = toTokens.find((token) => token.symbol === toSymbol);
+  const amountNumber = Number(amount);
+  const canQuote = Boolean(
+    fromChainId &&
+      toChainId &&
+      fromToken &&
+      toToken &&
+      amount.trim() !== "" &&
+      Number.isFinite(amountNumber) &&
+      amountNumber > 0 &&
+      !(fromChainId === toChainId && fromToken.symbol === toToken.symbol),
+  );
+
+  const quoteRequest = useMemo<QuoteRequest | null>(() => {
+    if (!canQuote || !fromChainId || !toChainId || !fromSymbol || !toSymbol) {
+      return null;
+    }
+    return {
+      from_chain_id: fromChainId,
+      to_chain_id: toChainId,
+      from_token: fromSymbol,
+      to_token: toSymbol,
+      amount: amount.trim(),
+      side: "exact_in",
+      slippage: 0.5,
+    };
+  }, [canQuote, fromChainId, toChainId, fromSymbol, toSymbol, amount]);
+
+  const { data, loading, error, errorWarnings, refresh } = useQuotes(quoteRequest);
+  const quotes = useMemo(() => data?.quotes ?? [], [data]);
+
+  const selectedQuote = useMemo(() => {
+    const current = quotes.find((quote) => quote.id === selectedQuoteId);
+    if (current?.executable) return current;
+    return (
+      quotes.find((quote) => quote.id === data?.best_quote_id && quote.executable) ??
+      quotes.find((quote) => quote.executable) ??
+      null
+    );
+  }, [quotes, selectedQuoteId, data?.best_quote_id]);
+
+  const handleFromChainChange = (chainId: string) => {
+    setSelectedFromChainId(chainId);
+    setSelectedFromSymbol("");
+  };
+
+  const handleToChainChange = (chainId: string) => {
+    setSelectedToChainId(chainId);
+    setSelectedToSymbol("");
+  };
+
+  const handleFromTokenChange = (symbol: string) => {
+    if (fromChainId === toChainId && symbol === toSymbol) {
+      setSelectedToSymbol(fromSymbol);
+    }
+    setSelectedFromSymbol(symbol);
+  };
+
+  const handleToTokenChange = (symbol: string) => {
+    if (fromChainId === toChainId && symbol === fromSymbol) {
+      setSelectedFromSymbol(toSymbol);
+    }
+    setSelectedToSymbol(symbol);
+  };
+
+  const handleFlip = () => {
+    if (!fromChainId || !toChainId) return;
+    setSelectedFromChainId(toChainId);
+    setSelectedToChainId(fromChainId);
+    setSelectedFromSymbol(toSymbol);
+    setSelectedToSymbol(fromSymbol);
+  };
+
+  const receiveAmount = selectedQuote
+    ? formatAmount(selectedQuote.amount_out, 6)
+    : "";
+  const receiveUsd = selectedQuote
+    ? formatUsd(selectedQuote.amount_out_usd)
+    : undefined;
+  const sendUsd = selectedQuote
+    ? formatUsd(selectedQuote.amount_in_usd)
+    : undefined;
+  const quoteLoading = loading && !selectedQuote;
+  const loadError = chainsError || fromTokensState.error || toTokensState.error;
+
+  return (
+    <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:items-start">
+      <section className="relative min-w-0">
+        <div className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Swap</h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Cross-chain · Non-custodial
+              </p>
+            </div>
+            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-400">
+              Slippage 0.5%
+            </span>
+          </div>
+
+          {loadError ? (
+            <div
+              role="alert"
+              className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-xs text-rose-200"
+            >
+              <span className="break-words">{loadError}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (chainsError) reloadChains();
+                  if (fromTokensState.error) fromTokensState.reload();
+                  if (toTokensState.error) toTokensState.reload();
+                }}
+                className="shrink-0 rounded-lg border border-rose-300/30 px-2 py-1 text-[11px] font-medium text-rose-100 transition hover:bg-rose-400/10"
+              >
+                Retry
+              </button>
+            </div>
+          ) : null}
+
+          <SwapPanel
+            label="You send"
+            amount={amount}
+            onAmountChange={setAmount}
+            usdValue={sendUsd}
+            chains={chains}
+            chainsLoading={chainsLoading}
+            chainId={fromChainId}
+            onChainChange={handleFromChainChange}
+            tokens={fromTokens}
+            tokensLoading={fromTokensState.loading}
+            tokenSymbol={fromSymbol}
+            onTokenChange={handleFromTokenChange}
+          />
+
+          <div className="relative flex items-center justify-center py-2">
+            <div className="absolute inset-x-4 top-1/2 h-px bg-white/[0.06]" />
+            <button
+              type="button"
+              onClick={handleFlip}
+              aria-label="Switch send and receive"
+              className="relative z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-[#101a2e] text-slate-300 shadow-lg transition hover:scale-105 hover:border-sky-400/40 hover:text-sky-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+            >
+              <SwapVerticalIcon className="h-4 w-4" />
+            </button>
+          </div>
+
+          <SwapPanel
+            label="You receive"
+            amount={receiveAmount}
+            readOnly
+            loadingValue={quoteLoading}
+            usdValue={receiveUsd}
+            chains={chains}
+            chainsLoading={chainsLoading}
+            chainId={toChainId}
+            onChainChange={handleToChainChange}
+            tokens={toTokens}
+            tokensLoading={toTokensState.loading}
+            tokenSymbol={toSymbol}
+            onTokenChange={handleToTokenChange}
+          />
+
+          <button
+            type="button"
+            onClick={refresh}
+            disabled={!quoteRequest || loading}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-400 to-indigo-500 px-4 py-3.5 text-sm font-semibold text-slate-950 shadow-[0_12px_40px_-12px_rgba(56,189,248,0.7)] transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b1220] disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none"
+          >
+            {loading ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-slate-900/30 border-t-slate-900"
+                />
+                Finding best routes…
+              </>
+            ) : (
+              "Get Quotes"
+            )}
+          </button>
+
+          <div className="mt-3 flex items-center justify-between gap-3 text-[11px] text-slate-500">
+            <span>
+              {!quoteRequest
+                ? "Enter a valid amount and token pair"
+                : loading
+                  ? "Comparing routes across providers…"
+                  : quotes.length > 0
+                    ? `${quotes.length} ${quotes.length === 1 ? "route" : "routes"} compared`
+                    : "Quotes refresh automatically as you type"}
+            </span>
+            {selectedQuote ? (
+              <span className="whitespace-nowrap text-slate-400">
+                {selectedQuote.to_token.symbol} on{" "}
+                {chains.find((chain) => chain.id === selectedQuote.to_chain_id)?.name ??
+                  selectedQuote.to_chain_id}
+              </span>
+            ) : null}
+          </div>
+
+          <p className="mt-4 text-center text-[11px] leading-relaxed text-slate-600">
+            Quotes are indicative and non-custodial. Wallet connection and transaction
+            signing arrive in V0.3.
+          </p>
+        </div>
+      </section>
+
+      <QuotePanel
+        quotes={quotes}
+        response={data}
+        selectedQuote={selectedQuote}
+        onSelect={(quote) => setSelectedQuoteId(quote.id)}
+        loading={loading}
+        error={error}
+        errorWarnings={errorWarnings}
+        chains={chains}
+        fromSymbol={fromSymbol}
+        toSymbol={toSymbol}
+      />
+    </div>
+  );
+}

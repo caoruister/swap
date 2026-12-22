@@ -1,0 +1,348 @@
+"use client";
+
+import type { Chain, Quote, QuoteResponse } from "@/types/api";
+import {
+  formatAmount,
+  formatEta,
+  formatUsd,
+  providerLabel,
+  providerTypeLabel,
+  riskLabel,
+  stepTypeLabel,
+} from "@/lib/format";
+import { ArrowRightIcon, RouteIcon } from "@/components/icons";
+import TokenIcon from "@/components/TokenIcon";
+
+interface QuotePanelProps {
+  quotes: Quote[];
+  response: QuoteResponse | null;
+  selectedQuote: Quote | null;
+  onSelect: (quote: Quote) => void;
+  loading: boolean;
+  error: string | null;
+  errorWarnings: string[];
+  chains: Chain[];
+  fromSymbol: string;
+  toSymbol: string;
+}
+
+function totalFeeLabel(quote: Quote): string {
+  if (quote.fees.total_usd) return formatUsd(quote.fees.total_usd);
+  if (quote.fees.protocol_fee_usd) return formatUsd(quote.fees.protocol_fee_usd);
+  if (quote.fees.bridge_fee_usd) return formatUsd(quote.fees.bridge_fee_usd);
+  if (quote.fees.gas_usd) return formatUsd(quote.fees.gas_usd);
+  return "—";
+}
+
+function routeLabel(quote: Quote): string {
+  if (!quote.route?.length) return providerLabel(quote.provider);
+  return quote.route
+    .map((step) => `${stepTypeLabel(step.type)}${step.provider ? ` · ${step.provider}` : ""}`)
+    .join(" → ");
+}
+
+function chainName(chains: Chain[], chainId: string): string {
+  return chains.find((chain) => chain.id === chainId)?.name ?? chainId;
+}
+
+function QuoteRow({
+  quote,
+  selected,
+  best,
+  onSelect,
+}: {
+  quote: Quote;
+  selected: boolean;
+  best: boolean;
+  onSelect: (quote: Quote) => void;
+}) {
+  const disabled = !quote.executable;
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (!disabled) onSelect(quote);
+      }}
+      disabled={disabled}
+      aria-pressed={selected}
+      className={`w-full rounded-2xl border p-3.5 text-left transition ${
+        selected
+          ? "border-sky-400/50 bg-sky-400/[0.08] shadow-[0_0_0_1px_rgba(56,189,248,0.15)]"
+          : "border-white/[0.07] bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.05]"
+      } ${disabled ? "cursor-not-allowed opacity-65" : ""}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-sm font-semibold text-white">
+              {providerLabel(quote.provider)}
+            </span>
+            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-400">
+              {providerTypeLabel(quote.provider_type)}
+            </span>
+            {best ? (
+              <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
+                Best
+              </span>
+            ) : null}
+            {quote.risk.level !== "low" ? (
+              <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-300">
+                {riskLabel(quote.risk.level)}
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
+            {routeLabel(quote)}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <div className="text-sm font-semibold text-white">
+            {formatAmount(quote.amount_out, 6)}{" "}
+            <span className="text-xs font-medium text-slate-400">
+              {quote.to_token.symbol}
+            </span>
+          </div>
+          <div className="mt-0.5 text-xs text-slate-500">
+            {formatUsd(quote.amount_out_usd)}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.05] pt-2.5 text-[11px] text-slate-500">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="whitespace-nowrap">ETA {formatEta(quote.eta_seconds)}</span>
+          <span>·</span>
+          <span className="truncate">Fees {totalFeeLabel(quote)}</span>
+        </div>
+        <span
+          className={`shrink-0 font-medium ${
+            disabled
+              ? "text-amber-300"
+              : selected
+                ? "text-sky-300"
+                : "text-slate-400"
+          }`}
+        >
+          {disabled ? "Not executable" : selected ? "Selected" : "Select"}
+        </span>
+      </div>
+    </button>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 text-xs">
+      <span className="text-slate-500">{label}</span>
+      <span className="text-right font-medium text-slate-200">{value}</span>
+    </div>
+  );
+}
+
+export default function QuotePanel({
+  quotes,
+  response,
+  selectedQuote,
+  onSelect,
+  loading,
+  error,
+  errorWarnings,
+  chains,
+  fromSymbol,
+  toSymbol,
+}: QuotePanelProps) {
+  const responseWarnings = response?.warnings ?? [];
+  const selectedQuoteWarnings = (selectedQuote?.warnings ?? []).filter(
+    (warning) => !responseWarnings.includes(warning),
+  );
+
+  return (
+    <section className="min-w-0 rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold text-white">Route comparison</h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {fromSymbol || "From"} → {toSymbol || "To"}
+          </p>
+        </div>
+        <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-400">
+          {quotes.length} {quotes.length === 1 ? "route" : "routes"}
+        </span>
+      </div>
+
+      {error ? (
+        <div
+          role="alert"
+          className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-3.5 text-xs text-rose-200"
+        >
+          <p className="font-semibold text-rose-100">Unable to fetch quotes</p>
+          <p className="mt-1 break-words text-rose-200/80">{error}</p>
+          {errorWarnings.length > 0 ? (
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-rose-200/70">
+              {errorWarnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
+      {responseWarnings.length > 0 ? (
+        <div className="mt-4 rounded-2xl border border-amber-400/15 bg-amber-400/[0.06] p-3 text-[11px] leading-relaxed text-amber-200/85">
+          <ul className="list-disc space-y-1 break-words pl-4">
+            {responseWarnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {selectedQuote ? (
+        <div className="mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
+                Selected route
+              </p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <TokenIcon symbol={selectedQuote.to_token.symbol} size="lg" />
+                <div>
+                  <p className="text-base font-semibold text-white">
+                    {providerLabel(selectedQuote.provider)}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {chainName(chains, selectedQuote.from_chain_id)} →{" "}
+                    {chainName(chains, selectedQuote.to_chain_id)}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="shrink-0 text-right">
+              <div className="text-lg font-semibold tracking-tight text-white">
+                {formatAmount(selectedQuote.amount_out, 6)}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                {selectedQuote.to_token.symbol} ·{" "}
+                {formatUsd(selectedQuote.amount_out_usd)}
+              </div>
+            </div>
+          </div>
+
+          {selectedQuote.route && selectedQuote.route.length > 0 ? (
+            <div className="mt-4">
+              <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
+                <RouteIcon className="h-3.5 w-3.5" />
+                Route
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {selectedQuote.route.map((step, index) => (
+                  <span key={`${step.type}-${step.provider ?? "step"}-${index}`} className="flex items-center gap-1.5">
+                    {index > 0 ? (
+                      <ArrowRightIcon className="h-3 w-3 text-slate-600" />
+                    ) : null}
+                    <span className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-slate-300">
+                      <span className="text-slate-500">{stepTypeLabel(step.type)}</span>
+                      {step.provider ? (
+                        <span className="ml-1 font-medium text-slate-200">
+                          {step.provider}
+                        </span>
+                      ) : null}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="mt-4 space-y-2 border-t border-white/[0.06] pt-3">
+            <DetailRow label="Network fee" value={formatUsd(selectedQuote.fees.gas_usd)} />
+            {selectedQuote.fees.protocol_fee_usd ? (
+              <DetailRow
+                label="Protocol fee"
+                value={formatUsd(selectedQuote.fees.protocol_fee_usd)}
+              />
+            ) : null}
+            {selectedQuote.fees.bridge_fee_usd ? (
+              <DetailRow
+                label="Bridge fee"
+                value={formatUsd(selectedQuote.fees.bridge_fee_usd)}
+              />
+            ) : null}
+            {selectedQuote.fees.integrator_fee_usd ? (
+              <DetailRow
+                label="Integrator fee"
+                value={formatUsd(selectedQuote.fees.integrator_fee_usd)}
+              />
+            ) : null}
+            <DetailRow label="Total fees" value={totalFeeLabel(selectedQuote)} />
+            <DetailRow label="Estimated time" value={formatEta(selectedQuote.eta_seconds)} />
+            {selectedQuote.price_impact ? (
+              <DetailRow label="Price impact" value={selectedQuote.price_impact} />
+            ) : null}
+            <DetailRow
+              label="Risk"
+              value={
+                selectedQuote.risk.flags?.length
+                  ? `${riskLabel(selectedQuote.risk.level)} · ${selectedQuote.risk.flags.join(", ")}`
+                  : riskLabel(selectedQuote.risk.level)
+              }
+            />
+          </div>
+
+          {selectedQuoteWarnings.length > 0 ? (
+            <ul className="mt-3 list-disc space-y-1 rounded-xl border border-amber-400/10 bg-amber-400/[0.05] px-4 py-2.5 text-[11px] text-amber-200/80">
+              {selectedQuoteWarnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="mt-4">
+        {loading && quotes.length === 0 ? (
+          <div className="space-y-3" aria-label="Loading quotes">
+            {[0, 1].map((item) => (
+              <div
+                key={item}
+                className="animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.03] p-4"
+              >
+                <div className="h-3.5 w-24 rounded bg-white/10" />
+                <div className="mt-2 h-3 w-40 rounded bg-white/[0.07]" />
+                <div className="mt-4 h-3 w-full rounded bg-white/[0.05]" />
+              </div>
+            ))}
+          </div>
+        ) : quotes.length > 0 ? (
+          <div className="space-y-2.5 lg:max-h-[26rem] overflow-y-auto pr-1 scrollbar-thin">
+            {quotes.map((quote) => (
+              <QuoteRow
+                key={quote.id}
+                quote={quote}
+                selected={selectedQuote?.id === quote.id}
+                best={quote.id === response?.best_quote_id}
+                onSelect={onSelect}
+              />
+            ))}
+          </div>
+        ) : !error ? (
+          <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-8 text-center">
+            <p className="text-sm font-medium text-slate-300">
+              {response ? "No routes available for this pair" : "No quotes yet"}
+            </p>
+            <p className="mx-auto mt-1.5 max-w-xs text-xs leading-relaxed text-slate-500">
+              {response
+                ? "Try a different amount, token, or network pair."
+                : "Enter an amount and select Get Quotes to compare live routes from LI.FI, Rango and DEX aggregators."}
+            </p>
+          </div>
+        ) : null}
+      </div>
+
+      <p className="mt-4 text-[11px] leading-relaxed text-slate-600">
+        Routes are sorted by normalized output amount. Non-executable demo quotes are
+        never selected as the best route.
+      </p>
+    </section>
+  );
+}

@@ -4,6 +4,8 @@
 !go.sum
 !Makefile
 !Dockerfile
+!Dockerfile.api
+!.dockerignore
 !LICENSE
 !SECURITY.md
 !README.md
@@ -31,6 +33,25 @@
 
 !pkg
 !pkg/**
+
+!internal
+!internal/**
+
+!frontend
+!frontend/**
+
+!tests
+!tests/**
+
+!deploy
+!deploy/**
+
+!docs
+!docs/**
+
+!.env.example
+
+!docker-compose.yml
 
 !asset
 !asset/**

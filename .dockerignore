@@ -1,0 +1,8 @@
+.git
+.gitignore
+frontend/node_modules
+frontend/.next
+frontend/out
+bin
+*.log
+.DS_Store
