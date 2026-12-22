@@ -24,6 +24,7 @@ import {
 import {
   deserializeSolanaTransaction,
   getSolanaProvider,
+  getSolanaRpcUrl,
   waitForSolanaSignature,
 } from "@/lib/solana";
 import {
@@ -545,11 +546,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   );
 
   const waitForSolanaConfirmation = useCallback(async (signature: string) => {
-    const rpcUrl = (
-      process.env.NEXT_PUBLIC_SOLANA_RPC_URL ||
-      "https://api.mainnet-beta.solana.com"
-    ).replace(/\/$/, "");
-    const confirmation = await waitForSolanaSignature(rpcUrl, signature);
+    const confirmation = await waitForSolanaSignature(getSolanaRpcUrl(), signature);
     if (confirmation.status === "failed") {
       throw new Error(confirmation.error || "Solana transaction failed");
     }

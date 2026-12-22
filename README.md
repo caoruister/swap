@@ -263,7 +263,7 @@ The HTTP backend exposes a chain-aware API that is the foundation for the Web UI
 - `GET /v1/chains` — canonical chain registry (CAIP-2 ids, EVM chain ids, families, explorers).
 - `GET /v1/tokens?chain_id=eip155:42161&q=usdc` — curated token registry (`chain_id`/`chain`, `q`/`search`, `symbol` filters).
 - `POST /v1/quotes` — unified quote request and normalized quote response.
-- `POST /v1/swap/build` — build an executable transaction (and optional ERC20 approval) for a selected quote provider. Supports EVM cross-chain providers, Solana-source LI.FI cross-chain routes and Jupiter Solana same-chain swaps.
+- `POST /v1/swap/build` — build an executable transaction (and optional ERC20 approval) for a selected quote provider. Supports EVM cross-chain providers, Solana-source LI.FI/Bungee cross-chain routes and Jupiter Solana same-chain swaps.
 - `POST /v1/swap/track` — register a broadcast swap for status tracking and wallet history.
 - `GET /v1/swap/status` — normalized status from the selected provider (LI.FI, Rango, Bungee, Relay or Jupiter).
 - `GET /v1/swap/history?address=0x...` — recent tracked swaps for a sender address.
@@ -339,7 +339,7 @@ Rango quotes include normalized output, ETA, route steps, price impact and fee U
 
 ### Bungee (Socket Swap V3) cross-chain quotes
 
-Bungee uses the Socket Swap V3 API (`GET /v3/swap/quote`, `GET /v3/swap/status`). It currently supports EVM source and destination chains. The public endpoint works without credentials for testing; production should use the dedicated backend with an API key and affiliate ID.
+Bungee uses the Socket Swap V3 API (`GET /v3/swap/quote`, `GET /v3/swap/status`). It supports EVM and Solana origin/destination routes. EVM routes return `evm_tx` payloads; Solana routes support Socket `svm_instructions`/`svm_tx` (normalized instruction arrays with optional lookup tables and ephemeral signers) and `svm_versioned_tx` (base64 v0 transaction). The public endpoint works without credentials for testing; production should use the dedicated backend with an API key and affiliate ID.
 
 - `SWAP_CROSSCHAIN_PROVIDERS=bungee` — enable explicitly, or auto-enable by setting `SWAP_BUNGEE_API_KEY` / `SWAP_BUNGEE_AFFILIATE`.
 - `SWAP_BUNGEE_BASE_URL=https://public-backend.socket.tech` — public test endpoint; use `https://dedicated-backend.socket.tech` in production.
@@ -349,7 +349,7 @@ Bungee uses the Socket Swap V3 API (`GET /v3/swap/quote`, `GET /v3/swap/status`)
 - `SWAP_BUNGEE_FEE_BPS=20` — integrator fee in basis points (20 = 0.2%); requires fee taker address. Request `integrator_fee` overrides when permitted.
 - `SWAP_BUNGEE_TIMEOUT_MS=20000` — request timeout.
 
-Bungee routes include normalized output/minimum received, ETA, fees, approval target and EVM transaction payload. `/v1/swap/build` re-quotes and builds the selected Socket route's approval/swap transactions; `provider_request_id` carries the Socket `quoteId` for status polling. Optional live smoke test: `SWAP_LIVE_SMOKE=1 go test ./internal/providers/crosschain/bungee -run TestLiveQuote -v`.
+Bungee routes include normalized output/minimum received, ETA, fees, approval target and transaction payload. `/v1/swap/build` re-quotes and builds the selected Socket route's approval/swap transactions; for Solana origins it validates and returns structured instructions (or a serialized `svm_versioned_tx`) for browser-side v0 compilation; `provider_request_id` carries the Socket `quoteId` for status polling. Optional live smoke test: `SWAP_LIVE_SMOKE=1 go test ./internal/providers/crosschain/bungee -run TestLiveQuote -v`.
 
 ### Relay v3 cross-chain quotes
 
@@ -393,7 +393,7 @@ Jupiter quotes include normalized output and minimum received amounts, USD outpu
 
 ### Swap execution (`POST /v1/swap/build`)
 
-The build endpoint re-quotes the selected provider with the real sender/recipient, validates the returned transaction and returns the payload for wallet signing. EVM source chains are supported for LI.FI/Rango/Bungee/Relay cross-chain swaps; Solana source chains are supported for LI.FI cross-chain swaps and Jupiter same-chain swaps. In the Web UI, the caller connects an injected EIP-1193 wallet for EVM routes (switch network, optional approval, send swap) or an injected Solana wallet such as Phantom for Solana-source routes, then signs the serialized `VersionedTransaction`.
+The build endpoint re-quotes the selected provider with the real sender/recipient, validates the returned transaction and returns the payload for wallet signing. EVM source chains are supported for LI.FI/Rango/Bungee/Relay cross-chain swaps; Solana source chains are supported for LI.FI/Bungee cross-chain swaps and Jupiter same-chain swaps. In the Web UI, the caller connects an injected EIP-1193 wallet or WalletConnect for EVM routes (switch network, optional approval, send swap) or an injected Solana wallet such as Phantom / WalletConnect for Solana-source routes. Serialized `VersionedTransaction` payloads are signed directly; Bungee `svm_instructions` payloads are compiled into v0 messages client-side with recent blockhash and address lookup tables before signing.
 
 The request should include `quote_id` from the selected `/v1/quotes` result. The backend binds the build to the cached quote: it verifies provider/chains/tokens match and rejects a re-quoted route whose `amount_out_min` is worse than the selected quote. Unknown/expired quotes return `400`; a worse or missing minimum output returns `409 Conflict` and the UI should refresh quotes. The frontend sends `quote_id` automatically; API clients omitting it remain backward compatible but lose drift protection.
 
@@ -416,10 +416,10 @@ curl -s http://127.0.0.1:8081/v1/swap/build \
 
 Response highlights:
 
-- `transaction` — unsigned EVM transaction (`to`, `value`, `data`, optional gas fields, `chain_id`) or a Solana transaction (`type: "solana"`, base64 `data` under `encoding: "base64"`, optional `last_valid_block_height`).
+- `transaction` — unsigned EVM transaction (`to`, `value`, `data`, optional gas fields, `chain_id`) or a Solana transaction (`type: "solana"`, base64 `data` under `encoding: "base64"`, optional `last_valid_block_height`; or `solana_instructions` with `solana_lookup_tables`/`solana_signers` for client-side v0 compilation).
 - `approval` — present for ERC20 source tokens when the provider requires an allowance; contains `token`, `spender` and an approval `transaction`.
 - `amount_out_min` — minimum received after slippage.
-- Execution scope: EVM source chains (LI.FI/Rango/Bungee/Relay), Solana-source cross-chain swaps (LI.FI) and Solana same-chain swaps (Jupiter). Solana same-chain swaps currently send output to the connected sender wallet, so `recipient` must match `sender` (or be omitted). WalletConnect v2 mobile wallet execution is available for EVM and Solana when `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` is configured; Bitcoin signing is tracked for a later milestone.
+- Execution scope: EVM source chains (LI.FI/Rango/Bungee/Relay), Solana-source cross-chain swaps (LI.FI/Bungee) and Solana same-chain swaps (Jupiter). Solana same-chain swaps currently send output to the connected sender wallet, so `recipient` must match `sender` (or be omitted). WalletConnect v2 mobile wallet execution is available for EVM and Solana when `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` is configured; Bitcoin signing is tracked for a later milestone.
 
 ### Swap tracking and history (V0.4)
 
@@ -467,7 +467,7 @@ Chain ids accepted by the API include CAIP-2 (`eip155:1`, `eip155:42161`, `solan
 - `SWAP_RATE_LIMIT_RPM=120` — per-client requests per minute for `/v1/*` endpoints (default `120`, set `0` to disable). Denied requests return `429` with `Retry-After` and `X-RateLimit-Limit` / `X-RateLimit-Remaining` headers.
 - `SWAP_TRUST_PROXY=0` — set to `1` only when running behind a trusted reverse proxy that overwrites `X-Forwarded-For`; otherwise the limiter uses the socket peer address.
 - JSON request bodies are capped at 64 KiB; chains, tokens, addresses, amounts, slippage and fee percentages are validated before providers are called.
-- Every provider-built transaction is validated before returning it for signing: EVM chain ID must match the source chain, `to` must be a non-zero 20-byte address, calldata must be valid `0x` hex with a function selector, and numeric fields must be valid hex quantities. Solana transactions must use `type: "solana"`, a valid sender address, valid base64 payload within the size limit and an unsigned-integer `last_valid_block_height` when present. Invalid provider payloads return `502`.
+- Every provider-built transaction is validated before returning it for signing: EVM chain ID must match the source chain, `to` must be a non-zero 20-byte address, calldata must be valid `0x` hex with a function selector, and numeric fields must be valid hex quantities. Solana transactions must use `type: "solana"`, a valid sender address, valid base64 payload within the size limit and an unsigned-integer `last_valid_block_height` when present; structured Solana instruction payloads must contain valid program IDs, account keys, base64 instruction data, lookup tables and 64-byte base64 ephemeral signers within size limits. Invalid provider payloads return `502`.
 - API responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cross-Origin-Resource-Policy: same-site` and `Cache-Control: no-store`. The Next.js frontend disables `X-Powered-By` and sets equivalent security headers.
 
 ### Risk assessment
@@ -484,7 +484,7 @@ Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIF
 
 ## Web Frontend (Next.js)
 
-The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), optional WalletConnect v2 / mobile wallet connection for EVM and Solana, non-custodial transaction execution for cross-chain quotes (LI.FI, Rango, Bungee and Relay, including Solana-source LI.FI routes) and Jupiter Solana same-chain swaps, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
+The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), optional WalletConnect v2 / mobile wallet connection for EVM and Solana, non-custodial transaction execution for cross-chain quotes (LI.FI, Rango, Bungee and Relay, including Solana-source LI.FI/Bungee routes) and Jupiter Solana same-chain swaps, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
 
 WalletConnect is disabled unless `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` is set at build time (create a Reown/WalletConnect Cloud project and add the site origin). Both EVM and Solana WalletConnect sessions use `@walletconnect/universal-provider` with a shared in-app QR/copy-URI modal. EVM requests are adapted to EIP-1193 (including chain switching, approvals and transaction submission); Solana supports both `solana_signAndSendTransaction` and a `solana_signTransaction` + RPC broadcast fallback. Sessions are restored from WalletConnect storage on reload and can be disconnected from the header menu; injected wallet flows remain the default when available.
 

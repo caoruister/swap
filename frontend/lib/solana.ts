@@ -1,4 +1,12 @@
-import { VersionedTransaction } from "@solana/web3.js";
+import { Buffer } from "buffer";
+import {
+  Connection,
+  Keypair,
+  PublicKey,
+  TransactionInstruction,
+  TransactionMessage,
+  VersionedTransaction,
+} from "@solana/web3.js";
 
 export interface SolanaProvider {
   publicKey?: { toString(): string } | null;
@@ -37,6 +45,13 @@ export function encodeBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+export function getSolanaRpcUrl(): string {
+  return (
+    process.env.NEXT_PUBLIC_SOLANA_RPC_URL ||
+    "https://api.mainnet-beta.solana.com"
+  ).replace(/\/$/, "");
+}
+
 export function decodeBase64(base64: string): Uint8Array {
   const normalized = base64.trim();
   const binary = atob(normalized);
@@ -57,6 +72,80 @@ export function deserializeSolanaTransaction(base64: string): VersionedTransacti
 
 export function serializeSolanaTransaction(transaction: VersionedTransaction): string {
   return encodeBase64(transaction.serialize());
+}
+
+export interface SolanaInstructionInput {
+  program_id: string;
+  keys: Array<{
+    pubkey: string;
+    is_signer?: boolean;
+    is_writable?: boolean;
+  }>;
+  data: string;
+}
+
+export interface BuildSolanaInstructionTransactionParams {
+  instructions: SolanaInstructionInput[];
+  lookupTables?: string[];
+  signers?: string[];
+  payer: string;
+  rpcUrl?: string;
+}
+
+export async function buildSolanaTransactionFromInstructions(
+  params: BuildSolanaInstructionTransactionParams,
+): Promise<{ transaction: VersionedTransaction; lastValidBlockHeight: string }> {
+  if (!params.instructions.length) {
+    throw new Error("Provider returned an empty Solana instruction list");
+  }
+  const connection = new Connection(params.rpcUrl || getSolanaRpcUrl(), "confirmed");
+  const instructions = params.instructions.map((ix) => {
+    if (!ix.data) {
+      return new TransactionInstruction({
+        programId: new PublicKey(ix.program_id),
+        keys: (ix.keys ?? []).map((key) => ({
+          pubkey: new PublicKey(key.pubkey),
+          isSigner: Boolean(key.is_signer),
+          isWritable: Boolean(key.is_writable),
+        })),
+        data: Buffer.alloc(0),
+      });
+    }
+    return new TransactionInstruction({
+      programId: new PublicKey(ix.program_id),
+      keys: (ix.keys ?? []).map((key) => ({
+        pubkey: new PublicKey(key.pubkey),
+        isSigner: Boolean(key.is_signer),
+        isWritable: Boolean(key.is_writable),
+      })),
+      data: Buffer.from(decodeBase64(ix.data)),
+    });
+  });
+
+  const { blockhash, lastValidBlockHeight } =
+    await connection.getLatestBlockhash("confirmed");
+  const lookupTables = await Promise.all(
+    (params.lookupTables ?? []).map(async (address) => {
+      const result = await connection.getAddressLookupTable(new PublicKey(address));
+      if (!result.value) {
+        throw new Error(`Solana address lookup table not found: ${address}`);
+      }
+      return result.value;
+    }),
+  );
+  const message = new TransactionMessage({
+    payerKey: new PublicKey(params.payer),
+    recentBlockhash: blockhash,
+    instructions,
+  }).compileToV0Message(lookupTables);
+  const transaction = new VersionedTransaction(message);
+  if ((params.signers ?? []).length > 0) {
+    const keypairs = (params.signers ?? []).map((signer) =>
+      Keypair.fromSecretKey(decodeBase64(signer)),
+    );
+    transaction.sign(keypairs);
+  }
+  return { transaction, lastValidBlockHeight: String(lastValidBlockHeight) };
 }
 
 interface RpcSignatureStatus {

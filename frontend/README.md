@@ -70,7 +70,8 @@ The UI shows live quotes and route comparison, connects injected EIP-1193 EVM /
 Phantom Solana wallets or optional WalletConnect v2 wallets for EVM and Solana,
 switches to the source network, sends an approval transaction when required,
 sends the swap transaction for executable cross-chain quotes (LI.FI, Rango,
-Bungee, Relay) and Jupiter Solana swaps, and tracks delivery status in the
+Bungee, Relay, including Bungee Solana `svm_instructions` compiled into v0
+transactions client-side) and Jupiter Solana swaps, and tracks delivery status in the
 Recent swaps history panel. Active swaps poll `/v1/swap/status` and show
 explorer links, failures and recovery guides when available. Build risk flags
 from the backend are shown before execution, and Next.js sets security headers

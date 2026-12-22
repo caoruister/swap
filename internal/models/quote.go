@@ -136,21 +136,38 @@ type SwapBuildRequest struct {
 	QuoteID  string `json:"quote_id,omitempty"`
 }
 
+// SolanaInstructionKey describes an account referenced by a Solana instruction.
+type SolanaInstructionKey struct {
+	Pubkey     string `json:"pubkey"`
+	IsSigner   bool   `json:"is_signer"`
+	IsWritable bool   `json:"is_writable"`
+}
+
+// SolanaInstruction is a base64-encoded Solana program instruction.
+type SolanaInstruction struct {
+	ProgramID string                 `json:"program_id"`
+	Keys      []SolanaInstructionKey `json:"keys"`
+	Data      string                 `json:"data"`
+}
+
 // TransactionPayload is a chain transaction ready for wallet signing.
 type TransactionPayload struct {
-	Type                 string          `json:"type,omitempty"`
-	ChainID              string          `json:"chain_id,omitempty"`
-	From                 string          `json:"from,omitempty"`
-	To                   string          `json:"to,omitempty"`
-	Value                string          `json:"value,omitempty"`
-	Data                 string          `json:"data,omitempty"`
-	Encoding             string          `json:"encoding,omitempty"`
-	LastValidBlockHeight string          `json:"last_valid_block_height,omitempty"`
-	GasLimit             string          `json:"gas_limit,omitempty"`
-	GasPrice             string          `json:"gas_price,omitempty"`
-	MaxFeePerGas         string          `json:"max_fee_per_gas,omitempty"`
-	MaxPriorityFeePerGas string          `json:"max_priority_fee_per_gas,omitempty"`
-	Raw                  json.RawMessage `json:"raw,omitempty"`
+	Type                 string              `json:"type,omitempty"`
+	ChainID              string              `json:"chain_id,omitempty"`
+	From                 string              `json:"from,omitempty"`
+	To                   string              `json:"to,omitempty"`
+	Value                string              `json:"value,omitempty"`
+	Data                 string              `json:"data,omitempty"`
+	Encoding             string              `json:"encoding,omitempty"`
+	LastValidBlockHeight string              `json:"last_valid_block_height,omitempty"`
+	GasLimit             string              `json:"gas_limit,omitempty"`
+	GasPrice             string              `json:"gas_price,omitempty"`
+	MaxFeePerGas         string              `json:"max_fee_per_gas,omitempty"`
+	MaxPriorityFeePerGas string              `json:"max_priority_fee_per_gas,omitempty"`
+	SolanaInstructions   []SolanaInstruction `json:"solana_instructions,omitempty"`
+	SolanaLookupTables   []string            `json:"solana_lookup_tables,omitempty"`
+	SolanaSigners        []string            `json:"solana_signers,omitempty"`
+	Raw                  json.RawMessage     `json:"raw,omitempty"`
 }
 
 // ApprovalPayload is an optional token approval transaction that must be

@@ -3,6 +3,7 @@ import { PublicKey, type VersionedTransaction } from "@solana/web3.js";
 import bs58 from "bs58";
 import {
   deserializeSolanaTransaction,
+  getSolanaRpcUrl,
   serializeSolanaTransaction,
   solanaRpcCall,
 } from "@/lib/solana";
@@ -265,12 +266,8 @@ export async function signAndSendSolanaWalletConnectTransaction(
     throw new Error("WalletConnect wallet did not return a signed transaction");
   }
 
-  const rpcUrl = (
-    process.env.NEXT_PUBLIC_SOLANA_RPC_URL ||
-    "https://api.mainnet-beta.solana.com"
-  ).replace(/\/$/, "");
   const signature = await solanaRpcCall<string>(
-    rpcUrl,
+    getSolanaRpcUrl(),
     "sendTransaction",
     [signedBase64, { encoding: "base64" }],
   );

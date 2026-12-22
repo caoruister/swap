@@ -86,11 +86,15 @@ include a transaction payload; `/v1/swap/build` calls `/basic/swap` with
 `disableEstimate=true` to construct it. The raw Rango `requestId` is preserved
 as `provider_request_id` so `/basic/status` can poll it later.
 
-Bungee maps Socket Swap V3 routes (EVM source/destination): the best route by
-output amount becomes a normalized quote with gas/protocol fees, ETA, approval
-target and an `evm_tx` payload. `/v1/swap/build` re-quotes, builds the ERC20
-approval transaction when needed and returns the swap transaction; the Socket
-`quoteId` is preserved as `provider_request_id` for `/v3/swap/status` polling.
+Bungee maps Socket Swap V3 routes (EVM and Solana source/destination): the best
+route by output amount becomes a normalized quote with gas/protocol fees, ETA,
+approval target and an `evm_tx`, `svm_instructions`/`svm_tx` or
+`svm_versioned_tx` payload. For EVM origins `/v1/swap/build` re-quotes, builds
+the ERC20 approval transaction when needed and returns the swap transaction; for
+Solana origins it normalizes and validates instruction arrays/lookup tables or
+returns a base64 v0 transaction for browser-side compilation and signing. The
+Socket `quoteId` is preserved as `provider_request_id` for `/v3/swap/status`
+polling.
 
 Relay v3 maps `details.currencyIn/currencyOut`, fees, ETA and quote steps.
 `approve` and `deposit`/`swap` transaction steps become the optional approval
@@ -127,8 +131,10 @@ rejected during build. Relay's `requestId` is preserved as
    Solana same-chain routes call Jupiter `/swap/v1/swap` and return a base64
    serialized `VersionedTransaction` with `last_valid_block_height`;
    Solana-source cross-chain routes through LI.FI return its base64
-   `transactionRequest.data` as a Solana `TransactionPayload` for wallet
-   signing.
+   `transactionRequest.data` as a Solana `TransactionPayload`; Bungee Solana
+   routes return either a base64 `svm_versioned_tx` or normalized
+   `solana_instructions` (with optional lookup tables and ephemeral signers)
+   for browser-side compilation.
 6. Before returning built transactions, the handler validates payload structure
    (EVM chain, non-zero target, calldata selector/hex, quantity fields; or
    Solana chain/addresses, base64 payload size and block-height integer) and
@@ -141,7 +147,10 @@ rejected during build. Relay's `requestId` is preserved as
    (`window.phantom.solana`/`window.solana`) or a WalletConnect v2 Solana
    session deserializes the versioned transaction, signs and broadcasts it
    (`solana_signAndSendTransaction`, falling back to `solana_signTransaction` +
-   Solana RPC `sendTransaction`), then polls Solana RPC for confirmation.
+   Solana RPC `sendTransaction`), then polls Solana RPC for confirmation. When
+   the build returns `solana_instructions`, the browser fetches the latest
+   blockhash and address lookup tables over `NEXT_PUBLIC_SOLANA_RPC_URL`,
+   compiles a v0 `TransactionMessage`, and signs/broadcasts the result.
    WalletConnect is enabled when `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` is baked
    into the frontend build; both EVM and Solana use
    `@walletconnect/universal-provider` with a shared in-app QR/copy-URI modal.
@@ -185,8 +194,9 @@ rejected during build. Relay's `requestId` is preserved as
   `best_quote_id` pointing at the best executable quote.
 - `models.SwapBuildRequest` / `models.SwapBuildResponse`: provider selection,
   optional `quote_id` binding plus sender/recipient, returning an unsigned
-  `TransactionPayload` and optional `ApprovalPayload` (plus
-  `provider_request_id`/`bridge` for tracking).
+  `TransactionPayload` (EVM, base64 Solana or structured Solana instructions)
+  and optional `ApprovalPayload` (plus `provider_request_id`/`bridge` for
+  tracking).
 - `models.SwapTrackRequest`, `models.SwapStatusRequest`, `models.SwapStatusResponse`,
   `models.SwapRecord`: normalized tracking/history models with sending/receiving
   transaction details, explorer links, output info and diagnosis URL.

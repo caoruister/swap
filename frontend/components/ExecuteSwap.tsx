@@ -4,6 +4,10 @@ import { useState } from "react";
 import { useWallet } from "@/components/WalletProvider";
 import { buildSwap, trackSwap } from "@/lib/api";
 import { formatAmount, riskLabel } from "@/lib/format";
+import {
+  buildSolanaTransactionFromInstructions,
+  serializeSolanaTransaction,
+} from "@/lib/solana";
 import { walletErrorMessage, type WalletTxRequest } from "@/lib/wallet";
 import type {
   Chain,
@@ -97,7 +101,7 @@ export default function ExecuteSwap({
   const sourceSupported = isJupiterSwap
     ? isSolanaSource && toChain.family === "solana" && sameChain
     : isSolanaSource
-      ? quote.provider === "lifi"
+      ? quote.provider === "lifi" || quote.provider === "bungee"
       : fromChain.family === "evm";
   const sourceAddress = isSolanaSource ? wallet.solanaAddress : wallet.address;
   const walletConnecting = isSolanaSource
@@ -167,17 +171,27 @@ export default function ExecuteSwap({
         if (built.transaction.type !== "solana") {
           throw new Error("Provider did not return a Solana transaction");
         }
-        if (!built.transaction.data) {
-          throw new Error("Provider transaction is missing base64 data");
-        }
         if (
           built.transaction.chain_id &&
           built.transaction.chain_id !== fromChain.id
         ) {
           throw new Error("Provider transaction chain does not match the source chain");
         }
+        let solanaTxBase64 = built.transaction.data ?? "";
+        if (!solanaTxBase64 && (built.transaction.solana_instructions?.length ?? 0) > 0) {
+          const builtTx = await buildSolanaTransactionFromInstructions({
+            instructions: built.transaction.solana_instructions ?? [],
+            lookupTables: built.transaction.solana_lookup_tables,
+            signers: built.transaction.solana_signers,
+            payer: sourceAddress,
+          });
+          solanaTxBase64 = serializeSolanaTransaction(builtTx.transaction);
+        }
+        if (!solanaTxBase64) {
+          throw new Error("Provider transaction is missing Solana transaction data");
+        }
         setStep("signing");
-        swapTxHash = await wallet.sendSolanaTransaction(built.transaction.data);
+        swapTxHash = await wallet.sendSolanaTransaction(solanaTxBase64);
         setSwapHash(swapTxHash);
         setStep("confirming_swap");
         await wallet.waitForSolanaConfirmation(swapTxHash);

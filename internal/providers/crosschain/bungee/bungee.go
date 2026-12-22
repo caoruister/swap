@@ -4,6 +4,7 @@ package bungee
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -28,8 +29,11 @@ const (
 	defaultTimeout = 20 * time.Second
 	userAgent      = "swap-backend/1.0"
 
-	socketNativeAddress = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-	evmPlaceholder      = "0x000000000000000000000000000000000000dEaD"
+	socketNativeAddress       = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+	socketNativeSolanaAddress = "So11111111111111111111111111111111111111112"
+	evmPlaceholder            = "0x000000000000000000000000000000000000dEaD"
+	solanaPlaceholder         = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+	socketSolanaChainID       = "89999"
 )
 
 // Config configures the Bungee/Socket provider.
@@ -123,6 +127,11 @@ type socketOutput struct {
 	ValueInUsd   float64     `json:"valueInUsd"`
 }
 
+type socketTxData struct {
+	Kind   string          `json:"kind"`
+	Object json.RawMessage `json:"object"`
+}
+
 type socketRoute struct {
 	UserOp        string       `json:"userOp"`
 	QuoteID       string       `json:"quoteId"`
@@ -153,10 +162,7 @@ type socketRoute struct {
 		TokenAddress   string `json:"tokenAddress"`
 		UserAddress    string `json:"userAddress"`
 	} `json:"approval"`
-	TxData struct {
-		Kind   string          `json:"kind"`
-		Object json.RawMessage `json:"object"`
-	} `json:"txData"`
+	TxData socketTxData `json:"txData"`
 	GasFee struct {
 		GasLimit     string  `json:"gasLimit"`
 		GasPrice     string  `json:"gasPrice"`
@@ -187,13 +193,42 @@ type socketEnvelope struct {
 }
 
 type rawSocketTx struct {
-	Kind   string `json:"kind"`
-	Object struct {
-		ChainID json.RawMessage `json:"chainId"`
-		To      json.RawMessage `json:"to"`
-		Data    json.RawMessage `json:"data"`
-		Value   json.RawMessage `json:"value"`
-	} `json:"object"`
+	Kind   string          `json:"kind"`
+	Object json.RawMessage `json:"object"`
+}
+
+type rawSocketEvmTx struct {
+	ChainID json.RawMessage `json:"chainId"`
+	To      json.RawMessage `json:"to"`
+	Data    json.RawMessage `json:"data"`
+	Value   json.RawMessage `json:"value"`
+}
+
+type socketSVMKey struct {
+	Pubkey     string `json:"pubkey"`
+	IsSigner   bool   `json:"isSigner"`
+	IsWritable bool   `json:"isWritable"`
+}
+
+type socketSVMInstruction struct {
+	ProgramID string          `json:"programId"`
+	Keys      []socketSVMKey  `json:"keys"`
+	Data      json.RawMessage `json:"data"`
+}
+
+type socketSVMInstructionData struct {
+	Instructions []socketSVMInstruction `json:"instructions"`
+	LookupTables []string               `json:"lookupTables"`
+	Signers      []json.RawMessage      `json:"signers"`
+}
+
+type socketSVMObject struct {
+	ChainID            json.RawMessage        `json:"chainId"`
+	Data               json.RawMessage        `json:"data"`
+	Instructions       []socketSVMInstruction `json:"instructions"`
+	LookupTables       []string               `json:"lookupTables"`
+	Signers            []json.RawMessage      `json:"signers"`
+	TransactionVersion string                 `json:"transactionVersion"`
 }
 
 type socketAmount struct {
@@ -237,7 +272,7 @@ type socketStatusEnvelope struct {
 // GetQuotes requests a quote from Socket Swap V3 and maps the best route into
 // the unified quote model.
 func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromChain, toChain chains.Chain, fromToken, toToken tokens.Token) ([]models.Quote, []string, error) {
-	if fromChain.Family != chains.FamilyEVM || toChain.Family != chains.FamilyEVM {
+	if !socketChainSupported(fromChain) || !socketChainSupported(toChain) {
 		return nil, nil, nil
 	}
 	originChainID, err := socketChainID(fromChain)
@@ -274,7 +309,7 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 	var warnings []string
 	sender := strings.TrimSpace(req.Sender)
 	if sender == "" {
-		sender = evmPlaceholder
+		sender = placeholderForChain(fromChain)
 		warnings = append(warnings, "bungee: sender not provided; using a placeholder source address for quoting")
 	}
 	recipient := strings.TrimSpace(req.Recipient)
@@ -282,7 +317,7 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 		if req.Sender != "" && fromChain.ID == toChain.ID {
 			recipient = req.Sender
 		} else {
-			recipient = evmPlaceholder
+			recipient = placeholderForChain(toChain)
 			warnings = append(warnings, "bungee: recipient not provided; using a placeholder destination address for quoting")
 		}
 	}
@@ -297,6 +332,9 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 	params.Set("userAddress", sender)
 	params.Set("receiverAddress", recipient)
 	params.Set("slippage", strconv.FormatFloat(slippagePercent, 'f', -1, 64))
+	if fromChain.Family == chains.FamilySolana {
+		params.Set("solanaTxVersion", "v0")
+	}
 
 	feeBps := 0
 	if req.IntegratorFee > 0 {
@@ -384,29 +422,19 @@ func routeToQuote(route socketRoute, out socketEnvelope, req models.QuoteRequest
 		TotalUSD:       sumDecimals(gasUSD, protocolUSD),
 	}
 
-	executable := route.TxData.Kind == "evm_tx" && len(route.TxData.Object) > 0
+	executable, txIssues, flag := validateRouteTxData(route.TxData, fromChain)
 	var tx json.RawMessage
 	quoteWarnings := append([]string(nil), warnings...)
+	quoteWarnings = append(quoteWarnings, txIssues...)
 	risk := models.RiskAssessment{Level: "low"}
-	if executable {
-		var obj struct {
-			To   string `json:"to"`
-			Data string `json:"data"`
-		}
-		if err := json.Unmarshal(route.TxData.Object, &obj); err != nil || strings.TrimSpace(obj.To) == "" || strings.TrimSpace(obj.Data) == "" {
-			executable = false
-			risk = models.RiskAssessment{Level: "medium", Flags: []string{"missing_transaction_request"}}
-			quoteWarnings = append(quoteWarnings, "bungee: selected route does not include a valid EVM transaction")
-		} else if encoded, err := json.Marshal(route.TxData); err == nil {
-			tx = encoded
-		} else {
-			executable = false
-			risk = models.RiskAssessment{Level: "medium", Flags: []string{"invalid_transaction_request"}}
-			quoteWarnings = append(quoteWarnings, "bungee: failed to encode transaction payload")
-		}
+	if !executable {
+		risk = models.RiskAssessment{Level: "medium", Flags: []string{flag}}
+	} else if encoded, err := json.Marshal(route.TxData); err == nil {
+		tx = encoded
 	} else {
-		risk = models.RiskAssessment{Level: "medium", Flags: []string{"unsupported_transaction_kind"}}
-		quoteWarnings = append(quoteWarnings, fmt.Sprintf("bungee: selected route uses unsupported txData.kind %q", route.TxData.Kind))
+		executable = false
+		risk = models.RiskAssessment{Level: "medium", Flags: []string{"invalid_transaction_request"}}
+		quoteWarnings = append(quoteWarnings, "bungee: failed to encode transaction payload")
 	}
 
 	now := time.Now().UTC()
@@ -431,7 +459,7 @@ func routeToQuote(route socketRoute, out socketEnvelope, req models.QuoteRequest
 		ETA:         eta,
 	}}
 	approvalAddress := ""
-	if route.Approval != nil && !fromToken.IsNative() {
+	if fromChain.Family == chains.FamilyEVM && route.Approval != nil && !fromToken.IsNative() {
 		approvalAddress = strings.TrimSpace(route.Approval.SpenderAddress)
 	}
 	quoteID := strings.TrimSpace(route.QuoteID)
@@ -467,11 +495,11 @@ func routeToQuote(route socketRoute, out socketEnvelope, req models.QuoteRequest
 	}, nil
 }
 
-// BuildSwap re-quotes with real wallet addresses and builds the EVM approval
-// (when required) and swap transaction for the selected Socket route.
+// BuildSwap re-quotes with real wallet addresses and builds the approval and
+// swap transaction for the selected Socket route.
 func (p *Provider) BuildSwap(ctx context.Context, req models.SwapBuildRequest, fromChain, toChain chains.Chain, fromToken, toToken tokens.Token) (models.SwapBuildResponse, []string, error) {
-	if fromChain.Family != chains.FamilyEVM || toChain.Family != chains.FamilyEVM {
-		return models.SwapBuildResponse{}, nil, fmt.Errorf("bungee: only EVM source and destination chains are supported currently")
+	if !socketChainSupported(fromChain) || !socketChainSupported(toChain) {
+		return models.SwapBuildResponse{}, nil, fmt.Errorf("bungee: only EVM and Solana chains are supported")
 	}
 	qreq := req.QuoteRequest
 	sender := strings.TrimSpace(qreq.Sender)
@@ -494,58 +522,71 @@ func (p *Provider) BuildSwap(ctx context.Context, req models.SwapBuildRequest, f
 	if err := json.Unmarshal(q.TX, &rawTx); err != nil {
 		return models.SwapBuildResponse{}, warnings, fmt.Errorf("bungee: invalid transaction payload: %w", err)
 	}
-	if rawTx.Kind != "evm_tx" {
-		return models.SwapBuildResponse{}, warnings, fmt.Errorf("bungee: unsupported transaction kind %q", rawTx.Kind)
-	}
-	to := transaction.RawString(rawTx.Object.To)
-	if to == "" {
-		return models.SwapBuildResponse{}, warnings, fmt.Errorf("bungee: transaction missing to")
-	}
-	chainID := transaction.NormalizeDecimal(transaction.RawString(rawTx.Object.ChainID))
-	if chainID == "" {
-		chainID = fromChain.EVMChainID
-	}
-	if chainID != fromChain.EVMChainID {
-		return models.SwapBuildResponse{}, warnings, fmt.Errorf("bungee: transaction chainId %s does not match source chain %s", chainID, fromChain.EVMChainID)
-	}
-	data := transaction.RawString(rawTx.Object.Data)
-	if data == "" {
-		return models.SwapBuildResponse{}, warnings, fmt.Errorf("bungee: transaction missing data")
-	}
-	tx := transaction.EVM(
-		chainID,
-		sender,
-		to,
-		data,
-		transaction.RawString(rawTx.Object.Value),
-		"", "", "", "",
-	)
-	tx.Raw = append(json.RawMessage(nil), q.TX...)
 
+	var tx models.TransactionPayload
 	var approval *models.ApprovalPayload
-	if approvalAddress := strings.TrimSpace(q.ApprovalAddress); approvalAddress != "" && !fromToken.IsNative() {
-		approvalAmount := strings.TrimSpace(q.AmountInBaseUnits)
-		tokenAddress := strings.TrimSpace(fromToken.Address)
-		if route, ok := findRouteFromQuoteRaw(q.Raw, strings.TrimPrefix(q.ID, "bungee-")); ok && route.Approval != nil {
-			if v := strings.TrimSpace(route.Approval.Amount); v != "" {
-				approvalAmount = v
-			}
-			if v := strings.TrimSpace(route.Approval.TokenAddress); v != "" {
-				tokenAddress = v
-			}
-			if v := strings.TrimSpace(route.Approval.SpenderAddress); v != "" {
-				approvalAddress = v
-			}
-		}
-		calldata, err := transaction.ApproveCalldata(approvalAddress, approvalAmount)
+	if fromChain.Family == chains.FamilySolana {
+		tx, err = buildSolanaTransactionPayload(rawTx.Kind, rawTx.Object, fromChain, sender, q.TX)
 		if err != nil {
-			return models.SwapBuildResponse{}, warnings, fmt.Errorf("bungee: build approval: %w", err)
+			return models.SwapBuildResponse{}, warnings, err
 		}
-		approvalTx := transaction.EVM(chainID, sender, tokenAddress, calldata, "0x0", "", "", "", "")
-		approval = &models.ApprovalPayload{
-			Token:       tokenAddress,
-			Spender:     approvalAddress,
-			Transaction: approvalTx,
+	} else {
+		if rawTx.Kind != "evm_tx" {
+			return models.SwapBuildResponse{}, warnings, fmt.Errorf("bungee: unsupported transaction kind %q", rawTx.Kind)
+		}
+		var evmTx rawSocketEvmTx
+		if err := json.Unmarshal(rawTx.Object, &evmTx); err != nil {
+			return models.SwapBuildResponse{}, warnings, fmt.Errorf("bungee: invalid EVM transaction payload: %w", err)
+		}
+		to := transaction.RawString(evmTx.To)
+		if to == "" {
+			return models.SwapBuildResponse{}, warnings, fmt.Errorf("bungee: transaction missing to")
+		}
+		chainID := transaction.NormalizeDecimal(transaction.RawString(evmTx.ChainID))
+		if chainID == "" {
+			chainID = fromChain.EVMChainID
+		}
+		if chainID != fromChain.EVMChainID {
+			return models.SwapBuildResponse{}, warnings, fmt.Errorf("bungee: transaction chainId %s does not match source chain %s", chainID, fromChain.EVMChainID)
+		}
+		data := transaction.RawString(evmTx.Data)
+		if data == "" {
+			return models.SwapBuildResponse{}, warnings, fmt.Errorf("bungee: transaction missing data")
+		}
+		tx = transaction.EVM(
+			chainID,
+			sender,
+			to,
+			data,
+			transaction.RawString(evmTx.Value),
+			"", "", "", "",
+		)
+		tx.Raw = append(json.RawMessage(nil), q.TX...)
+
+		if approvalAddress := strings.TrimSpace(q.ApprovalAddress); approvalAddress != "" && !fromToken.IsNative() {
+			approvalAmount := strings.TrimSpace(q.AmountInBaseUnits)
+			tokenAddress := strings.TrimSpace(fromToken.Address)
+			if route, ok := findRouteFromQuoteRaw(q.Raw, strings.TrimPrefix(q.ID, "bungee-")); ok && route.Approval != nil {
+				if v := strings.TrimSpace(route.Approval.Amount); v != "" {
+					approvalAmount = v
+				}
+				if v := strings.TrimSpace(route.Approval.TokenAddress); v != "" {
+					tokenAddress = v
+				}
+				if v := strings.TrimSpace(route.Approval.SpenderAddress); v != "" {
+					approvalAddress = v
+				}
+			}
+			calldata, err := transaction.ApproveCalldata(approvalAddress, approvalAmount)
+			if err != nil {
+				return models.SwapBuildResponse{}, warnings, fmt.Errorf("bungee: build approval: %w", err)
+			}
+			approvalTx := transaction.EVM(chainID, sender, tokenAddress, calldata, "0x0", "", "", "", "")
+			approval = &models.ApprovalPayload{
+				Token:       tokenAddress,
+				Spender:     approvalAddress,
+				Transaction: approvalTx,
+			}
 		}
 	}
 
@@ -581,6 +622,263 @@ func (p *Provider) BuildSwap(ctx context.Context, req models.SwapBuildRequest, f
 		Raw:               append(json.RawMessage(nil), q.Raw...),
 	}
 	return resp, warnings, nil
+}
+
+func validateRouteTxData(txData socketTxData, fromChain chains.Chain) (bool, []string, string) {
+	switch txData.Kind {
+	case "evm_tx":
+		if fromChain.Family != chains.FamilyEVM {
+			return false, []string{"bungee: selected route returned an EVM transaction for a non-EVM source chain"}, "unsupported_transaction_kind"
+		}
+		var obj struct {
+			To   string `json:"to"`
+			Data string `json:"data"`
+		}
+		if err := json.Unmarshal(txData.Object, &obj); err != nil || strings.TrimSpace(obj.To) == "" || strings.TrimSpace(obj.Data) == "" {
+			return false, []string{"bungee: selected route does not include a valid EVM transaction"}, "missing_transaction_request"
+		}
+		return true, nil, ""
+	case "svm_instructions", "svm_tx":
+		if fromChain.Family != chains.FamilySolana {
+			return false, []string{"bungee: selected route returned Solana instructions for a non-Solana source chain"}, "unsupported_transaction_kind"
+		}
+		obj, err := parseSocketSVMObject(txData.Object)
+		if err != nil {
+			return false, []string{"bungee: invalid Solana instruction payload: " + err.Error()}, "invalid_transaction_request"
+		}
+		data, ok, err := extractSocketSVMInstructionData(obj)
+		if err != nil || !ok || len(data.Instructions) == 0 {
+			return false, []string{"bungee: selected route is missing Solana instructions"}, "missing_transaction_request"
+		}
+		instructions, lookups, signers, err := normalizeSocketSVMData(data)
+		if err != nil {
+			return false, []string{"bungee: invalid Solana instruction payload: " + err.Error()}, "invalid_transaction_request"
+		}
+		if err := transaction.ValidateSolanaInstructions(instructions, lookups, signers); err != nil {
+			return false, []string{"bungee: invalid Solana instruction payload: " + err.Error()}, "invalid_transaction_request"
+		}
+		return true, nil, ""
+	case "svm_versioned_tx":
+		if fromChain.Family != chains.FamilySolana {
+			return false, []string{"bungee: selected route returned a Solana transaction for a non-Solana source chain"}, "unsupported_transaction_kind"
+		}
+		obj, err := parseSocketSVMObject(txData.Object)
+		if err != nil {
+			return false, []string{"bungee: invalid Solana transaction payload: " + err.Error()}, "invalid_transaction_request"
+		}
+		if strings.EqualFold(strings.TrimSpace(obj.TransactionVersion), "v1") {
+			return false, []string{"bungee: Solana v1 transactions are not supported by this wallet flow"}, "unsupported_transaction_kind"
+		}
+		if data := transaction.RawString(obj.Data); data != "" {
+			raw, err := base64.StdEncoding.DecodeString(data)
+			if err != nil || len(raw) < 100 {
+				return false, []string{"bungee: selected route does not include a valid serialized Solana transaction"}, "missing_transaction_request"
+			}
+			return true, nil, ""
+		}
+		data, ok, err := extractSocketSVMInstructionData(obj)
+		if err != nil || !ok || len(data.Instructions) == 0 {
+			return false, []string{"bungee: selected route does not include Solana transaction data"}, "missing_transaction_request"
+		}
+		instructions, lookups, signers, err := normalizeSocketSVMData(data)
+		if err != nil {
+			return false, []string{"bungee: invalid Solana instruction payload: " + err.Error()}, "invalid_transaction_request"
+		}
+		if err := transaction.ValidateSolanaInstructions(instructions, lookups, signers); err != nil {
+			return false, []string{"bungee: invalid Solana instruction payload: " + err.Error()}, "invalid_transaction_request"
+		}
+		return true, nil, ""
+	default:
+		return false, []string{fmt.Sprintf("bungee: selected route uses unsupported txData.kind %q", txData.Kind)}, "unsupported_transaction_kind"
+	}
+}
+
+func parseSocketSVMObject(raw json.RawMessage) (socketSVMObject, error) {
+	var obj socketSVMObject
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return socketSVMObject{}, err
+	}
+	return obj, nil
+}
+
+func extractSocketSVMInstructionData(obj socketSVMObject) (socketSVMInstructionData, bool, error) {
+	trimmed := strings.TrimSpace(string(obj.Data))
+	if strings.HasPrefix(trimmed, "{") {
+		var data socketSVMInstructionData
+		if err := json.Unmarshal(obj.Data, &data); err != nil {
+			return socketSVMInstructionData{}, false, err
+		}
+		if len(data.Instructions) == 0 && len(obj.Instructions) > 0 {
+			data.Instructions = obj.Instructions
+		}
+		if len(data.LookupTables) == 0 && len(obj.LookupTables) > 0 {
+			data.LookupTables = obj.LookupTables
+		}
+		if len(data.Signers) == 0 && len(obj.Signers) > 0 {
+			data.Signers = obj.Signers
+		}
+		return data, len(data.Instructions) > 0, nil
+	}
+	data := socketSVMInstructionData{
+		Instructions: obj.Instructions,
+		LookupTables: obj.LookupTables,
+		Signers:      obj.Signers,
+	}
+	return data, len(data.Instructions) > 0, nil
+}
+
+func normalizeSocketSVMData(data socketSVMInstructionData) ([]models.SolanaInstruction, []string, []string, error) {
+	instructions := make([]models.SolanaInstruction, 0, len(data.Instructions))
+	for i, ix := range data.Instructions {
+		keys := make([]models.SolanaInstructionKey, 0, len(ix.Keys))
+		for _, key := range ix.Keys {
+			keys = append(keys, models.SolanaInstructionKey{
+				Pubkey:     strings.TrimSpace(key.Pubkey),
+				IsSigner:   key.IsSigner,
+				IsWritable: key.IsWritable,
+			})
+		}
+		rawData, err := normalizeSVMInstructionData(ix.Data)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("instruction %d data: %w", i, err)
+		}
+		instructions = append(instructions, models.SolanaInstruction{
+			ProgramID: strings.TrimSpace(ix.ProgramID),
+			Keys:      keys,
+			Data:      rawData,
+		})
+	}
+	lookups := make([]string, 0, len(data.LookupTables))
+	for _, table := range data.LookupTables {
+		if s := strings.TrimSpace(table); s != "" {
+			lookups = append(lookups, s)
+		}
+	}
+	signers, err := normalizeSVMSigners(data.Signers)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return instructions, lookups, signers, nil
+}
+
+func normalizeSVMInstructionData(raw json.RawMessage) (string, error) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return "", nil
+	}
+	if strings.HasPrefix(trimmed, `"`) {
+		var encoded string
+		if err := json.Unmarshal(raw, &encoded); err != nil {
+			return "", err
+		}
+		encoded = strings.TrimSpace(encoded)
+		if encoded == "" {
+			return "", nil
+		}
+		if _, err := base64.StdEncoding.DecodeString(encoded); err != nil {
+			return "", fmt.Errorf("data must be valid base64: %w", err)
+		}
+		return encoded, nil
+	}
+	var numbers []int
+	if err := json.Unmarshal(raw, &numbers); err != nil {
+		return "", fmt.Errorf("data must be a byte array or base64 string: %w", err)
+	}
+	bytes := make([]byte, len(numbers))
+	for i, n := range numbers {
+		if n < 0 || n > 255 {
+			return "", fmt.Errorf("data byte %d is out of range", i)
+		}
+		bytes[i] = byte(n)
+	}
+	return base64.StdEncoding.EncodeToString(bytes), nil
+}
+
+func normalizeSVMSigners(rawSigners []json.RawMessage) ([]string, error) {
+	signers := make([]string, 0, len(rawSigners))
+	for i, raw := range rawSigners {
+		trimmed := strings.TrimSpace(string(raw))
+		if trimmed == "" || trimmed == "null" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, `"`) {
+			var encoded string
+			if err := json.Unmarshal(raw, &encoded); err != nil {
+				return nil, fmt.Errorf("signer %d: %w", i, err)
+			}
+			encoded = strings.TrimSpace(encoded)
+			if _, err := base64.StdEncoding.DecodeString(encoded); err != nil {
+				return nil, fmt.Errorf("signer %d must be valid base64: %w", i, err)
+			}
+			signers = append(signers, encoded)
+			continue
+		}
+		var numbers []int
+		if err := json.Unmarshal(raw, &numbers); err != nil {
+			return nil, fmt.Errorf("signer %d must be a byte array or base64 string: %w", i, err)
+		}
+		bytes := make([]byte, len(numbers))
+		for j, n := range numbers {
+			if n < 0 || n > 255 {
+				return nil, fmt.Errorf("signer %d byte %d is out of range", i, j)
+			}
+			bytes[j] = byte(n)
+		}
+		signers = append(signers, base64.StdEncoding.EncodeToString(bytes))
+	}
+	return signers, nil
+}
+
+func buildSolanaTransactionPayload(kind string, object json.RawMessage, fromChain chains.Chain, sender string, rawTx json.RawMessage) (models.TransactionPayload, error) {
+	obj, err := parseSocketSVMObject(object)
+	if err != nil {
+		return models.TransactionPayload{}, fmt.Errorf("bungee: invalid Solana transaction payload: %w", err)
+	}
+	if kind == "svm_versioned_tx" {
+		if strings.EqualFold(strings.TrimSpace(obj.TransactionVersion), "v1") {
+			return models.TransactionPayload{}, fmt.Errorf("bungee: Solana v1 transactions are not supported by this wallet flow")
+		}
+		if data := transaction.RawString(obj.Data); data != "" {
+			payload := models.TransactionPayload{
+				Type:     "solana",
+				ChainID:  fromChain.ID,
+				From:     sender,
+				Data:     data,
+				Encoding: "base64",
+				Raw:      append(json.RawMessage(nil), rawTx...),
+			}
+			if err := transaction.ValidateSolanaTransaction(payload, fromChain.ID); err != nil {
+				return models.TransactionPayload{}, fmt.Errorf("bungee: invalid Solana transaction: %w", err)
+			}
+			return payload, nil
+		}
+	}
+	if kind != "svm_instructions" && kind != "svm_tx" && kind != "svm_versioned_tx" {
+		return models.TransactionPayload{}, fmt.Errorf("bungee: unsupported transaction kind %q", kind)
+	}
+	data, ok, err := extractSocketSVMInstructionData(obj)
+	if err != nil {
+		return models.TransactionPayload{}, fmt.Errorf("bungee: invalid Solana instruction payload: %w", err)
+	}
+	if !ok || len(data.Instructions) == 0 {
+		return models.TransactionPayload{}, fmt.Errorf("bungee: selected route is missing Solana instructions")
+	}
+	instructions, lookups, signers, err := normalizeSocketSVMData(data)
+	if err != nil {
+		return models.TransactionPayload{}, fmt.Errorf("bungee: invalid Solana instruction payload: %w", err)
+	}
+	if err := transaction.ValidateSolanaInstructions(instructions, lookups, signers); err != nil {
+		return models.TransactionPayload{}, fmt.Errorf("bungee: invalid Solana instructions: %w", err)
+	}
+	return models.TransactionPayload{
+		Type:               "solana",
+		ChainID:            fromChain.ID,
+		From:               sender,
+		SolanaInstructions: instructions,
+		SolanaLookupTables: lookups,
+		SolanaSigners:      signers,
+		Raw:                append(json.RawMessage(nil), rawTx...),
+	}, nil
 }
 
 // GetStatus polls Socket's swap status endpoint using the quoteId stored in
@@ -777,19 +1075,37 @@ func findRouteFromQuoteRaw(raw json.RawMessage, quoteID string) (socketRoute, bo
 	return selectSocketRoute(out.Result.Routes)
 }
 
+func socketChainSupported(c chains.Chain) bool {
+	return c.Family == chains.FamilyEVM || c.Family == chains.FamilySolana
+}
+
 func socketChainID(c chains.Chain) (string, error) {
-	if c.Family != chains.FamilyEVM {
+	switch c.Family {
+	case chains.FamilySolana:
+		return socketSolanaChainID, nil
+	case chains.FamilyEVM:
+		id := strings.TrimSpace(c.EVMChainID)
+		if id == "" {
+			return "", fmt.Errorf("bungee: chain %s has no EVM chain id", c.Name)
+		}
+		return id, nil
+	default:
 		return "", fmt.Errorf("bungee: chain %s (%s) is not supported", c.Name, c.Family)
 	}
-	id := strings.TrimSpace(c.EVMChainID)
-	if id == "" {
-		return "", fmt.Errorf("bungee: chain %s has no EVM chain id", c.Name)
+}
+
+func placeholderForChain(c chains.Chain) string {
+	if c.Family == chains.FamilySolana {
+		return solanaPlaceholder
 	}
-	return id, nil
+	return evmPlaceholder
 }
 
 func socketTokenAddress(t tokens.Token) (string, error) {
 	if t.IsNative() {
+		if c, ok := chains.ByID(t.ChainID); ok && c.Family == chains.FamilySolana {
+			return socketNativeSolanaAddress, nil
+		}
 		return socketNativeAddress, nil
 	}
 	addr := strings.TrimSpace(t.Address)

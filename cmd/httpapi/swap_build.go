@@ -112,8 +112,8 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "Solana same-chain swaps use provider \"jupiter\"")
 			return
 		}
-		if providerName != "lifi" {
-			writeJSONError(w, http.StatusBadRequest, "Solana cross-chain swaps currently support provider \"lifi\" only")
+		if providerName != "lifi" && providerName != "bungee" {
+			writeJSONError(w, http.StatusBadRequest, "Solana cross-chain swaps support provider \"lifi\" or \"bungee\"")
 			return
 		}
 	} else if fromChain.Family != chains.FamilyEVM {

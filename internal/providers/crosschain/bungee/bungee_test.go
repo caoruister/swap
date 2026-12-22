@@ -391,3 +391,222 @@ func TestSumDecimals(t *testing.T) {
 		t.Fatalf("empty sumDecimals = %q", got)
 	}
 }
+
+const sampleSolanaQuote = `{
+  "success": true,
+  "statusCode": 200,
+  "result": {
+    "originChainId": 89999,
+    "destinationChainId": 42161,
+    "quoteType": "EXACT_INPUT",
+    "input": {
+      "token": {"chainId":89999,"address":"So11111111111111111111111111111111111111112","name":"Wrapped SOL","symbol":"SOL","decimals":9},
+      "amount": "1000000000",
+      "priceInUsd": 150,
+      "valueInUsd": 150
+    },
+    "routes": [
+      {
+        "userOp": "tx",
+        "quoteId": "sol-best",
+        "expiresAt": 1893456000,
+        "output": {
+          "token": {"chainId":42161,"address":"0xaf88d065e77c8cc2239327c5edb3a432268e5831","name":"USDC","symbol":"USDC","decimals":6},
+          "amount": "145000000",
+          "minAmountOut": "144000000",
+          "priceInUsd": 1,
+          "valueInUsd": 145
+        },
+        "estimatedTime": 30,
+        "routeDetails": {
+          "bridgeDetails": {"protocol":{"name":"mayan","displayName":"Mayan Swift"}},
+          "feeDetails": null
+        },
+        "txData": {
+          "kind": "svm_instructions",
+          "object": {
+            "chainId": 89999,
+            "data": {
+              "instructions": [
+                {
+                  "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "keys": [
+                    {"pubkey":"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM","isSigner":true,"isWritable":true},
+                    {"pubkey":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","isSigner":false,"isWritable":false}
+                  ],
+                  "data": [1,2,3,4]
+                },
+                {
+                  "programId": "ComputeBudget111111111111111111111111111111",
+                  "keys": [],
+                  "data": "AQIDBA=="
+                }
+              ],
+              "lookupTables": ["11111111111111111111111111111111"],
+              "signers": []
+            }
+          }
+        },
+        "gasFee": {"limit":"0","feeInUsd":0.001}
+      }
+    ]
+  },
+  "message": null
+}`
+
+func testSolanaChainsAndTokens(t *testing.T) (chains.Chain, chains.Chain, tokens.Token, tokens.Token) {
+	t.Helper()
+	fromChain, ok := chains.Resolve("solana")
+	if !ok {
+		t.Fatal("resolve solana")
+	}
+	toChain, ok := chains.Resolve("arbitrum")
+	if !ok {
+		t.Fatal("resolve arbitrum")
+	}
+	fromToken, ok := tokens.Find(fromChain.ID, "SOL")
+	if !ok {
+		t.Fatal("find SOL on solana")
+	}
+	toToken, ok := tokens.Find(toChain.ID, "USDC")
+	if !ok {
+		t.Fatal("find USDC on arbitrum")
+	}
+	return fromChain, toChain, fromToken, toToken
+}
+
+func TestGetQuotesSolanaSourceInstructions(t *testing.T) {
+	var gotQuery map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = map[string]string{}
+		for key := range r.URL.Query() {
+			gotQuery[key] = r.URL.Query().Get(key)
+		}
+		_, _ = w.Write([]byte(sampleSolanaQuote))
+	}))
+	defer srv.Close()
+
+	fromChain, toChain, fromToken, toToken := testSolanaChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL})
+	quotes, warnings, err := p.GetQuotes(context.Background(), models.QuoteRequest{
+		Amount:    "1",
+		Slippage:  0.5,
+		Sender:    testRecipient,
+		Recipient: testSender,
+	}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v", warnings)
+	}
+	if len(quotes) != 1 {
+		t.Fatalf("quotes = %d", len(quotes))
+	}
+	q := quotes[0]
+	if !q.Executable || q.Provider != "bungee" || q.ID != "bungee-sol-best" {
+		t.Fatalf("quote = %+v", q)
+	}
+	if q.AmountOut != "145" || q.AmountOutMin != "144" || len(q.TX) == 0 {
+		t.Fatalf("quote amounts/tx = %+v", q)
+	}
+	if gotQuery["originChainId"] != "89999" || gotQuery["destinationChainId"] != "42161" {
+		t.Fatalf("query chains = %v", gotQuery)
+	}
+	if gotQuery["inputToken"] != "So11111111111111111111111111111111111111112" || gotQuery["outputToken"] != toToken.Address {
+		t.Fatalf("query tokens = %v", gotQuery)
+	}
+	if gotQuery["userAddress"] != testRecipient || gotQuery["receiverAddress"] != testSender {
+		t.Fatalf("query addresses = %v", gotQuery)
+	}
+	if gotQuery["solanaTxVersion"] != "v0" {
+		t.Fatalf("solanaTxVersion = %q", gotQuery["solanaTxVersion"])
+	}
+}
+
+func TestBuildSwapSolanaSourceInstructions(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(sampleSolanaQuote))
+	}))
+	defer srv.Close()
+
+	fromChain, toChain, fromToken, toToken := testSolanaChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL})
+	resp, warnings, err := p.BuildSwap(context.Background(), models.SwapBuildRequest{
+		QuoteRequest: models.QuoteRequest{Amount: "1", Slippage: 0.5, Sender: testRecipient, Recipient: testSender},
+		Provider:     "bungee",
+	}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("BuildSwap: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v", warnings)
+	}
+	if resp.Provider != "bungee" || resp.ProviderRequestID != "sol-best" || resp.Approval != nil {
+		t.Fatalf("resp = %+v", resp)
+	}
+	tx := resp.Transaction
+	if tx.Type != "solana" || tx.ChainID != fromChain.ID || tx.From != testRecipient {
+		t.Fatalf("tx = %+v", tx)
+	}
+	if len(tx.SolanaInstructions) != 2 || tx.SolanaInstructions[0].ProgramID != "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" {
+		t.Fatalf("instructions = %+v", tx.SolanaInstructions)
+	}
+	if tx.SolanaInstructions[0].Data != "AQIDBA==" || tx.SolanaInstructions[1].Data != "AQIDBA==" {
+		t.Fatalf("instruction data = %+v", tx.SolanaInstructions)
+	}
+	if len(tx.SolanaLookupTables) != 1 || tx.SolanaLookupTables[0] != "11111111111111111111111111111111" {
+		t.Fatalf("lookup tables = %+v", tx.SolanaLookupTables)
+	}
+	if tx.To != "" || tx.Data != "" {
+		t.Fatalf("unexpected data/to: %+v", tx)
+	}
+}
+
+func TestGetQuotesSolanaVersionedTransaction(t *testing.T) {
+	payload := strings.Repeat("A", 160)
+	body := strings.ReplaceAll(sampleSolanaQuote, `"kind": "svm_instructions",`, `"kind": "svm_versioned_tx",`)
+	body = strings.ReplaceAll(body, `"object": {
+            "chainId": 89999,
+            "data": {`, `"object": {
+            "chainId": 89999,
+            "data": "`+payload+`",
+            "ignored": {`)
+	if body == sampleSolanaQuote {
+		t.Fatal("fixture replacement failed")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	fromChain, toChain, fromToken, toToken := testSolanaChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL})
+	quotes, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "1", Sender: testRecipient, Recipient: testSender}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if len(quotes) != 1 || !quotes[0].Executable {
+		t.Fatalf("quotes = %+v", quotes)
+	}
+}
+
+func TestGetQuotesSolanaRejectsEVMTransactionKind(t *testing.T) {
+	body := strings.ReplaceAll(sampleSolanaQuote, `"kind": "svm_instructions",`, `"kind": "evm_tx",`)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	fromChain, toChain, fromToken, toToken := testSolanaChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL})
+	quotes, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "1", Sender: testRecipient, Recipient: testSender}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if len(quotes) != 1 || quotes[0].Executable {
+		t.Fatalf("quotes = %+v", quotes)
+	}
+	if len(quotes[0].Risk.Flags) == 0 || quotes[0].Risk.Flags[0] != "unsupported_transaction_kind" {
+		t.Fatalf("risk = %+v", quotes[0].Risk)
+	}
+}

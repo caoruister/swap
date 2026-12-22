@@ -139,3 +139,59 @@ func TestValidateSolanaTransaction(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateSolanaInstructions(t *testing.T) {
+	const chainID = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+	tx := models.TransactionPayload{
+		Type:    "solana",
+		ChainID: chainID,
+		From:    "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+		SolanaInstructions: []models.SolanaInstruction{
+			{
+				ProgramID: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+				Keys: []models.SolanaInstructionKey{
+					{Pubkey: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", IsSigner: true, IsWritable: true},
+				},
+				Data: "AQIDBA==",
+			},
+		},
+		SolanaLookupTables: []string{"11111111111111111111111111111111"},
+		SolanaSigners:      []string{strings.TrimSpace(strings.Repeat("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==", 1))},
+	}
+	// 64 zero bytes in base64.
+	tx.SolanaSigners[0] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+	if err := ValidateSolanaTransaction(tx, chainID); err != nil {
+		t.Fatalf("valid Solana instructions rejected: %v", err)
+	}
+	if err := ValidateSolanaInstructions(tx.SolanaInstructions, tx.SolanaLookupTables, nil); err != nil {
+		t.Fatalf("ValidateSolanaInstructions rejected valid payload: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		edit func(*models.TransactionPayload)
+		want string
+	}{
+		{"both data and instructions", func(tx *models.TransactionPayload) { tx.Data = "AAAA" }, "cannot both"},
+		{"bad encoding", func(tx *models.TransactionPayload) { tx.Encoding = "base64" }, "encoding"},
+		{"bad program id", func(tx *models.TransactionPayload) { tx.SolanaInstructions[0].ProgramID = "0x123" }, "program_id"},
+		{"bad key", func(tx *models.TransactionPayload) { tx.SolanaInstructions[0].Keys[0].Pubkey = "not-a-key" }, "pubkey"},
+		{"bad instruction data", func(tx *models.TransactionPayload) { tx.SolanaInstructions[0].Data = "not-base64!" }, "valid base64"},
+		{"bad lookup table", func(tx *models.TransactionPayload) { tx.SolanaLookupTables[0] = "bad" }, "lookup_tables"},
+		{"bad signer", func(tx *models.TransactionPayload) { tx.SolanaSigners[0] = "AAAA" }, "64 bytes"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			copy := tx
+			copy.SolanaInstructions = append([]models.SolanaInstruction(nil), tx.SolanaInstructions...)
+			copy.SolanaInstructions[0].Keys = append([]models.SolanaInstructionKey(nil), tx.SolanaInstructions[0].Keys...)
+			copy.SolanaLookupTables = append([]string(nil), tx.SolanaLookupTables...)
+			copy.SolanaSigners = append([]string(nil), tx.SolanaSigners...)
+			tc.edit(&copy)
+			err := ValidateSolanaTransaction(copy, chainID)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want substring %q", err, tc.want)
+			}
+		})
+	}
+}

@@ -286,3 +286,56 @@ func TestSwapBuildHandlerRejectsInvalidTransaction(t *testing.T) {
 		t.Fatalf("body = %s", w.Body.String())
 	}
 }
+
+func TestSwapBuildHandlerBungeeSolanaInstructions(t *testing.T) {
+	const solanaID = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+	withCrossChainAggregator(t, aggregator.NamedProvider{
+		Name: "bungee",
+		Provider: &stubSwapProvider{
+			name: "bungee",
+			response: models.SwapBuildResponse{
+				ProviderType: "crosschain",
+				AmountIn:     "1",
+				AmountOut:    "145",
+				AmountOutMin: "144",
+				Transaction: models.TransactionPayload{
+					Type:    "solana",
+					ChainID: solanaID,
+					From:    validSolanaRecipient,
+					SolanaInstructions: []models.SolanaInstruction{
+						{
+							ProgramID: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+							Keys: []models.SolanaInstructionKey{
+								{Pubkey: validSolanaRecipient, IsSigner: true, IsWritable: true},
+							},
+							Data: "AQIDBA==",
+						},
+					},
+				},
+			},
+		},
+	})
+	body := `{
+	  "from_chain_id":"` + solanaID + `",
+	  "to_chain_id":"eip155:42161",
+	  "from_token":"SOL",
+	  "to_token":"USDC",
+	  "amount":"1",
+	  "provider":"bungee",
+	  "sender":"` + validSolanaRecipient + `",
+	  "recipient":"` + validEvmSender + `"
+	}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(body))
+	w := httptest.NewRecorder()
+	swapBuildHandler(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var resp models.SwapBuildResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if resp.Provider != "bungee" || resp.Transaction.Type != "solana" || len(resp.Transaction.SolanaInstructions) != 1 {
+		t.Fatalf("resp = %+v", resp)
+	}
+}

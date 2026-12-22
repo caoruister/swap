@@ -154,6 +154,27 @@ func ValidateSolanaTransaction(tx models.TransactionPayload, expectedChainID str
 	if tx.To != "" && !isSolanaAddress(tx.To) {
 		return fmt.Errorf("to must be a valid Solana address")
 	}
+	if len(tx.SolanaInstructions) > 0 {
+		if strings.TrimSpace(tx.Data) != "" {
+			return fmt.Errorf("data and solana_instructions cannot both be set")
+		}
+		encoding := strings.ToLower(strings.TrimSpace(tx.Encoding))
+		if encoding != "" && encoding != "instructions" {
+			return fmt.Errorf("unsupported Solana transaction encoding %q", tx.Encoding)
+		}
+		if err := ValidateSolanaInstructions(tx.SolanaInstructions, tx.SolanaLookupTables, tx.SolanaSigners); err != nil {
+			return err
+		}
+		if v := strings.TrimSpace(tx.LastValidBlockHeight); v != "" {
+			if _, err := strconv.ParseUint(v, 10, 64); err != nil {
+				return fmt.Errorf("last_valid_block_height must be an unsigned integer")
+			}
+		}
+		return nil
+	}
+	if len(tx.SolanaLookupTables) > 0 || len(tx.SolanaSigners) > 0 {
+		return fmt.Errorf("solana_lookup_tables and solana_signers require solana_instructions")
+	}
 	encoding := strings.ToLower(strings.TrimSpace(tx.Encoding))
 	if encoding != "" && encoding != "base64" {
 		return fmt.Errorf("unsupported Solana transaction encoding %q", tx.Encoding)
@@ -175,6 +196,67 @@ func ValidateSolanaTransaction(tx models.TransactionPayload, expectedChainID str
 	if v := strings.TrimSpace(tx.LastValidBlockHeight); v != "" {
 		if _, err := strconv.ParseUint(v, 10, 64); err != nil {
 			return fmt.Errorf("last_valid_block_height must be an unsigned integer")
+		}
+	}
+	return nil
+}
+
+// ValidateSolanaInstructions checks a structured Solana instruction payload
+// before it is returned to the browser for compilation into a v0 transaction.
+func ValidateSolanaInstructions(instructions []models.SolanaInstruction, lookupTables []string, signers []string) error {
+	if len(instructions) == 0 {
+		return fmt.Errorf("at least one Solana instruction is required")
+	}
+	if len(instructions) > 64 {
+		return fmt.Errorf("Solana instruction count exceeds the limit")
+	}
+	totalData := 0
+	for i, ix := range instructions {
+		if !isSolanaAddress(ix.ProgramID) {
+			return fmt.Errorf("solana_instructions[%d].program_id must be a valid Solana address", i)
+		}
+		if len(ix.Keys) > 64 {
+			return fmt.Errorf("solana_instructions[%d] has too many account keys", i)
+		}
+		for j, key := range ix.Keys {
+			if !isSolanaAddress(key.Pubkey) {
+				return fmt.Errorf("solana_instructions[%d].keys[%d].pubkey must be a valid Solana address", i, j)
+			}
+		}
+		data := strings.TrimSpace(ix.Data)
+		if data == "" {
+			continue
+		}
+		raw, err := base64.StdEncoding.DecodeString(data)
+		if err != nil {
+			return fmt.Errorf("solana_instructions[%d].data must be valid base64: %w", i, err)
+		}
+		if len(raw) > 1232 {
+			return fmt.Errorf("solana_instructions[%d].data exceeds the transaction size limit", i)
+		}
+		totalData += len(raw)
+	}
+	if totalData > 2048 {
+		return fmt.Errorf("Solana instruction data exceeds the size limit")
+	}
+	if len(lookupTables) > 16 {
+		return fmt.Errorf("too many Solana lookup tables")
+	}
+	for i, table := range lookupTables {
+		if !isSolanaAddress(table) {
+			return fmt.Errorf("solana_lookup_tables[%d] must be a valid Solana address", i)
+		}
+	}
+	if len(signers) > 4 {
+		return fmt.Errorf("too many Solana signers")
+	}
+	for i, signer := range signers {
+		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(signer))
+		if err != nil {
+			return fmt.Errorf("solana_signers[%d] must be valid base64: %w", i, err)
+		}
+		if len(raw) != 64 {
+			return fmt.Errorf("solana_signers[%d] must decode to 64 bytes", i)
 		}
 	}
 	return nil

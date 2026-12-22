@@ -123,6 +123,18 @@ export interface ErrorResponse {
   warnings?: string[];
 }
 
+export interface SolanaInstructionKey {
+  pubkey: string;
+  is_signer: boolean;
+  is_writable: boolean;
+}
+
+export interface SolanaInstruction {
+  program_id: string;
+  keys: SolanaInstructionKey[];
+  data: string;
+}
+
 export interface TransactionPayload {
   type?: string;
   chain_id?: string;
@@ -136,6 +148,9 @@ export interface TransactionPayload {
   gas_price?: string;
   max_fee_per_gas?: string;
   max_priority_fee_per_gas?: string;
+  solana_instructions?: SolanaInstruction[];
+  solana_lookup_tables?: string[];
+  solana_signers?: string[];
   raw?: unknown;
 }
 
