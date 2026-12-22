@@ -42,6 +42,8 @@ internal/
   tracking/                  swap record store (memory/JSON file) + status service
   providers/crosschain/lifi/   LI.FI quote, transaction and status adapter
   providers/crosschain/rango/  Rango Basic API quote, swap and status adapter
+  providers/crosschain/bungee/ Bungee (Socket Swap V3) quote, swap and status adapter
+  providers/crosschain/relay/  Relay v3 quote, step-building and status adapter
   providers/dex/jupiter/       Jupiter Solana quote, swap and status adapter
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
@@ -54,7 +56,9 @@ frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind
 
 The cross-chain providers are registered by `cmd/httpapi/crosschain_hub.go` at
 startup. LI.FI is enabled by default; Rango is added when `SWAP_RANGO_API_KEY`
-is configured (or when listed in `SWAP_CROSSCHAIN_PROVIDERS`).
+is configured, Bungee when `SWAP_BUNGEE_API_KEY` or `SWAP_BUNGEE_AFFILIATE` is
+configured, and Relay when `SWAP_RELAY_API_KEY` is configured (or providers can
+be listed explicitly in `SWAP_CROSSCHAIN_PROVIDERS`).
 `SWAP_CROSSCHAIN_PROVIDERS=none` disables all cross-chain providers.
 
 Same-chain Solana support is registered by `cmd/httpapi/dex_hub.go`. Jupiter is
@@ -77,6 +81,18 @@ include a transaction payload; `/v1/swap/build` calls `/basic/swap` with
 `disableEstimate=true` to construct it. The raw Rango `requestId` is preserved
 as `provider_request_id` so `/basic/status` can poll it later.
 
+Bungee maps Socket Swap V3 routes (EVM source/destination): the best route by
+output amount becomes a normalized quote with gas/protocol fees, ETA, approval
+target and an `evm_tx` payload. `/v1/swap/build` re-quotes, builds the ERC20
+approval transaction when needed and returns the swap transaction; the Socket
+`quoteId` is preserved as `provider_request_id` for `/v3/swap/status` polling.
+
+Relay v3 maps `details.currencyIn/currencyOut`, fees, ETA and quote steps.
+`approve` and `deposit`/`swap` transaction steps become the optional approval
+and main transaction; signature-based steps are marked non-executable and
+rejected during build. Relay's `requestId` is preserved as
+`provider_request_id` for `/intents/status/v3` polling.
+
 ## Unified quote flow
 
 1. Client calls `POST /v1/quotes` with chain ids, token symbol/address, decimal
@@ -92,9 +108,10 @@ as `provider_request_id` so `/basic/status` can poll it later.
    registry. Sorting compares normalized outputs; mock quotes are marked
    `executable: false`.
 4. Cross-chain requests go through `internal/aggregator.CrossChainAggregator`,
-   which fans out to the configured providers (LI.FI by default, Rango when
-   `SWAP_RANGO_API_KEY` is set). If no provider is configured the response is
-   `200` with an empty quote list and an explanatory warning.
+   which fans out to the configured providers (LI.FI by default, Rango, Bungee
+   and Relay when their credentials are configured). If no provider is
+   configured the response is `200` with an empty quote list and an explanatory
+   warning.
 5. For executable quotes, the client calls `POST /v1/swap/build` with the
    selected provider and real sender/recipient. The handler validates the
    request (source chain family, destination address family, amount/slippage).
@@ -121,9 +138,11 @@ as `provider_request_id` so `/basic/status` can poll it later.
    `SWAP_TRACKING_FILE`). `GET /v1/swap/status` maps LI.FI `/v1/status`, Rango
    `/basic/status` and Solana RPC `getSignatureStatuses` into a normalized
    lifecycle (`not_found`, `pending`, `done`, `failed`, `unknown`), preserving
-   source/destination tx details, explorer links and diagnosis URLs. Active
-   records are polled until final or until the bounded retry window; failures
-   stop polling and surface recovery details.
+   source/destination tx details, explorer links and diagnosis URLs. Bungee
+   status uses Socket `/v3/swap/status` and Relay uses `/intents/status/v3`,
+   both keyed by `provider_request_id`. Active records are polled until final or
+   until the bounded retry window; failures stop polling and surface recovery
+   details.
 9. `GET /v1/swap/history?address=...` returns recent records for the connected
    wallet address (the UI queries both connected EVM and Solana addresses).
    Records contain public addresses, hashes and route metadata only.
@@ -180,7 +199,7 @@ as `provider_request_id` so `/basic/status` can poll it later.
 
 ## Planned modules (not yet implemented)
 
-- `internal/providers/crosschain/relay`, `bungee`, `thorchain`, `chainflip` — future cross-chain providers
+- `internal/providers/crosschain/thorchain`, `chainflip` — future native-asset cross-chain providers
 - `internal/routing`
 - Bitcoin wallet signing and WalletConnect support for wallet execution
 - Server-side authentication/retention policies for shared history deployments

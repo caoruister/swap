@@ -7,7 +7,7 @@ This runbook covers the V1.0 single-host deployment using Docker Compose and Cad
 - Docker Engine with Compose v2 and outbound HTTPS access to provider APIs.
 - A host with ports `80` and `443` available (TCP; UDP `443` for HTTP/3).
 - DNS A/AAAA record for `SWAP_DOMAIN` pointing at the host.
-- Provider credentials: DEX API keys and optional cross-chain keys (LI.FI, Rango). Jupiter runs on the public lite API by default; set `SWAP_JUPITER_API_KEY` and `SWAP_JUPITER_RPC_URL` for dedicated limits in production.
+- Provider credentials: DEX API keys and optional cross-chain keys (LI.FI, Rango, Bungee/Socket, Relay). Jupiter runs on the public lite API by default; set `SWAP_JUPITER_API_KEY` and `SWAP_JUPITER_RPC_URL` for dedicated limits in production.
 - Optional: an email address for Let's Encrypt if you add it to the Caddy global options.
 
 ## First deploy
@@ -41,7 +41,7 @@ curl -sSI https://$SWAP_DOMAIN/metrics | head -n 1   # expect 404
 
 Expected:
 
-- `/api/v1/config` shows the intended providers, integrator fee and rate limit.
+- `/api/v1/config` shows the intended providers (including `bungee` and `relay` when configured), integrator fee and rate limit.
 - `/robots.txt` and `/sitemap.xml` contain `NEXT_PUBLIC_SITE_URL` (not `localhost`).
 - Security headers are present and `X-Powered-By` is absent.
 - External `/metrics` returns `404`. Scrape metrics from the Docker network, for example:
@@ -61,7 +61,7 @@ Before announcing the deployment, run a small real-value swap through the UI:
 4. Verify wallet prompts show the expected source chain, approval target and swap contract.
 5. Confirm the source transaction is shown in Recent swaps and status advances to Completed with source/destination explorer links.
 6. Refresh the page and reconnect the wallet; confirm the swap history persists from `/v1/swap/history`.
-7. Repeat for a second provider/route if enabled (LI.FI and Rango) and verify Rango records include `provider_request_id`.
+7. Repeat for a second provider/route if enabled (LI.FI, Rango, Bungee or Relay) and verify Rango/Bungee/Relay records include `provider_request_id`.
 8. Connect a funded Solana wallet, run a small Jupiter same-chain swap (for example SOL → USDC) and a small LI.FI Solana-source cross-chain swap (for example SOL → Arbitrum USDC); verify the wallet signs the versioned transaction, the Solana RPC confirms it, and Recent swaps shows source/destination tracking with a Solscan link.
 9. Verify rate limiting returns `429` with `Retry-After` after the configured threshold from a test client.
 10. Check `/metrics` internally for request counts, 5xx responses, rate-limit count and tracking record count.

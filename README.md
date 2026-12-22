@@ -265,7 +265,7 @@ The HTTP backend exposes a chain-aware API that is the foundation for the Web UI
 - `POST /v1/quotes` — unified quote request and normalized quote response.
 - `POST /v1/swap/build` — build an executable transaction (and optional ERC20 approval) for a selected quote provider. Supports EVM cross-chain providers, Solana-source LI.FI cross-chain routes and Jupiter Solana same-chain swaps.
 - `POST /v1/swap/track` — register a broadcast swap for status tracking and wallet history.
-- `GET /v1/swap/status` — normalized status from the selected provider (LI.FI, Rango or Jupiter).
+- `GET /v1/swap/status` — normalized status from the selected provider (LI.FI, Rango, Bungee, Relay or Jupiter).
 - `GET /v1/swap/history?address=0x...` — recent tracked swaps for a sender address.
 - `GET /v1/config` — public non-secret platform configuration (providers, fee settings, limits).
 - `GET /metrics` — Prometheus text metrics for monitoring (disable with `SWAP_METRICS_ENABLED=0`).
@@ -292,13 +292,13 @@ Response highlights:
 - `quotes[]` — normalized decimal `amount_in`/`amount_out` plus `amount_in_base_units`/`amount_out_base_units`, USD values, fee breakdown, `eta_seconds`, route steps, risk assessment, expiry and raw provider payload.
 - `best_quote_id` — best **executable** quote after sorting by output amount.
 - Mock provider quotes are marked `provider_type: "mock"` and `executable: false` with a risk flag; they are never selected as `best_quote_id`.
-- Cross-chain requests are routed through the cross-chain aggregator. LI.FI is enabled by default; Rango is added automatically when `SWAP_RANGO_API_KEY` is set (or list it explicitly). If no provider is configured the response is `200` with an empty `quotes` list and a warning.
+- Cross-chain requests are routed through the cross-chain aggregator. LI.FI is enabled by default; Rango, Bungee and Relay are added automatically when their credentials are configured (or list them explicitly). If no provider is configured the response is `200` with an empty `quotes` list and a warning.
 
 ### LI.FI cross-chain quotes
 
 LI.FI is enabled by default (`SWAP_CROSSCHAIN_PROVIDERS=lifi`). Configuration:
 
-- `SWAP_CROSSCHAIN_PROVIDERS=lifi` — comma-separated cross-chain providers (`lifi`, `rango`); set to `none` to disable. Default: `lifi` (+ `rango` when `SWAP_RANGO_API_KEY` is set).
+- `SWAP_CROSSCHAIN_PROVIDERS=lifi` — comma-separated cross-chain providers (`lifi`, `rango`, `bungee`, `relay`); set to `none` to disable. Default: `lifi` (+ `rango` when `SWAP_RANGO_API_KEY` is set, `bungee` when `SWAP_BUNGEE_API_KEY`/`SWAP_BUNGEE_AFFILIATE` is set, `relay` when `SWAP_RELAY_API_KEY` is set).
 - `SWAP_LIFI_BASE_URL=https://li.quest` — LI.FI API base URL.
 - `SWAP_LIFI_API_KEY=<key>` — optional `x-lifi-api-key` header (LI.FI Partner Portal).
 - `SWAP_LIFI_INTEGRATOR=<name>` — integrator identifier sent to LI.FI.
@@ -336,6 +336,31 @@ Rango uses the Basic API (`GET https://api.rango.exchange/basic/quote`) and requ
 
 Rango quotes include normalized output, ETA, route steps, price impact and fee USD. The Basic `/basic/quote` response does not include a transaction payload; `/v1/swap/build` calls `/basic/swap` (with `disableEstimate=true`) to construct the transaction. Optional live smoke test: `SWAP_LIVE_SMOKE=1 SWAP_RANGO_API_KEY=<key> go test ./internal/providers/crosschain/rango -run TestLiveQuote -v`.
 
+### Bungee (Socket Swap V3) cross-chain quotes
+
+Bungee uses the Socket Swap V3 API (`GET /v3/swap/quote`, `GET /v3/swap/status`). It currently supports EVM source and destination chains. The public endpoint works without credentials for testing; production should use the dedicated backend with an API key and affiliate ID.
+
+- `SWAP_CROSSCHAIN_PROVIDERS=bungee` — enable explicitly, or auto-enable by setting `SWAP_BUNGEE_API_KEY` / `SWAP_BUNGEE_AFFILIATE`.
+- `SWAP_BUNGEE_BASE_URL=https://public-backend.socket.tech` — public test endpoint; use `https://dedicated-backend.socket.tech` in production.
+- `SWAP_BUNGEE_API_KEY=<key>` — sent as `x-api-key` (dedicated backend).
+- `SWAP_BUNGEE_AFFILIATE=<id>` — sent as `affiliate` header.
+- `SWAP_BUNGEE_FEE_TAKER_ADDRESS=0x...` — fee recipient for Socket integrator fees.
+- `SWAP_BUNGEE_FEE_BPS=20` — integrator fee in basis points (20 = 0.2%); requires fee taker address. Request `integrator_fee` overrides when permitted.
+- `SWAP_BUNGEE_TIMEOUT_MS=20000` — request timeout.
+
+Bungee routes include normalized output/minimum received, ETA, fees, approval target and EVM transaction payload. `/v1/swap/build` re-quotes and builds the selected Socket route's approval/swap transactions; `provider_request_id` carries the Socket `quoteId` for status polling. Optional live smoke test: `SWAP_LIVE_SMOKE=1 go test ./internal/providers/crosschain/bungee -run TestLiveQuote -v`.
+
+### Relay v3 cross-chain quotes
+
+Relay uses `POST https://api.relay.link/quote/v3` and `GET /intents/status/v3`. Relay v3 requires an API key on every quote request and currently supports EVM source/destination chains in this integration.
+
+- `SWAP_CROSSCHAIN_PROVIDERS=relay` — enable explicitly, or auto-enable by setting `SWAP_RELAY_API_KEY`.
+- `SWAP_RELAY_API_KEY=<key>` — required; sent as `x-api-key` header.
+- `SWAP_RELAY_BASE_URL=https://api.relay.link` — Relay API base URL.
+- `SWAP_RELAY_TIMEOUT_MS=20000` — request timeout.
+
+Relay quotes map `details.currencyIn/currencyOut`, fees, ETA and transaction steps. Standard `approve` → `deposit`/`swap` flows are supported; signature-based steps are marked non-executable and rejected at build time. `/v1/swap/build` returns the approval (when present) plus swap transaction and stores Relay `requestId` in `provider_request_id` for status tracking.
+
 ### Jupiter Solana same-chain quotes
 
 Jupiter aggregates Solana DEX liquidity through `GET /swap/v1/quote` and builds serialized Solana transactions through `POST /swap/v1/swap`. Native SOL is mapped automatically to wrapped SOL (`So11111111111111111111111111111111111111112`), and `wrapAndUnwrapSol` is enabled when building. Configuration:
@@ -365,7 +390,7 @@ Jupiter quotes include normalized output and minimum received amounts, USD outpu
 
 ### Swap execution (`POST /v1/swap/build`)
 
-The build endpoint re-quotes the selected provider with the real sender/recipient, validates the returned transaction and returns the payload for wallet signing. EVM source chains are supported for LI.FI/Rango cross-chain swaps; Solana source chains are supported for LI.FI cross-chain swaps and Jupiter same-chain swaps. In the Web UI, the caller connects an injected EIP-1193 wallet for EVM routes (switch network, optional approval, send swap) or an injected Solana wallet such as Phantom for Solana-source routes, then signs the serialized `VersionedTransaction`.
+The build endpoint re-quotes the selected provider with the real sender/recipient, validates the returned transaction and returns the payload for wallet signing. EVM source chains are supported for LI.FI/Rango/Bungee/Relay cross-chain swaps; Solana source chains are supported for LI.FI cross-chain swaps and Jupiter same-chain swaps. In the Web UI, the caller connects an injected EIP-1193 wallet for EVM routes (switch network, optional approval, send swap) or an injected Solana wallet such as Phantom for Solana-source routes, then signs the serialized `VersionedTransaction`.
 
 ```bash
 curl -s http://127.0.0.1:8081/v1/swap/build \
@@ -388,7 +413,7 @@ Response highlights:
 - `transaction` — unsigned EVM transaction (`to`, `value`, `data`, optional gas fields, `chain_id`) or a Solana transaction (`type: "solana"`, base64 `data` under `encoding: "base64"`, optional `last_valid_block_height`).
 - `approval` — present for ERC20 source tokens when the provider requires an allowance; contains `token`, `spender` and an approval `transaction`.
 - `amount_out_min` — minimum received after slippage.
-- Execution scope: EVM source chains (LI.FI/Rango), Solana-source cross-chain swaps (LI.FI) and Solana same-chain swaps (Jupiter). Solana same-chain swaps currently send output to the connected sender wallet, so `recipient` must match `sender` (or be omitted); Bitcoin signing and WalletConnect are tracked for later milestones.
+- Execution scope: EVM source chains (LI.FI/Rango/Bungee/Relay), Solana-source cross-chain swaps (LI.FI) and Solana same-chain swaps (Jupiter). Solana same-chain swaps currently send output to the connected sender wallet, so `recipient` must match `sender` (or be omitted); Bitcoin signing and WalletConnect are tracked for later milestones.
 
 ### Swap tracking and history (V0.4)
 
@@ -396,6 +421,8 @@ After a swap transaction is confirmed on the source chain, the Web UI registers 
 
 - **LI.FI**: `GET /v1/status?txHash=...&fromChain=...&toChain=...&bridge=...`; a `404`/`NOT_FOUND` response is treated as `not_found`, not a failure.
 - **Rango**: `GET /basic/status?requestId=...&txId=...&apiKey=...`; the raw Rango `requestId` from `/basic/swap` is stored as `provider_request_id` on the build response and tracking record.
+- **Bungee**: `GET /v3/swap/status?quoteId=...` maps `PENDING`/`IN_PROGRESS`/`REFUNDING` to `pending`, `COMPLETED` to `done`, and `FAILED`/`EXPIRED`/`REFUNDED`/`REFUND_FAILED` to `failed`; the Socket `quoteId` is stored as `provider_request_id`.
+- **Relay**: `GET /intents/status/v3?requestId=...` maps `waiting`/`depositing`/`pending`/`submitted` to `pending`, `success` to `done`, `refund` to `failed`, and non-final `failure` to `pending` until a refund failure is reported.
 - **Jupiter**: Solana JSON-RPC `getSignatureStatuses` maps `processed` to `pending`, `confirmed`/`finalized` to `done` and `err` to `failed`; unknown signatures return `not_found`.
 - **History**: records are stored by sender address. Set `SWAP_TRACKING_FILE=/path/to/tracking.json` for file-backed persistence across restarts; leave empty for in-memory storage. Docker Compose sets `/var/lib/swap/tracking.json` on the `swap-tracking` named volume. History contains public wallet addresses and transaction hashes; no private keys or signatures are stored.
 
@@ -451,7 +478,7 @@ Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIF
 
 ## Web Frontend (Next.js)
 
-The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), non-custodial transaction execution for cross-chain quotes (LI.FI and Rango, including Solana-source LI.FI routes) and Jupiter Solana same-chain swaps, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
+The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), non-custodial transaction execution for cross-chain quotes (LI.FI, Rango, Bungee and Relay, including Solana-source LI.FI routes) and Jupiter Solana same-chain swaps, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
 
 Local run:
 

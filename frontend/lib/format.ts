@@ -71,6 +71,8 @@ export function providerLabel(provider: string): string {
     openocean: "OpenOcean",
     odos: "Odos",
     jupiter: "Jupiter",
+    bungee: "Bungee",
+    relay: "Relay",
     MockHTTP: "Mock (demo)",
     mock: "Mock (demo)",
   };

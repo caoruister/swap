@@ -6,14 +6,17 @@ import (
 	"strings"
 
 	"github.com/lfaoro/swap/internal/aggregator"
+	"github.com/lfaoro/swap/internal/providers/crosschain/bungee"
 	"github.com/lfaoro/swap/internal/providers/crosschain/lifi"
 	"github.com/lfaoro/swap/internal/providers/crosschain/rango"
+	"github.com/lfaoro/swap/internal/providers/crosschain/relay"
 )
 
 // newCrossChainAggregatorFromEnv builds the configured cross-chain provider set.
-// LI.FI is enabled by default; Rango is added automatically when
-// SWAP_RANGO_API_KEY is set. Set SWAP_CROSSCHAIN_PROVIDERS=none to disable all
-// providers or provide a comma-separated list (supported: lifi, rango).
+// LI.FI is enabled by default; Rango, Bungee and Relay are added automatically
+// when their credentials are configured. Set SWAP_CROSSCHAIN_PROVIDERS=none to
+// disable all providers or provide a comma-separated list
+// (supported: lifi, rango, bungee, relay).
 func newCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 	raw := strings.ToLower(strings.TrimSpace(os.Getenv("SWAP_CROSSCHAIN_PROVIDERS")))
 	switch raw {
@@ -25,8 +28,16 @@ func newCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 	names := []string{"lifi"}
 	if raw != "" {
 		names = parseProviderList(raw)
-	} else if strings.TrimSpace(os.Getenv("SWAP_RANGO_API_KEY")) != "" {
-		names = append(names, "rango")
+	} else {
+		if strings.TrimSpace(os.Getenv("SWAP_RANGO_API_KEY")) != "" {
+			names = append(names, "rango")
+		}
+		if strings.TrimSpace(os.Getenv("SWAP_BUNGEE_API_KEY")) != "" || strings.TrimSpace(os.Getenv("SWAP_BUNGEE_AFFILIATE")) != "" {
+			names = append(names, "bungee")
+		}
+		if strings.TrimSpace(os.Getenv("SWAP_RELAY_API_KEY")) != "" {
+			names = append(names, "relay")
+		}
 	}
 	providers := make([]aggregator.NamedProvider, 0, len(names))
 	for _, name := range names {
@@ -40,6 +51,21 @@ func newCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 			providers = append(providers, aggregator.NamedProvider{
 				Name:     "rango",
 				Provider: rango.New(rango.ConfigFromEnv()),
+			})
+		case "bungee":
+			providers = append(providers, aggregator.NamedProvider{
+				Name:     "bungee",
+				Provider: bungee.New(bungee.ConfigFromEnv()),
+			})
+		case "relay":
+			cfg := relay.ConfigFromEnv()
+			if strings.TrimSpace(cfg.APIKey) == "" {
+				log.Printf("relay requires SWAP_RELAY_API_KEY; skipping")
+				continue
+			}
+			providers = append(providers, aggregator.NamedProvider{
+				Name:     "relay",
+				Provider: relay.New(cfg),
 			})
 		default:
 			log.Printf("unknown cross-chain provider %q; skipping", name)

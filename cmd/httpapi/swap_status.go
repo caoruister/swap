@@ -48,6 +48,15 @@ func trackingProviderConfigured(name string) bool {
 	return false
 }
 
+func requiresProviderRequestID(provider string) bool {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "rango", "bungee", "relay":
+		return true
+	default:
+		return false
+	}
+}
+
 func swapTrackHandler(w http.ResponseWriter, r *http.Request) {
 	reqID := newRequestID()
 	w.Header().Set("X-Request-Id", reqID)
@@ -108,8 +117,8 @@ func swapTrackHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("recipient must be a valid %s address", toChain.Family))
 		return
 	}
-	if provider == "rango" && strings.TrimSpace(req.ProviderRequestID) == "" {
-		writeJSONError(w, http.StatusBadRequest, "provider_request_id is required for rango status tracking")
+	if requiresProviderRequestID(provider) && strings.TrimSpace(req.ProviderRequestID) == "" {
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("provider_request_id is required for %s status tracking", provider))
 		return
 	}
 	if trackingService == nil {
@@ -164,8 +173,8 @@ func swapStatusHandler(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "tx_hash is required")
 			return
 		}
-		if req.Provider == "rango" && req.ProviderRequestID == "" {
-			writeJSONError(w, http.StatusBadRequest, "provider_request_id is required for rango status tracking")
+		if requiresProviderRequestID(req.Provider) && req.ProviderRequestID == "" {
+			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("provider_request_id is required for %s status tracking", req.Provider))
 			return
 		}
 	} else if req.Provider != "" && !trackingProviderConfigured(req.Provider) {

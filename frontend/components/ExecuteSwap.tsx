@@ -91,6 +91,8 @@ export default function ExecuteSwap({
   const providerSupported =
     quote.provider === "lifi" ||
     quote.provider === "rango" ||
+    quote.provider === "bungee" ||
+    quote.provider === "relay" ||
     isJupiterSwap;
   const sourceSupported = isJupiterSwap
     ? isSolanaSource && toChain.family === "solana" && sameChain
@@ -311,7 +313,7 @@ export default function ExecuteSwap({
 
       {!providerSupported ? (
         <p className="mt-2 text-[11px] text-slate-500">
-          Wallet execution is available for cross-chain provider quotes (LI.FI and Rango) and Jupiter Solana swaps.
+          Wallet execution is available for cross-chain provider quotes (LI.FI, Rango, Bungee and Relay) and Jupiter Solana swaps.
         </p>
       ) : null}
       {!sourceSupported ? (

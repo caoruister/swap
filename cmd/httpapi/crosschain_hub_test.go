@@ -6,6 +6,9 @@ func TestNewCrossChainAggregatorFromEnv(t *testing.T) {
 	t.Run("default enables lifi", func(t *testing.T) {
 		t.Setenv("SWAP_CROSSCHAIN_PROVIDERS", "")
 		t.Setenv("SWAP_RANGO_API_KEY", "")
+		t.Setenv("SWAP_BUNGEE_API_KEY", "")
+		t.Setenv("SWAP_BUNGEE_AFFILIATE", "")
+		t.Setenv("SWAP_RELAY_API_KEY", "")
 		a := newCrossChainAggregatorFromEnv()
 		names := a.Providers()
 		if len(names) != 1 || names[0] != "lifi" {
@@ -16,10 +19,45 @@ func TestNewCrossChainAggregatorFromEnv(t *testing.T) {
 	t.Run("rango auto-enabled when api key set", func(t *testing.T) {
 		t.Setenv("SWAP_CROSSCHAIN_PROVIDERS", "")
 		t.Setenv("SWAP_RANGO_API_KEY", "test-key")
+		t.Setenv("SWAP_BUNGEE_API_KEY", "")
+		t.Setenv("SWAP_BUNGEE_AFFILIATE", "")
+		t.Setenv("SWAP_RELAY_API_KEY", "")
 		a := newCrossChainAggregatorFromEnv()
 		names := a.Providers()
 		if len(names) != 2 || names[0] != "lifi" || names[1] != "rango" {
 			t.Fatalf("providers = %v, want [lifi rango]", names)
+		}
+	})
+
+	t.Run("bungee and relay auto-enabled with credentials", func(t *testing.T) {
+		t.Setenv("SWAP_CROSSCHAIN_PROVIDERS", "")
+		t.Setenv("SWAP_RANGO_API_KEY", "")
+		t.Setenv("SWAP_BUNGEE_AFFILIATE", "swap-test")
+		t.Setenv("SWAP_RELAY_API_KEY", "relay-key")
+		a := newCrossChainAggregatorFromEnv()
+		names := a.Providers()
+		if len(names) != 3 || names[0] != "lifi" || names[1] != "bungee" || names[2] != "relay" {
+			t.Fatalf("providers = %v, want [lifi bungee relay]", names)
+		}
+	})
+
+	t.Run("explicit all providers", func(t *testing.T) {
+		t.Setenv("SWAP_CROSSCHAIN_PROVIDERS", "lifi,rango,bungee,relay")
+		t.Setenv("SWAP_RELAY_API_KEY", "relay-key")
+		a := newCrossChainAggregatorFromEnv()
+		names := a.Providers()
+		if len(names) != 4 || names[0] != "lifi" || names[1] != "rango" || names[2] != "bungee" || names[3] != "relay" {
+			t.Fatalf("providers = %v, want [lifi rango bungee relay]", names)
+		}
+	})
+
+	t.Run("relay skipped without api key", func(t *testing.T) {
+		t.Setenv("SWAP_CROSSCHAIN_PROVIDERS", "lifi,relay")
+		t.Setenv("SWAP_RELAY_API_KEY", "")
+		a := newCrossChainAggregatorFromEnv()
+		names := a.Providers()
+		if len(names) != 1 || names[0] != "lifi" {
+			t.Fatalf("providers = %v, want [lifi]", names)
 		}
 	})
 

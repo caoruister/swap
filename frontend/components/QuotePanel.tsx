@@ -339,7 +339,7 @@ export default function QuotePanel({
             <p className="mx-auto mt-1.5 max-w-xs text-xs leading-relaxed text-slate-500">
               {response
                 ? "Try a different amount, token, or network pair."
-                : "Enter an amount and select Get Quotes to compare live routes from LI.FI, Rango, Jupiter and DEX aggregators."}
+                : "Enter an amount and select Get Quotes to compare live routes from LI.FI, Rango, Bungee, Relay, Jupiter and DEX aggregators."}
             </p>
           </div>
         ) : null}
