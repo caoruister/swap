@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/lfaoro/swap/internal/chains"
 	"github.com/lfaoro/swap/internal/models"
@@ -143,10 +144,34 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var selectedQuote *models.Quote
+	if quoteID := strings.TrimSpace(req.QuoteID); quoteID != "" {
+		cached, ok := quoteCacheStore.Get(quoteID)
+		if !ok {
+			writeJSONError(w, http.StatusBadRequest, "quote_id is unknown or expired; refresh quotes and try again")
+			return
+		}
+		if !strings.EqualFold(cached.Provider, providerName) {
+			writeJSONError(w, http.StatusBadRequest, "provider does not match the selected quote")
+			return
+		}
+		if cached.FromChainID != fromChain.ID || cached.ToChainID != toChain.ID {
+			writeJSONError(w, http.StatusBadRequest, "quote does not match the requested chains")
+			return
+		}
+		if !strings.EqualFold(cached.FromToken.Address, fromToken.Address) || !strings.EqualFold(cached.ToToken.Address, toToken.Address) {
+			writeJSONError(w, http.StatusBadRequest, "quote does not match the requested tokens")
+			return
+		}
+		selectedQuote = &cached
+	}
+
 	var resp models.SwapBuildResponse
 	var warnings []string
 	if useJupiter {
+		start := time.Now()
 		resp, warnings, err = jupiterProvider.BuildSwap(ctx, req, fromChain, toChain, fromToken, toToken)
+		appMetrics.ObserveProvider("jupiter", "build", time.Since(start), err)
 	} else {
 		resp, warnings, err = crossChainAggregator.BuildSwap(ctx, providerName, req, fromChain, toChain, fromToken, toToken)
 	}
@@ -174,6 +199,34 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 			Warnings: uniqueStrings(warnings),
 		})
 		return
+	}
+	if !strings.EqualFold(resp.Provider, providerName) {
+		writeJSON(w, http.StatusBadGateway, models.ErrorResponse{
+			Error:    fmt.Sprintf("provider response mismatch: requested %s but got %s", providerName, resp.Provider),
+			Warnings: uniqueStrings(warnings),
+		})
+		return
+	}
+	if selectedQuote != nil {
+		if resp.FromChainID != selectedQuote.FromChainID || resp.ToChainID != selectedQuote.ToChainID {
+			writeJSON(w, http.StatusBadGateway, models.ErrorResponse{
+				Error:    "provider returned a transaction for a different route than the selected quote",
+				Warnings: uniqueStrings(warnings),
+			})
+			return
+		}
+		if selectedMin := strings.TrimSpace(selectedQuote.AmountOutMin); selectedMin != "" {
+			builtMin := strings.TrimSpace(resp.AmountOutMin)
+			if builtMin == "" {
+				writeJSONError(w, http.StatusConflict, "re-quoted route did not return a minimum output; refresh quotes and try again")
+				return
+			}
+			cmp, err := pricing.Compare(builtMin, selectedMin)
+			if err != nil || cmp < 0 {
+				writeJSONError(w, http.StatusConflict, fmt.Sprintf("re-quoted route is worse than the selected quote (min %s < %s); refresh quotes and try again", builtMin, selectedMin))
+				return
+			}
+		}
 	}
 	resp.Risk = risk.EvaluateBuild(resp, req)
 	resp.RequestID = reqID

@@ -20,26 +20,51 @@ type routeKey struct {
 	path   string
 }
 
+type providerKey struct {
+	provider  string
+	operation string
+	outcome   string
+}
+
+type providerOpKey struct {
+	provider  string
+	operation string
+}
+
+// ProviderStats summarizes observed provider calls for one operation.
+type ProviderStats struct {
+	Requests      uint64  `json:"requests"`
+	Errors        uint64  `json:"errors"`
+	DurationSum   float64 `json:"duration_sum_seconds"`
+	DurationCount uint64  `json:"duration_count"`
+}
+
 // Registry stores counters and duration summaries.
 type Registry struct {
-	mu            sync.Mutex
-	start         time.Time
-	now           func() time.Time
-	requests      map[httpKey]uint64
-	durationSum   map[routeKey]float64
-	durationCount map[routeKey]uint64
-	rateLimited   uint64
+	mu                    sync.Mutex
+	start                 time.Time
+	now                   func() time.Time
+	requests              map[httpKey]uint64
+	durationSum           map[routeKey]float64
+	durationCount         map[routeKey]uint64
+	providerRequests      map[providerKey]uint64
+	providerDurationSum   map[providerOpKey]float64
+	providerDurationCount map[providerOpKey]uint64
+	rateLimited           uint64
 }
 
 // New returns an empty registry.
 func New() *Registry {
 	now := time.Now
 	return &Registry{
-		start:         now(),
-		now:           now,
-		requests:      make(map[httpKey]uint64),
-		durationSum:   make(map[routeKey]float64),
-		durationCount: make(map[routeKey]uint64),
+		start:                 now(),
+		now:                   now,
+		requests:              make(map[httpKey]uint64),
+		durationSum:           make(map[routeKey]float64),
+		durationCount:         make(map[routeKey]uint64),
+		providerRequests:      make(map[providerKey]uint64),
+		providerDurationSum:   make(map[providerOpKey]float64),
+		providerDurationCount: make(map[providerOpKey]uint64),
 	}
 }
 
@@ -64,6 +89,67 @@ func (r *Registry) IncRateLimited() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.rateLimited++
+}
+
+// ObserveProvider records one completed provider operation.
+func (r *Registry) ObserveProvider(provider, operation string, duration time.Duration, err error) {
+	if r == nil {
+		return
+	}
+	provider = strings.TrimSpace(provider)
+	operation = strings.TrimSpace(operation)
+	if provider == "" || operation == "" {
+		return
+	}
+	outcome := "ok"
+	if err != nil {
+		outcome = "error"
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.providerRequests[providerKey{provider: provider, operation: operation, outcome: outcome}]++
+	key := providerOpKey{provider: provider, operation: operation}
+	r.providerDurationSum[key] += duration.Seconds()
+	r.providerDurationCount[key]++
+}
+
+// ProviderStats returns a snapshot of provider operation counters.
+func (r *Registry) ProviderStats() map[string]map[string]ProviderStats {
+	result := make(map[string]map[string]ProviderStats)
+	if r == nil {
+		return result
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	values := make(map[string]map[string]*ProviderStats)
+	get := func(provider, operation string) *ProviderStats {
+		if values[provider] == nil {
+			values[provider] = make(map[string]*ProviderStats)
+		}
+		if values[provider][operation] == nil {
+			values[provider][operation] = &ProviderStats{}
+		}
+		return values[provider][operation]
+	}
+	for key, count := range r.providerRequests {
+		stats := get(key.provider, key.operation)
+		stats.Requests += count
+		if key.outcome == "error" {
+			stats.Errors += count
+		}
+	}
+	for key, sum := range r.providerDurationSum {
+		stats := get(key.provider, key.operation)
+		stats.DurationSum = sum
+		stats.DurationCount = r.providerDurationCount[key]
+	}
+	for provider, operations := range values {
+		result[provider] = make(map[string]ProviderStats, len(operations))
+		for operation, stats := range operations {
+			result[provider][operation] = *stats
+		}
+	}
+	return result
 }
 
 // Render returns metrics in Prometheus text exposition format.
@@ -94,6 +180,28 @@ func (r *Registry) Render(trackingRecords int, providers []string) string {
 			count uint64
 		}{key: key, sum: r.durationSum[key], count: count})
 	}
+	providerRequests := make([]struct {
+		key   providerKey
+		count uint64
+	}, 0, len(r.providerRequests))
+	for key, count := range r.providerRequests {
+		providerRequests = append(providerRequests, struct {
+			key   providerKey
+			count uint64
+		}{key: key, count: count})
+	}
+	providerRoutes := make([]struct {
+		key   providerOpKey
+		sum   float64
+		count uint64
+	}, 0, len(r.providerDurationCount))
+	for key, count := range r.providerDurationCount {
+		providerRoutes = append(providerRoutes, struct {
+			key   providerOpKey
+			sum   float64
+			count uint64
+		}{key: key, sum: r.providerDurationSum[key], count: count})
+	}
 	rateLimited := r.rateLimited
 	uptime := r.now().Sub(r.start).Seconds()
 	r.mu.Unlock()
@@ -114,6 +222,23 @@ func (r *Registry) Render(trackingRecords int, providers []string) string {
 			return a.path < b.path
 		}
 		return a.method < b.method
+	})
+	sort.Slice(providerRequests, func(i, j int) bool {
+		a, b := providerRequests[i].key, providerRequests[j].key
+		if a.provider != b.provider {
+			return a.provider < b.provider
+		}
+		if a.operation != b.operation {
+			return a.operation < b.operation
+		}
+		return a.outcome < b.outcome
+	})
+	sort.Slice(providerRoutes, func(i, j int) bool {
+		a, b := providerRoutes[i].key, providerRoutes[j].key
+		if a.provider != b.provider {
+			return a.provider < b.provider
+		}
+		return a.operation < b.operation
 	})
 
 	var b strings.Builder
@@ -137,6 +262,17 @@ func (r *Registry) Render(trackingRecords int, providers []string) string {
 	b.WriteString("# HELP swap_crosschain_provider_info Configured cross-chain providers.\n# TYPE swap_crosschain_provider_info gauge\n")
 	for _, provider := range sortedProviders {
 		fmt.Fprintf(&b, "swap_crosschain_provider_info{provider=%s} 1\n", labelValue(provider))
+	}
+	b.WriteString("# HELP swap_provider_requests_total Provider requests by provider, operation and outcome.\n# TYPE swap_provider_requests_total counter\n")
+	for _, item := range providerRequests {
+		fmt.Fprintf(&b, "swap_provider_requests_total{provider=%s,operation=%s,outcome=%s} %d\n",
+			labelValue(item.key.provider), labelValue(item.key.operation), labelValue(item.key.outcome), item.count)
+	}
+	b.WriteString("# HELP swap_provider_request_duration_seconds Provider request duration summary.\n# TYPE swap_provider_request_duration_seconds summary\n")
+	for _, item := range providerRoutes {
+		labels := fmt.Sprintf("provider=%s,operation=%s", labelValue(item.key.provider), labelValue(item.key.operation))
+		fmt.Fprintf(&b, "swap_provider_request_duration_seconds_sum{%s} %.6f\n", labels, item.sum)
+		fmt.Fprintf(&b, "swap_provider_request_duration_seconds_count{%s} %d\n", labels, item.count)
 	}
 	return b.String()
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lfaoro/swap/internal/chains"
 	"github.com/lfaoro/swap/internal/models"
@@ -144,5 +145,34 @@ func TestCrossChainAggregatorGetStatus(t *testing.T) {
 	noStatus := NewCrossChainAggregator(NamedProvider{Name: "quote-only", Provider: fakeCrossChainProvider{name: "quote-only"}})
 	if _, err := noStatus.GetStatus(context.Background(), "quote-only", models.SwapStatusRequest{}); err == nil || !strings.Contains(err.Error(), "does not support status tracking") {
 		t.Fatalf("unsupported status error = %v", err)
+	}
+}
+
+func TestCrossChainAggregatorObserver(t *testing.T) {
+	provider := fakeCrossChainProvider{
+		name: "lifi",
+		fn: func(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+			return []models.Quote{{Provider: "lifi"}}, nil, nil
+		},
+	}
+	a := NewCrossChainAggregator(NamedProvider{Name: "lifi", Provider: provider})
+	events := make(chan string, 1)
+	a.SetObserver(func(provider, operation string, _ time.Duration, err error) {
+		outcome := "ok"
+		if err != nil {
+			outcome = "error"
+		}
+		events <- provider + ":" + operation + ":" + outcome
+	})
+	if _, _, err := a.GetQuotes(context.Background(), models.QuoteRequest{}, chains.Chain{}, chains.Chain{}, tokens.Token{}, tokens.Token{}); err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	select {
+	case got := <-events:
+		if got != "lifi:quote:ok" {
+			t.Fatalf("observer event = %q", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for observer event")
 	}
 }

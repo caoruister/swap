@@ -7,11 +7,15 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/lfaoro/swap/internal/chains"
 	"github.com/lfaoro/swap/internal/models"
 	"github.com/lfaoro/swap/internal/tokens"
 )
+
+// ProviderObserver records provider call outcomes and latency.
+type ProviderObserver func(provider, operation string, duration time.Duration, err error)
 
 // CrossChainProvider quotes transfers between different chains.
 type CrossChainProvider interface {
@@ -41,6 +45,14 @@ type NamedProvider struct {
 // providers concurrently and tolerates partial failures.
 type CrossChainAggregator struct {
 	providers []NamedProvider
+	observer  ProviderObserver
+}
+
+// SetObserver configures the callback used to record provider calls.
+func (a *CrossChainAggregator) SetObserver(observer ProviderObserver) {
+	if a != nil {
+		a.observer = observer
+	}
 }
 
 // NewCrossChainAggregator returns an aggregator for the given providers.
@@ -101,7 +113,12 @@ func (a *CrossChainAggregator) BuildSwap(ctx context.Context, providerName strin
 	if !ok {
 		return models.SwapBuildResponse{}, nil, fmt.Errorf("provider %s does not support swap building", name)
 	}
-	return builder.BuildSwap(ctx, req, fromChain, toChain, fromToken, toToken)
+	start := time.Now()
+	resp, warnings, err := builder.BuildSwap(ctx, req, fromChain, toChain, fromToken, toToken)
+	if a.observer != nil {
+		a.observer(strings.ToLower(strings.TrimSpace(providerName)), "build", time.Since(start), err)
+	}
+	return resp, warnings, err
 }
 
 // GetStatus asks the named provider for the latest transfer status.
@@ -118,7 +135,12 @@ func (a *CrossChainAggregator) GetStatus(ctx context.Context, providerName strin
 	if !ok {
 		return models.SwapStatusResponse{}, fmt.Errorf("provider %s does not support status tracking", name)
 	}
-	return tracker.GetStatus(ctx, req)
+	start := time.Now()
+	resp, err := tracker.GetStatus(ctx, req)
+	if a.observer != nil {
+		a.observer(strings.ToLower(strings.TrimSpace(providerName)), "status", time.Since(start), err)
+	}
+	return resp, err
 }
 
 // HasProviders reports whether any cross-chain provider is configured.
@@ -153,7 +175,11 @@ func (a *CrossChainAggregator) GetQuotes(ctx context.Context, req models.QuoteRe
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			start := time.Now()
 			quotes, warnings, err := np.Provider.GetQuotes(ctx, req, fromChain, toChain, fromToken, toToken)
+			if a.observer != nil {
+				a.observer(strings.ToLower(strings.TrimSpace(name)), "quote", time.Since(start), err)
+			}
 			results <- result{name: name, quotes: quotes, warnings: warnings, err: err}
 		}()
 	}

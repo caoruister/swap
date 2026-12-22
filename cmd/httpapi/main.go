@@ -13,6 +13,7 @@ func main() {
 	quoteProvider = runProviderSelfCheck(quoteProvider)
 
 	crossChainAggregator = newCrossChainAggregatorFromEnv()
+	crossChainAggregator.SetObserver(appMetrics.ObserveProvider)
 	jupiterProvider = newJupiterProviderFromEnv()
 	trackingService = newTrackingServiceFromEnv()
 	apiRateLimiter = newRateLimiterFromEnv()
@@ -37,6 +38,7 @@ func main() {
 	http.HandleFunc("/v1/swap/status", api(swapStatusHandler))
 	http.HandleFunc("/v1/swap/history", api(swapHistoryHandler))
 	http.HandleFunc("/v1/config", api(configHandler))
+	http.HandleFunc("/v1/providers/health", api(providerHealthV2Handler))
 
 	addr := ":8081"
 	srv := &http.Server{

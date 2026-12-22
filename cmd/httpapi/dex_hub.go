@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/lfaoro/swap/internal/aggregator"
 	"github.com/lfaoro/swap/internal/models"
@@ -68,7 +69,10 @@ func (f combinedStatusFetcher) GetStatus(ctx context.Context, providerName strin
 		if f.jupiter == nil {
 			return models.SwapStatusResponse{}, fmt.Errorf("provider %q is not configured", name)
 		}
-		return f.jupiter.GetStatus(ctx, req)
+		start := time.Now()
+		resp, err := f.jupiter.GetStatus(ctx, req)
+		appMetrics.ObserveProvider("jupiter", "status", time.Since(start), err)
+		return resp, err
 	}
 	if f.crossChain == nil {
 		return models.SwapStatusResponse{}, fmt.Errorf("no cross-chain providers configured")

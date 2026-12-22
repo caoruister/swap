@@ -147,6 +147,7 @@ export interface ApprovalPayload {
 
 export interface SwapBuildRequest extends QuoteRequest {
   provider: string;
+  quote_id?: string;
 }
 
 export interface SwapBuildResponse {

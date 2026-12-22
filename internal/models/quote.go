@@ -133,6 +133,7 @@ type ErrorResponse struct {
 type SwapBuildRequest struct {
 	QuoteRequest
 	Provider string `json:"provider"`
+	QuoteID  string `json:"quote_id,omitempty"`
 }
 
 // TransactionPayload is a chain transaction ready for wallet signing.

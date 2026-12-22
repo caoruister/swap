@@ -32,6 +32,7 @@ What the production stack does:
 docker compose --env-file .env.production -f docker-compose.prod.yml ps
 docker compose --env-file .env.production -f docker-compose.prod.yml logs --tail=100 api
 curl -fsS https://$SWAP_DOMAIN/api/v1/config
+curl -fsS https://$SWAP_DOMAIN/api/v1/providers/health
 curl -fsS https://$SWAP_DOMAIN/api/v1/chains
 curl -fsS https://$SWAP_DOMAIN/robots.txt
 curl -fsS https://$SWAP_DOMAIN/sitemap.xml
@@ -42,6 +43,7 @@ curl -sSI https://$SWAP_DOMAIN/metrics | head -n 1   # expect 404
 Expected:
 
 - `/api/v1/config` shows the intended providers (including `bungee` and `relay` when configured), integrator fee and rate limit.
+- `/api/v1/providers/health` lists configured v2 providers and their observed quote/build/status request/error counts and latency summaries.
 - `/robots.txt` and `/sitemap.xml` contain `NEXT_PUBLIC_SITE_URL` (not `localhost`).
 - Security headers are present and `X-Powered-By` is absent.
 - External `/metrics` returns `404`. Scrape metrics from the Docker network, for example:
@@ -116,7 +118,7 @@ The JSON tracking file is additive; back it up before rollbacks that change trac
 
 - Scrape `http://api:8081/metrics` from inside the Docker network (or a private monitoring network).
 - Suggested alerts: API 5xx rate, `swap_rate_limited_requests_total` spikes, API container restarts, Caddy TLS certificate errors, disk usage of `swap-tracking`.
-- `GET /api/v1/healthz/providers` (or `/v1/healthz/providers`) checks configured quote providers; use it for periodic smoke tests.
+- `GET /api/v1/healthz/providers` (or `/v1/healthz/providers`) checks legacy quote providers; `GET /api/v1/providers/health` exposes configured cross-chain and same-chain provider operation statistics without external probes. Alert on rising `swap_provider_requests_total{outcome="error"}` and provider latency in `/metrics`.
 
 ## Scaling notes
 

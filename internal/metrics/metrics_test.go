@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,9 @@ func TestRegistryRender(t *testing.T) {
 	r.ObserveHTTP("GET", "/v1/chains", 200, 50*time.Millisecond)
 	r.ObserveHTTP("GET", "/v1/quotes", 429, time.Millisecond)
 	r.IncRateLimited()
+	r.ObserveProvider("lifi", "quote", 200*time.Millisecond, nil)
+	r.ObserveProvider("lifi", "quote", time.Second, errors.New("boom"))
+	r.ObserveProvider("jupiter", "build", 50*time.Millisecond, nil)
 
 	out := r.Render(3, []string{"rango", "lifi"})
 	checks := []string{
@@ -30,6 +34,11 @@ func TestRegistryRender(t *testing.T) {
 		"swap_tracking_records 3",
 		`swap_crosschain_provider_info{provider="lifi"} 1`,
 		`swap_crosschain_provider_info{provider="rango"} 1`,
+		`swap_provider_requests_total{provider="lifi",operation="quote",outcome="ok"} 1`,
+		`swap_provider_requests_total{provider="lifi",operation="quote",outcome="error"} 1`,
+		`swap_provider_requests_total{provider="jupiter",operation="build",outcome="ok"} 1`,
+		`swap_provider_request_duration_seconds_sum{provider="lifi",operation="quote"} 1.200000`,
+		`swap_provider_request_duration_seconds_count{provider="lifi",operation="quote"} 2`,
 	}
 	for _, want := range checks {
 		if !strings.Contains(out, want) {
@@ -42,11 +51,19 @@ func TestRegistryRender(t *testing.T) {
 	if r.Render(0, nil) == "" {
 		t.Error("expected render output")
 	}
+	stats := r.ProviderStats()
+	if stats["lifi"]["quote"].Requests != 2 || stats["lifi"]["quote"].Errors != 1 {
+		t.Fatalf("provider stats = %+v", stats)
+	}
 	var nilRegistry *Registry
 	nilRegistry.ObserveHTTP("GET", "/", 200, time.Second)
 	nilRegistry.IncRateLimited()
+	nilRegistry.ObserveProvider("lifi", "quote", time.Second, nil)
 	if nilRegistry.Render(0, nil) != "" {
 		t.Error("nil registry render should be empty")
+	}
+	if len(nilRegistry.ProviderStats()) != 0 {
+		t.Error("nil registry provider stats should be empty")
 	}
 }
 

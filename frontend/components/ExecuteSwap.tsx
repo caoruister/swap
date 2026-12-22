@@ -156,6 +156,7 @@ export default function ExecuteSwap({
       const built = await buildSwap({
         ...quoteRequest,
         provider: quote.provider,
+        quote_id: quote.id,
         sender: sourceAddress,
         recipient: trimmedRecipient,
       });

@@ -233,6 +233,7 @@ func handleSameChainQuotes(ctx context.Context, w http.ResponseWriter, req model
 	}
 	sortModelQuotes(converted)
 	resp.Quotes = converted
+	quoteCacheStore.Store(resp.Quotes)
 	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
 	resp.BestQuoteID = bestExecutableQuoteID(converted)
 	writeJSON(w, http.StatusOK, resp)
@@ -244,7 +245,9 @@ func handleSolanaSameChainQuotes(ctx context.Context, w http.ResponseWriter, req
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
+	start := time.Now()
 	quotes, warnings, err := jupiterProvider.GetQuotes(ctx, req, chain, chain, fromToken, toToken)
+	appMetrics.ObserveProvider("jupiter", "quote", time.Since(start), err)
 	if err != nil {
 		if isCancellationErr(err) || isCancellationErr(ctx.Err()) {
 			return
@@ -263,6 +266,7 @@ func handleSolanaSameChainQuotes(ctx context.Context, w http.ResponseWriter, req
 	if resp.Quotes == nil {
 		resp.Quotes = []models.Quote{}
 	}
+	quoteCacheStore.Store(resp.Quotes)
 	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
 	resp.BestQuoteID = bestExecutableQuoteID(resp.Quotes)
 	writeJSON(w, http.StatusOK, resp)
@@ -293,6 +297,7 @@ func handleCrossChainQuotes(ctx context.Context, w http.ResponseWriter, req mode
 	if resp.Quotes == nil {
 		resp.Quotes = []models.Quote{}
 	}
+	quoteCacheStore.Store(resp.Quotes)
 	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
 	resp.BestQuoteID = bestExecutableQuoteID(resp.Quotes)
 	writeJSON(w, http.StatusOK, resp)

@@ -70,7 +70,8 @@ func metricPath(path string) string {
 	case "/", "/healthz", "/metrics", "/v1/config",
 		"/v1/coins", "/v1/swaprate", "/v1/swaptrade", "/v1/swapstatus/stream",
 		"/v1/healthz/providers", "/v1/chains", "/v1/tokens", "/v1/quotes",
-		"/v1/swap/build", "/v1/swap/track", "/v1/swap/status", "/v1/swap/history":
+		"/v1/swap/build", "/v1/swap/track", "/v1/swap/status", "/v1/swap/history",
+		"/v1/providers/health":
 		return path
 	default:
 		return "other"

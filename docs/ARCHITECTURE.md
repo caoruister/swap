@@ -13,6 +13,8 @@ cmd/httpapi/                 HTTP API (package main)
   swap_status.go             /v1/swap/track, /v1/swap/status, /v1/swap/history
   observability.go           security headers, rate limit, metrics middleware/handler
   config.go                  /v1/config public platform configuration
+  quote_cache.go             short-lived selected quote cache for build binding
+  provider_health.go         /v1/providers/health configured provider stats
   crosschain_hub.go          cross-chain provider selection from env (LI.FI default)
   dex_hub.go                 same-chain DEX provider selection from env (Jupiter default)
   http_middleware.go         optional CORS allowlist + quote headers
@@ -116,14 +118,17 @@ rejected during build. Relay's `requestId` is preserved as
    configured the response is `200` with an empty quote list and an explanatory
    warning.
 5. For executable quotes, the client calls `POST /v1/swap/build` with the
-   selected provider and real sender/recipient. The handler validates the
-   request (source chain family, destination address family, amount/slippage).
-   EVM cross-chain routes call the selected aggregator provider and return an
-   unsigned EVM transaction plus optional ERC20 approval; Solana same-chain
-   routes call Jupiter `/swap/v1/swap` and return a base64 serialized
-   `VersionedTransaction` with `last_valid_block_height`; Solana-source
-   cross-chain routes through LI.FI return its base64 `transactionRequest.data`
-   as a Solana `TransactionPayload` for wallet signing.
+   selected `quote_id`, provider and real sender/recipient. Returned quotes are
+   cached briefly by id; the build handler verifies provider/chains/tokens and
+   rejects re-quotes whose `amount_out_min` is worse than the selected quote.
+   The handler validates the request (source chain family, destination address
+   family, amount/slippage). EVM cross-chain routes call the selected aggregator
+   provider and return an unsigned EVM transaction plus optional ERC20 approval;
+   Solana same-chain routes call Jupiter `/swap/v1/swap` and return a base64
+   serialized `VersionedTransaction` with `last_valid_block_height`;
+   Solana-source cross-chain routes through LI.FI return its base64
+   `transactionRequest.data` as a Solana `TransactionPayload` for wallet
+   signing.
 6. Before returning built transactions, the handler validates payload structure
    (EVM chain, non-zero target, calldata selector/hex, quantity fields; or
    Solana chain/addresses, base64 payload size and block-height integer) and
@@ -150,9 +155,10 @@ rejected during build. Relay's `requestId` is preserved as
    wallet address (the UI queries both connected EVM and Solana addresses).
    Records contain public addresses, hashes and route metadata only.
 10. `/v1/*` requests pass through security headers, CORS, request metrics and
-    per-client rate limiting (`SWAP_RATE_LIMIT_RPM`). `GET /metrics` exposes
-    Prometheus text metrics and `GET /v1/config` exposes non-secret platform
-    configuration.
+    per-client rate limiting (`SWAP_RATE_LIMIT_RPM`). Provider quote/build/status
+    calls are observed (counts, errors, duration) and exposed in `/metrics`;
+    `GET /v1/providers/health` returns configured v2 providers with operation
+    statistics, and `GET /v1/config` exposes non-secret platform configuration.
 11. The Next.js frontend calls `/api/*`, rewritten to the Go API by
     `frontend/next.config.ts`; same-origin proxy avoids browser CORS and keeps
     provider keys server-side.
@@ -169,9 +175,10 @@ rejected during build. Relay's `requestId` is preserved as
   raw payload.
 - `models.QuoteResponse`: echoes request context, quotes sorted best-first and
   `best_quote_id` pointing at the best executable quote.
-- `models.SwapBuildRequest` / `models.SwapBuildResponse`: provider selection plus
-  sender/recipient, returning an unsigned `TransactionPayload` and optional
-  `ApprovalPayload` (plus `provider_request_id`/`bridge` for tracking).
+- `models.SwapBuildRequest` / `models.SwapBuildResponse`: provider selection,
+  optional `quote_id` binding plus sender/recipient, returning an unsigned
+  `TransactionPayload` and optional `ApprovalPayload` (plus
+  `provider_request_id`/`bridge` for tracking).
 - `models.SwapTrackRequest`, `models.SwapStatusRequest`, `models.SwapStatusResponse`,
   `models.SwapRecord`: normalized tracking/history models with sending/receiving
   transaction details, explorer links, output info and diagnosis URL.

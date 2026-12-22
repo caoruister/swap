@@ -268,6 +268,7 @@ The HTTP backend exposes a chain-aware API that is the foundation for the Web UI
 - `GET /v1/swap/status` — normalized status from the selected provider (LI.FI, Rango, Bungee, Relay or Jupiter).
 - `GET /v1/swap/history?address=0x...` — recent tracked swaps for a sender address.
 - `GET /v1/config` — public non-secret platform configuration (providers, fee settings, limits).
+- `GET /v1/providers/health` — configured v2 cross-chain/same-chain providers with observed operation counts, error counts and latency summaries.
 - `GET /metrics` — Prometheus text metrics for monitoring (disable with `SWAP_METRICS_ENABLED=0`).
 - `SWAP_CORS_ORIGINS=http://localhost:3000,https://app.example.com` — optional browser CORS allowlist (comma-separated, or `*`). Not required when the frontend proxies `/api/*` to the Go API.
 
@@ -394,11 +395,14 @@ Jupiter quotes include normalized output and minimum received amounts, USD outpu
 
 The build endpoint re-quotes the selected provider with the real sender/recipient, validates the returned transaction and returns the payload for wallet signing. EVM source chains are supported for LI.FI/Rango/Bungee/Relay cross-chain swaps; Solana source chains are supported for LI.FI cross-chain swaps and Jupiter same-chain swaps. In the Web UI, the caller connects an injected EIP-1193 wallet for EVM routes (switch network, optional approval, send swap) or an injected Solana wallet such as Phantom for Solana-source routes, then signs the serialized `VersionedTransaction`.
 
+The request should include `quote_id` from the selected `/v1/quotes` result. The backend binds the build to the cached quote: it verifies provider/chains/tokens match and rejects a re-quoted route whose `amount_out_min` is worse than the selected quote. Unknown/expired quotes return `400`; a worse or missing minimum output returns `409 Conflict` and the UI should refresh quotes. The frontend sends `quote_id` automatically; API clients omitting it remain backward compatible but lose drift protection.
+
 ```bash
 curl -s http://127.0.0.1:8081/v1/swap/build \
   -H 'Content-Type: application/json' \
   -d '{
     "provider": "lifi",
+    "quote_id": "lifi-...",
     "from_chain_id": "eip155:42161",
     "to_chain_id": "solana",
     "from_token": "ETH",
@@ -472,7 +476,7 @@ Quotes merge provider risk flags with platform checks: high slippage (`>5%`) or 
 
 ### Monitoring
 
-`GET /metrics` exposes Prometheus text metrics: HTTP request counts by method/path/status, request duration summaries, rate-limited request count, stored tracking record count, uptime and configured cross-chain providers. Set `SWAP_METRICS_ENABLED=0` to return `404`; restrict `/metrics` at your reverse proxy in production. `GET /v1/config` exposes non-secret public configuration for white-label/API consumers (integrator name, fee percent, Rango referrer code, enabled providers, rate limit, feature flags).
+`GET /metrics` exposes Prometheus text metrics: HTTP request counts by method/path/status, request duration summaries, provider operation counts/errors/duration by provider and operation (`quote`/`build`/`status`), rate-limited request count, stored tracking record count, uptime and configured cross-chain providers. Set `SWAP_METRICS_ENABLED=0` to return `404`; restrict `/metrics` at your reverse proxy in production. `GET /v1/providers/health` exposes configured v2 providers with the same observed operation statistics, without making external probes. `GET /v1/config` exposes non-secret public configuration for white-label/API consumers (integrator name, fee percent, enabled providers, Jupiter fee configuration, rate limit, feature flags).
 
 ### Integrator fees and audit readiness
 

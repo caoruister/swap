@@ -41,6 +41,12 @@ func (s *stubSwapProvider) BuildSwap(ctx context.Context, req models.SwapBuildRe
 		resp.Provider = s.name
 		resp.ProviderType = "crosschain"
 	}
+	if resp.FromChainID == "" {
+		resp.FromChainID = fromChain.ID
+	}
+	if resp.ToChainID == "" {
+		resp.ToChainID = toChain.ID
+	}
 	if resp.Transaction.Type == "" {
 		resp.Transaction = models.TransactionPayload{
 			Type:    "evm",
