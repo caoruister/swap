@@ -47,6 +47,7 @@ func (s *stubSwapProvider) BuildSwap(ctx context.Context, req models.SwapBuildRe
 			ChainID: fromChain.EVMChainID,
 			From:    req.Sender,
 			To:      "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE",
+			Data:    "0xdeadbeef",
 			Value:   "0x16345785d8a0000",
 		}
 	}
@@ -241,5 +242,41 @@ func TestRecipientAddressValidation(t *testing.T) {
 	}
 	if !validAddressForFamily(chains.FamilyBitcoin, "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh") {
 		t.Error("valid Bitcoin address rejected")
+	}
+}
+
+func TestSwapBuildHandlerRejectsInvalidTransaction(t *testing.T) {
+	withCrossChainAggregator(t, aggregator.NamedProvider{
+		Name: "lifi",
+		Provider: &stubSwapProvider{
+			name: "lifi",
+			response: models.SwapBuildResponse{
+				Transaction: models.TransactionPayload{
+					Type:    "evm",
+					ChainID: "1",
+					To:      "0x0000000000000000000000000000000000000000",
+					Data:    "0xdeadbeef",
+				},
+			},
+		},
+	})
+	body := `{
+	  "from_chain_id":"eip155:1",
+	  "to_chain_id":"solana",
+	  "from_token":"ETH",
+	  "to_token":"USDC",
+	  "amount":"0.1",
+	  "provider":"lifi",
+	  "sender":"` + validEvmSender + `",
+	  "recipient":"` + validSolanaRecipient + `"
+	}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(body))
+	w := httptest.NewRecorder()
+	swapBuildHandler(w, req)
+	if w.Code != http.StatusBadGateway {
+		t.Fatalf("status=%d want 502 body=%s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "provider returned an invalid transaction") {
+		t.Fatalf("body = %s", w.Body.String())
 	}
 }

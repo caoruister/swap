@@ -11,6 +11,8 @@ cmd/httpapi/                 HTTP API (package main)
   api_v2.go                  /v1/chains, /v1/tokens, /v1/quotes
   swap_build.go              /v1/swap/build transaction construction
   swap_status.go             /v1/swap/track, /v1/swap/status, /v1/swap/history
+  observability.go           security headers, rate limit, metrics middleware/handler
+  config.go                  /v1/config public platform configuration
   crosschain_hub.go          cross-chain provider selection from env (LI.FI default)
   http_middleware.go         optional CORS allowlist + quote headers
   types.go                   legacy quote/trade models + provider interfaces
@@ -32,7 +34,10 @@ internal/
   models/                    unified QuoteRequest / Quote / QuoteResponse
   pricing/                   exact big.Int decimal <-> base-unit helpers
   aggregator/                cross-chain aggregator fan-out + build/status dispatch
-  transaction/               EVM transaction/approval normalization helpers
+  transaction/               EVM transaction/approval normalization + validation
+  risk/                      quote/build risk flag evaluation
+  ratelimit/                 in-memory fixed-window rate limiter
+  metrics/                   Prometheus-style counters/duration summaries
   tracking/                  swap record store (memory/JSON file) + status service
   providers/crosschain/lifi/   LI.FI quote, transaction and status adapter
   providers/crosschain/rango/  Rango Basic API quote, swap and status adapter
@@ -85,10 +90,14 @@ as `provider_request_id` so `/basic/status` can poll it later.
    the request (EVM source chain, destination address family, amount/slippage),
    re-quotes the provider and returns the unsigned transaction plus an optional
    ERC20 approval payload.
-6. In the Web UI, the injected EIP-1193 wallet switches to the source chain,
+6. Before returning built transactions, the handler validates payload structure
+   (EVM chain, non-zero target, calldata selector/hex, quantity fields) and
+   attaches a merged risk assessment (slippage, price impact, missing min output,
+   long ETA, placeholder/mock flags). Malformed provider transactions return 502.
+7. In the Web UI, the injected EIP-1193 wallet switches to the source chain,
    sends and confirms the approval transaction when present, then sends the swap
    transaction. Signing is non-custodial and keys never reach the backend.
-7. After source confirmation the UI calls `POST /v1/swap/track`; the backend
+8. After source confirmation the UI calls `POST /v1/swap/track`; the backend
    stores a pending record keyed by sender address (optionally persisted to
    `SWAP_TRACKING_FILE`). `GET /v1/swap/status` maps LI.FI `/v1/status` and
    Rango `/basic/status` into a normalized lifecycle (`not_found`, `pending`,
@@ -96,12 +105,16 @@ as `provider_request_id` so `/basic/status` can poll it later.
    explorer links and diagnosis URLs. Active records are polled until final or
    until the bounded retry window; failures stop polling and surface recovery
    details.
-8. `GET /v1/swap/history?address=...` returns recent records for the connected
+9. `GET /v1/swap/history?address=...` returns recent records for the connected
    wallet. Records contain public addresses, hashes and route metadata only.
-9. The Next.js frontend calls `/api/*`, rewritten to the Go API by
-   `frontend/next.config.ts`; same-origin proxy avoids browser CORS and keeps
-   provider keys server-side.
-10. Responses include `X-Request-Id` for correlation with backend logs.
+10. `/v1/*` requests pass through security headers, CORS, request metrics and
+    per-client rate limiting (`SWAP_RATE_LIMIT_RPM`). `GET /metrics` exposes
+    Prometheus text metrics and `GET /v1/config` exposes non-secret platform
+    configuration.
+11. The Next.js frontend calls `/api/*`, rewritten to the Go API by
+    `frontend/next.config.ts`; same-origin proxy avoids browser CORS and keeps
+    provider keys server-side.
+12. Responses include `X-Request-Id` for correlation with backend logs.
 
 ## Models
 
@@ -120,6 +133,8 @@ as `provider_request_id` so `/basic/status` can poll it later.
 - `models.SwapTrackRequest`, `models.SwapStatusRequest`, `models.SwapStatusResponse`,
   `models.SwapRecord`: normalized tracking/history models with sending/receiving
   transaction details, explorer links, output info and diagnosis URL.
+- `models.SwapBuildResponse.Risk`: layered provider/platform risk signals for the
+  built transaction.
 
 ## Chain and token registry
 
@@ -147,9 +162,10 @@ as `provider_request_id` so `/basic/status` can poll it later.
 
 - `internal/providers/crosschain/relay`, `bungee`, `thorchain`, `chainflip` — future cross-chain providers
 - `internal/providers/dex/jupiter` — Solana same-chain aggregation
-- `internal/routing`, `internal/risk`
+- `internal/routing`
 - Solana/Bitcoin wallet signing and WalletConnect support for wallet execution
 - Server-side authentication/retention policies for shared history deployments
+- External security audit and production TLS/edge rate-limit configuration
 
 ## Compatibility
 

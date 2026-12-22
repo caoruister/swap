@@ -14,21 +14,28 @@ func main() {
 
 	crossChainAggregator = newCrossChainAggregatorFromEnv()
 	trackingService = newTrackingServiceFromEnv()
+	apiRateLimiter = newRateLimiterFromEnv()
 
-	http.HandleFunc("/", withCORS(rootHandler))
-	http.HandleFunc("/healthz", withCORS(healthzHandler))
-	http.HandleFunc("/v1/coins", withCORS(coinsHandler))
-	http.HandleFunc("/v1/swaprate", withCORS(swapRateHandler))
-	http.HandleFunc("/v1/swaptrade", withCORS(swapTradeHandler))
-	http.HandleFunc("/v1/swapstatus/stream", withCORS(swapStatusStreamHandler))
-	http.HandleFunc("/v1/healthz/providers", withCORS(providerHealthHandler))
-	http.HandleFunc("/v1/chains", withCORS(chainsV2Handler))
-	http.HandleFunc("/v1/tokens", withCORS(tokensV2Handler))
-	http.HandleFunc("/v1/quotes", withCORS(quotesV2Handler))
-	http.HandleFunc("/v1/swap/build", withCORS(swapBuildHandler))
-	http.HandleFunc("/v1/swap/track", withCORS(swapTrackHandler))
-	http.HandleFunc("/v1/swap/status", withCORS(swapStatusHandler))
-	http.HandleFunc("/v1/swap/history", withCORS(swapHistoryHandler))
+	api := func(handler http.HandlerFunc) http.HandlerFunc {
+		return withSecurityHeaders(withCORS(withMetrics(withRateLimit(handler))))
+	}
+
+	http.HandleFunc("/", withSecurityHeaders(withCORS(withMetrics(rootHandler))))
+	http.HandleFunc("/healthz", withSecurityHeaders(withCORS(healthzHandler)))
+	http.HandleFunc("/metrics", withSecurityHeaders(metricsHandler))
+	http.HandleFunc("/v1/coins", api(coinsHandler))
+	http.HandleFunc("/v1/swaprate", api(swapRateHandler))
+	http.HandleFunc("/v1/swaptrade", api(swapTradeHandler))
+	http.HandleFunc("/v1/swapstatus/stream", api(swapStatusStreamHandler))
+	http.HandleFunc("/v1/healthz/providers", api(providerHealthHandler))
+	http.HandleFunc("/v1/chains", api(chainsV2Handler))
+	http.HandleFunc("/v1/tokens", api(tokensV2Handler))
+	http.HandleFunc("/v1/quotes", api(quotesV2Handler))
+	http.HandleFunc("/v1/swap/build", api(swapBuildHandler))
+	http.HandleFunc("/v1/swap/track", api(swapTrackHandler))
+	http.HandleFunc("/v1/swap/status", api(swapStatusHandler))
+	http.HandleFunc("/v1/swap/history", api(swapHistoryHandler))
+	http.HandleFunc("/v1/config", api(configHandler))
 
 	addr := ":8081"
 	srv := &http.Server{

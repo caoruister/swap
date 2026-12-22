@@ -267,6 +267,8 @@ The HTTP backend exposes a chain-aware API that is the foundation for the Web UI
 - `POST /v1/swap/track` — register a broadcast swap for status tracking and wallet history.
 - `GET /v1/swap/status` — normalized cross-chain status from the selected provider (LI.FI or Rango).
 - `GET /v1/swap/history?address=0x...` — recent tracked swaps for a sender address.
+- `GET /v1/config` — public non-secret platform configuration (providers, fee settings, limits).
+- `GET /metrics` — Prometheus text metrics for monitoring (disable with `SWAP_METRICS_ENABLED=0`).
 - `SWAP_CORS_ORIGINS=http://localhost:3000,https://app.example.com` — optional browser CORS allowlist (comma-separated, or `*`). Not required when the frontend proxies `/api/*` to the Go API.
 
 Example request:
@@ -397,9 +399,31 @@ Status queries are stateless when `id` is omitted (provide `provider` + `tx_hash
 
 Chain ids accepted by the API include CAIP-2 (`eip155:1`, `eip155:42161`, `solana:...`, `bip122:...`), numeric EVM ids (`1`, `42161`, `8453`, ...), and common aliases (`ethereum`, `arbitrum`, `base`, `bsc`, `polygon`, `optimism`, `solana`, `bitcoin`).
 
+## Security, operations and commercialization (V0.5)
+
+### Rate limiting and request hardening
+
+- `SWAP_RATE_LIMIT_RPM=120` — per-client requests per minute for `/v1/*` endpoints (default `120`, set `0` to disable). Denied requests return `429` with `Retry-After` and `X-RateLimit-Limit` / `X-RateLimit-Remaining` headers.
+- `SWAP_TRUST_PROXY=0` — set to `1` only when running behind a trusted reverse proxy that overwrites `X-Forwarded-For`; otherwise the limiter uses the socket peer address.
+- JSON request bodies are capped at 64 KiB; chains, tokens, addresses, amounts, slippage and fee percentages are validated before providers are called.
+- Every provider-built transaction is validated before returning it for signing: EVM chain ID must match the source chain, `to` must be a non-zero 20-byte address, calldata must be valid `0x` hex with a function selector, and numeric fields must be valid hex quantities. Invalid provider payloads return `502`.
+- API responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cross-Origin-Resource-Policy: same-site` and `Cache-Control: no-store`. The Next.js frontend disables `X-Powered-By` and sets equivalent security headers.
+
+### Risk assessment
+
+Quotes merge provider risk flags with platform checks: high slippage (`>5%`) or elevated slippage (`>2%`), high price impact (`>5%`) or elevated impact (`>1%`), missing minimum output, long ETA, placeholder quote addresses, mock/non-executable routes. The build response includes a `risk` object; the Web UI shows medium/high build risk before execution.
+
+### Monitoring
+
+`GET /metrics` exposes Prometheus text metrics: HTTP request counts by method/path/status, request duration summaries, rate-limited request count, stored tracking record count, uptime and configured cross-chain providers. Set `SWAP_METRICS_ENABLED=0` to return `404`; restrict `/metrics` at your reverse proxy in production. `GET /v1/config` exposes non-secret public configuration for white-label/API consumers (integrator name, fee percent, Rango referrer code, enabled providers, rate limit, feature flags).
+
+### Integrator fees and audit readiness
+
+Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIFI_FEE_PERCENT` (LI.FI) and `SWAP_RANGO_REFERRER_CODE` / `SWAP_RANGO_REFERRER_ADDRESS` + `SWAP_RANGO_REFERRER_FEE_PERCENT` (Rango). Requests may supply `integrator_fee` within the documented limits; review this override policy before launching paid traffic. No private keys, signatures or wallet secrets are handled by the backend. Before mainnet launch, review `SECURITY.md` reporting contacts, add external security audit coverage for the Go API and frontend dependencies, and configure TLS/rate limiting at the edge.
+
 ## Web Frontend (Next.js)
 
-The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193), non-custodial transaction execution for executable cross-chain quotes (LI.FI and Rango), and a Recent swaps history panel with live cross-chain status polling, explorer links and failure/recovery details. For non-EVM destinations, enter the recipient address manually; EVM destinations default to the connected wallet.
+The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193), non-custodial transaction execution for executable cross-chain quotes (LI.FI and Rango), build risk warnings, and a Recent swaps history panel with live cross-chain status polling, explorer links and failure/recovery details. For non-EVM destinations, enter the recipient address manually; EVM destinations default to the connected wallet.
 
 Local run:
 
@@ -438,6 +462,7 @@ docker compose up --build
 - The frontend proxies `/api/*` to the `api` service (`http://api:8081`) through the Next.js rewrite baked at image build time.
 - Defaults in Compose use `SWAP_QUOTE_PROVIDER=mock` and `SWAP_COINS_SOURCE=static` for an offline-friendly demo with live LI.FI cross-chain quotes. Configure real DEX keys (`SWAP_0X_API_KEY`, `SWAP_1INCH_API_KEY`, ...) and `SWAP_QUOTE_PROVIDER` for real same-chain quotes. Set `SWAP_RANGO_API_KEY` to add Rango.
 - Swap history is persisted in the `swap-tracking` named volume at `/var/lib/swap/tracking.json` (`SWAP_TRACKING_FILE` can override it).
+- Compose defaults to `SWAP_RATE_LIMIT_RPM=120`, `SWAP_TRUST_PROXY=0` and `SWAP_METRICS_ENABLED=1`; override them in `.env` as needed.
 - Override ports with `API_PORT` and `FRONTEND_PORT`. Both services have healthchecks and `restart: unless-stopped`.
 
 ## Continuous Integration

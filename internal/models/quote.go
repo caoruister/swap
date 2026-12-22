@@ -177,6 +177,7 @@ type SwapBuildResponse struct {
 	AmountOutMin      string             `json:"amount_out_min,omitempty"`
 	Approval          *ApprovalPayload   `json:"approval,omitempty"`
 	Transaction       TransactionPayload `json:"transaction"`
+	Risk              RiskAssessment     `json:"risk"`
 	ExpiresAt         *time.Time         `json:"expires_at,omitempty"`
 	Warnings          []string           `json:"warnings,omitempty"`
 	Raw               json.RawMessage    `json:"raw,omitempty"`

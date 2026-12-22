@@ -148,6 +148,14 @@ func (s *Service) History(address string, limit int) []models.SwapRecord {
 	return s.store.ListBySender(address, limit)
 }
 
+// Count returns the number of stored records.
+func (s *Service) Count() int {
+	if s == nil || s.store == nil {
+		return 0
+	}
+	return s.store.Len()
+}
+
 func (s *Service) applyStatus(rec *models.SwapRecord, status models.SwapStatusResponse) {
 	if p := strings.TrimSpace(status.Provider); p != "" {
 		rec.Provider = strings.ToLower(p)

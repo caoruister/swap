@@ -165,6 +165,7 @@ export interface SwapBuildResponse {
   amount_out_min?: string;
   approval?: ApprovalPayload;
   transaction: TransactionPayload;
+  risk?: RiskAssessment;
   expires_at?: string;
   warnings?: string[];
   raw?: unknown;

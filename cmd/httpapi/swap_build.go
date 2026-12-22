@@ -9,7 +9,9 @@ import (
 	"github.com/lfaoro/swap/internal/chains"
 	"github.com/lfaoro/swap/internal/models"
 	"github.com/lfaoro/swap/internal/pricing"
+	"github.com/lfaoro/swap/internal/risk"
 	"github.com/lfaoro/swap/internal/tokens"
+	"github.com/lfaoro/swap/internal/transaction"
 )
 
 func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
@@ -128,6 +130,14 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if err := transaction.ValidateBuildResponse(resp, fromChain.EVMChainID); err != nil {
+		writeJSON(w, http.StatusBadGateway, models.ErrorResponse{
+			Error:    fmt.Sprintf("provider returned an invalid transaction: %v", err),
+			Warnings: uniqueStrings(warnings),
+		})
+		return
+	}
+	resp.Risk = risk.EvaluateBuild(resp, req)
 	resp.RequestID = reqID
 	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
 	writeJSON(w, http.StatusOK, resp)

@@ -62,6 +62,8 @@ wallet, switches to the source network, sends an approval transaction when
 required, sends the swap transaction for executable cross-chain quotes (LI.FI and
 Rango), and tracks delivery status in the Recent swaps history panel. Active
 swaps poll `/v1/swap/status` and show explorer links, failures and recovery
-guides when available. EVM source chains are supported; non-EVM source signing
-is planned for a later milestone. Mock quotes are marked non-executable and never
-selected as the best route.
+guides when available. Build risk flags from the backend are shown before
+execution, and Next.js sets security headers with `X-Powered-By` disabled. EVM
+source chains are supported; non-EVM source signing is planned for a later
+milestone. Mock quotes are marked non-executable and never selected as the best
+route.

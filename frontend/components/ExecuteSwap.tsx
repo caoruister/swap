@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { useWallet } from "@/components/WalletProvider";
 import { buildSwap, trackSwap } from "@/lib/api";
-import { formatAmount } from "@/lib/format";
+import { formatAmount, riskLabel } from "@/lib/format";
 import { walletErrorMessage, type WalletTxRequest } from "@/lib/wallet";
 import type {
   Chain,
   Quote,
   QuoteRequest,
+  RiskAssessment,
   SwapRecord,
   TransactionPayload,
 } from "@/types/api";
@@ -80,6 +81,7 @@ export default function ExecuteSwap({
   const [step, setStep] = useState<BuildStep>("idle");
   const [error, setError] = useState<string | null>(null);
   const [trackingError, setTrackingError] = useState<string | null>(null);
+  const [buildRisk, setBuildRisk] = useState<RiskAssessment | null>(null);
   const [approvalHash, setApprovalHash] = useState("");
   const [swapHash, setSwapHash] = useState("");
 
@@ -114,6 +116,7 @@ export default function ExecuteSwap({
     setBusy(true);
     setError(null);
     setTrackingError(null);
+    setBuildRisk(null);
     setApprovalHash("");
     setSwapHash("");
     setStep("building");
@@ -125,6 +128,7 @@ export default function ExecuteSwap({
         sender: wallet.address,
         recipient: trimmedRecipient,
       });
+      setBuildRisk(built.risk ?? null);
       const chainId = fromChain.evm_chain_id ?? built.transaction.chain_id ?? "";
       if (!chainId) {
         throw new Error("Source chain id is missing");
@@ -259,6 +263,20 @@ export default function ExecuteSwap({
       {providerSupported && sourceSupported && !recipient.trim() ? (
         <p className="mt-2 text-[11px] text-amber-300/80">
           Enter a destination address above to enable execution.
+        </p>
+      ) : null}
+      {buildRisk && buildRisk.level !== "low" ? (
+        <p
+          className={`mt-2 rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${
+            buildRisk.level === "high"
+              ? "border-rose-400/20 bg-rose-500/10 text-rose-200"
+              : "border-amber-400/20 bg-amber-400/[0.08] text-amber-200"
+          }`}
+        >
+          {riskLabel(buildRisk.level)}
+          {buildRisk.flags?.length
+            ? ` · ${buildRisk.flags.join(", ")}`
+            : ""}
         </p>
       ) : null}
 

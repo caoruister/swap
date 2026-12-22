@@ -13,6 +13,7 @@ import (
 	"github.com/lfaoro/swap/internal/chains"
 	"github.com/lfaoro/swap/internal/models"
 	"github.com/lfaoro/swap/internal/pricing"
+	"github.com/lfaoro/swap/internal/risk"
 	"github.com/lfaoro/swap/internal/tokens"
 )
 
@@ -222,7 +223,9 @@ func handleSameChainQuotes(ctx context.Context, w http.ResponseWriter, req model
 	now := time.Now()
 	converted := make([]models.Quote, 0, len(legacyQuotes))
 	for i, lq := range legacyQuotes {
-		converted = append(converted, legacyQuoteToModel(lq, req, chain, chain, fromToken, toToken, resp.RequestID, i, now))
+		model := legacyQuoteToModel(lq, req, chain, chain, fromToken, toToken, resp.RequestID, i, now)
+		model.Risk = risk.EvaluateQuote(model, req)
+		converted = append(converted, model)
 	}
 	sortModelQuotes(converted)
 	resp.Quotes = converted
@@ -247,6 +250,9 @@ func handleCrossChainQuotes(ctx context.Context, w http.ResponseWriter, req mode
 			Warnings: uniqueStrings(warnings),
 		})
 		return
+	}
+	for i := range quotes {
+		quotes[i].Risk = risk.EvaluateQuote(quotes[i], req)
 	}
 	sortModelQuotes(quotes)
 	resp.Quotes = quotes
