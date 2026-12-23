@@ -1,4 +1,10 @@
 import http from "node:http";
+import {
+  PublicKey,
+  SystemProgram,
+  TransactionMessage,
+  VersionedTransaction,
+} from "@solana/web3.js";
 
 const port = Number(process.env.E2E_STUB_PORT || 18080);
 const frontendUrl = process.env.E2E_FRONTEND_URL || "http://127.0.0.1:3100";
@@ -9,6 +15,9 @@ function sendJson(res, status, payload) {
   res.writeHead(status, {
     "Content-Type": "application/json",
     "Content-Length": Buffer.byteLength(body),
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "content-type",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   });
   res.end(body);
 }
@@ -113,6 +122,70 @@ const NATIVE_EVM = "0x0000000000000000000000000000000000000000";
 const MOCK_SWAP_TO = "0x3333333333333333333333333333333333333333";
 const MOCK_APPROVAL_SPENDER = "0x2222222222222222222222222222222222222222";
 
+
+function buildSolanaSwapTransaction(payerAddress) {
+  const payer = new PublicKey(payerAddress);
+  const instruction = SystemProgram.transfer({
+    fromPubkey: payer,
+    toPubkey: payer,
+    lamports: 1,
+  });
+  const message = new TransactionMessage({
+    payerKey: payer,
+    recentBlockhash: "11111111111111111111111111111111",
+    instructions: [instruction],
+  }).compileToV0Message();
+  const transaction = new VersionedTransaction(message);
+  return Buffer.from(transaction.serialize()).toString("base64");
+}
+
+function jupiterQuote(url) {
+  const inputMint = url.searchParams.get("inputMint") || "";
+  const outputMint = url.searchParams.get("outputMint") || "";
+  const amount = BigInt(url.searchParams.get("amount") || "0");
+  const outAmount = ((amount * 3n) / 20n).toString();
+  const threshold = ((BigInt(outAmount) * 995n) / 1000n).toString();
+  const numericOut = Number(outAmount);
+  const usd = Number.isFinite(numericOut) ? (numericOut / 1e6).toFixed(2) : "0.00";
+  return {
+    inputMint,
+    inAmount: amount.toString(),
+    outputMint,
+    outAmount,
+    otherAmountThreshold: threshold,
+    swapMode: "ExactIn",
+    slippageBps: Number(url.searchParams.get("slippageBps") || "50"),
+    priceImpactPct: "0.0001",
+    routePlan: [
+      {
+        percent: 100,
+        swapInfo: {
+          ammKey: "e2e-pool",
+          label: "E2E Pool",
+          inputMint,
+          outputMint,
+          inAmount: amount.toString(),
+          outAmount,
+          feeAmount: "0",
+          feeMint: outputMint,
+        },
+      },
+    ],
+    swapUsdValue: usd,
+    timeTaken: 0.01,
+  };
+}
+
+function jupiterSwap(body) {
+  const payer = String(body.userPublicKey || "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU");
+  return {
+    swapTransaction: buildSolanaSwapTransaction(payer),
+    lastValidBlockHeight: "123456789",
+    simulationError: null,
+    transactionVersion: "v0",
+  };
+}
+
 function lifiToken(address, symbol, decimals, chainId, name) {
   return { address, symbol, decimals, chainId, name, coinKey: symbol };
 }
@@ -126,10 +199,13 @@ function lifiQuote(url) {
   const fromAddress = url.searchParams.get("fromAddress") || "0x1111111111111111111111111111111111111111";
   const toAddress = url.searchParams.get("toAddress") || fromAddress;
   const native = fromToken.toLowerCase() === NATIVE_EVM;
-  const toAmount = fromAmount;
+  const solanaSource = fromChain === 1151111081099710;
+  const toAmount = solanaSource
+    ? ((BigInt(fromAmount) * 150n) / 1000n).toString()
+    : fromAmount;
   const toAmountMin = ((BigInt(toAmount) * 995n) / 1000n).toString();
-  const numericAmount = Number(fromAmount);
-  const usd = Number.isFinite(numericAmount) ? (numericAmount / 1e6).toFixed(2) : "0.00";
+  const numericOutput = Number(toAmount);
+  const usd = Number.isFinite(numericOutput) ? (numericOutput / 1e6).toFixed(2) : "0.00";
   const quoteId = `e2e-quote-${fromChain}-${toChain}-${fromAmount}`;
   return {
     id: quoteId,
@@ -153,7 +229,7 @@ function lifiQuote(url) {
       toAmount,
       toAmountMin,
       toAmountUSD: usd,
-      approvalAddress: native ? "" : MOCK_APPROVAL_SPENDER,
+      approvalAddress: native || solanaSource ? "" : MOCK_APPROVAL_SPENDER,
       executionDuration: 30,
       feeCosts: [
         {
@@ -175,17 +251,19 @@ function lifiQuote(url) {
       ],
     },
     includedSteps: [],
-    transactionRequest: {
-      from: fromAddress,
-      to: MOCK_SWAP_TO,
-      data: "0x12345678",
-      value: native ? `0x${BigInt(fromAmount).toString(16)}` : "0x0",
-      chainId: fromChain,
-      gasLimit: "0x5208",
-      gasPrice: "0x3b9aca00",
-      maxFeePerGas: "0x77359400",
-      maxPriorityFeePerGas: "0x3b9aca00",
-    },
+    transactionRequest: solanaSource
+      ? { data: buildSolanaSwapTransaction(fromAddress) }
+      : {
+          from: fromAddress,
+          to: MOCK_SWAP_TO,
+          data: "0x12345678",
+          value: native ? `0x${BigInt(fromAmount).toString(16)}` : "0x0",
+          chainId: fromChain,
+          gasLimit: "0x5208",
+          gasPrice: "0x3b9aca00",
+          maxFeePerGas: "0x77359400",
+          maxPriorityFeePerGas: "0x3b9aca00",
+        },
     transactionId: quoteId,
   };
 }
@@ -223,6 +301,15 @@ function lifiStatus(url) {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url ?? "/", hostOrigin);
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "content-type",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    });
+    res.end();
+    return;
+  }
   if (req.method === "GET" && url.pathname === "/health") {
     res.writeHead(200, { "Content-Type": "text/plain" });
     res.end("ok");
@@ -238,6 +325,76 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/lifi/v1/status") {
     sendJson(res, 200, lifiStatus(url));
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/jupiter/swap/v1/quote") {
+    sendJson(res, 200, jupiterQuote(url));
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/jupiter/swap/v1/swap") {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      let body = {};
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+      } catch {
+        sendJson(res, 400, { error: "invalid json" });
+        return;
+      }
+      sendJson(res, 200, jupiterSwap(body));
+    });
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/rpc") {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      let payload = {};
+      try {
+        payload = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+      } catch {
+        sendJson(res, 400, { error: "invalid json" });
+        return;
+      }
+      const id = payload.id ?? 1;
+      if (payload.method === "getSignatureStatuses") {
+        sendJson(res, 200, {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            value: [
+              {
+                slot: 123,
+                confirmations: 1,
+                err: null,
+                confirmationStatus: "confirmed",
+              },
+            ],
+          },
+        });
+        return;
+      }
+      if (payload.method === "getLatestBlockhash") {
+        sendJson(res, 200, {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            context: { slot: 123 },
+            value: {
+              blockhash: "11111111111111111111111111111111",
+              lastValidBlockHeight: 123456789,
+            },
+          },
+        });
+        return;
+      }
+      sendJson(res, 200, {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32601, message: `unsupported RPC method ${payload.method}` },
+      });
+    });
     return;
   }
   if (req.method === "POST" && url.pathname === "/quote") {

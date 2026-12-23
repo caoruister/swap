@@ -110,6 +110,7 @@ jobs:
       - name: Build frontend
         env:
           API_PROXY_TARGET: http://127.0.0.1:8081
+          NEXT_PUBLIC_SOLANA_RPC_URL: http://127.0.0.1:18080/rpc
         run: npm run build
 
       - name: Run E2E tests

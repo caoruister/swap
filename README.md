@@ -649,7 +649,7 @@ See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for DNS/TLS setup, mainnet small-
 
 - Go: `gofmt` check for `cmd/httpapi` and `internal`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`
 - Frontend: `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build`
-- E2E: Playwright tests against deterministic quote/LI.FI stubs, mock API/admin token, injected EVM wallet and built Next.js app (home quote comparison, `/embed` presets/branding, cross-origin `embed.js` SDK, `/admin` key lifecycle/usage, and approval + network switch + swap submission + tracking history)
+- E2E: Playwright tests against deterministic quote/LI.FI/Jupiter/RPC stubs, mock API/admin token, injected EVM/Phantom wallets and built Next.js app (home quote comparison, `/embed` presets/branding, cross-origin `embed.js` SDK, `/admin` key lifecycle/usage, EVM approval + network switch + swap submission, and Solana Jupiter same-chain + LI.FI cross-chain swap signing/confirmation/tracking)
 - Docker: `docker compose config -q`
 
 ## Storage

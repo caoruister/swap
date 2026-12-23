@@ -1,0 +1,214 @@
+import { expect, test } from "@playwright/test";
+import { Keypair } from "@solana/web3.js";
+import type { SolanaProvider } from "../lib/solana";
+
+interface MockSignedTransaction {
+  signature: string;
+  serializedLength: number;
+}
+
+declare global {
+  interface Window {
+    __mockPhantom: {
+      signed: MockSignedTransaction[];
+    };
+  }
+}
+
+const SOLANA_SIGNATURE = "4".repeat(88);
+const SOLANA_CROSSCHAIN_SIGNATURE = "5".repeat(88);
+
+function installMockPhantom({
+  address,
+  signature,
+}: {
+  address: string;
+  signature: string;
+}) {
+  const state = { signed: [] as MockSignedTransaction[] };
+  let connected = false;
+  let publicKey: { toString: () => string; toBase58: () => string } | null = null;
+  const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+
+  const emit = (event: string, ...args: unknown[]) => {
+    for (const handler of listeners.get(event) ?? []) {
+      handler(...args);
+    }
+  };
+
+  Object.defineProperty(window, "__mockPhantom", {
+    value: state,
+    configurable: true,
+    writable: false,
+  });
+
+  const provider: SolanaProvider = {
+    get publicKey() {
+      return publicKey;
+    },
+    get isConnected() {
+      return connected;
+    },
+    connect: async () => {
+      connected = true;
+      publicKey = {
+        toString: () => address,
+        toBase58: () => address,
+      };
+      emit("connect", publicKey);
+      return { publicKey };
+    },
+    disconnect: async () => {
+      connected = false;
+      publicKey = null;
+      emit("disconnect");
+    },
+    signAndSendTransaction: async (transaction) => {
+      state.signed.push({
+        signature,
+        serializedLength: transaction.serialize().length,
+      });
+      return { signature };
+    },
+    on: (event, handler) => {
+      const handlers = listeners.get(event) ?? new Set<(...args: unknown[]) => void>();
+      handlers.add(handler);
+      listeners.set(event, handlers);
+    },
+    removeListener: (event, handler) => {
+      listeners.get(event)?.delete(handler);
+    },
+  };
+
+  window.phantom = { solana: provider };
+  window.solana = provider;
+}
+
+test("Solana wallet execution signs a Jupiter swap and tracks history", async ({
+  page,
+  request,
+}) => {
+  const address = Keypair.generate().publicKey.toBase58();
+  await page.addInitScript(installMockPhantom, {
+    address,
+    signature: SOLANA_SIGNATURE,
+  });
+  const response = await page.goto("/");
+  expect(response?.status()).toBe(200);
+
+  await page.getByRole("button", { name: "You send network" }).click();
+  await page.getByRole("option", { name: /Solana/ }).click();
+  await expect(page.getByRole("button", { name: "You send network" })).toContainText(
+    "Solana",
+  );
+  await expect(page.getByRole("button", { name: "You receive network" })).toContainText(
+    "Solana",
+  );
+
+  await page.getByRole("button", { name: "You send token" }).click();
+  await page.getByRole("option", { name: /^SOL\b/ }).click();
+  await expect(page.getByRole("button", { name: "You send token" })).toContainText("SOL");
+  await expect(page.getByRole("button", { name: "You receive token" })).toContainText("USDC");
+
+  await page.getByLabel("You send amount").fill("0.5");
+  await expect(page.getByText("1 route", { exact: true })).toBeVisible({ timeout: 15_000 });
+  const routeButton = page.getByRole("button", { name: /Jupiter/ });
+  await expect(routeButton).toBeVisible();
+  await expect(routeButton).toContainText("75");
+
+  await page.getByRole("button", { name: "Connect Solana Wallet to Execute" }).click();
+  await expect(page.getByText("Solana wallet connected")).toBeVisible();
+  const executeButton = page.getByRole("button", { name: "Execute Swap" });
+  await expect(executeButton).toBeEnabled();
+  await executeButton.click();
+
+  await expect(page.getByText(/Solana swap confirmed/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+
+  const phantom = await page.evaluate(() => window.__mockPhantom);
+  expect(phantom.signed).toHaveLength(1);
+  expect(phantom.signed[0].signature).toBe(SOLANA_SIGNATURE);
+  expect(phantom.signed[0].serializedLength).toBeGreaterThanOrEqual(100);
+
+  const historyResponse = await request.get(
+    `/api/v1/swap/history?address=${address}&limit=5`,
+  );
+  expect(historyResponse.status()).toBe(200);
+  const history = (await historyResponse.json()) as {
+    swaps: Array<{ tx_hash: string; status: string; provider: string }>;
+  };
+  const record = history.swaps.find((swap) => swap.tx_hash === SOLANA_SIGNATURE);
+  expect(record).toBeTruthy();
+  expect(record?.provider).toBe("jupiter");
+  expect(record?.status).toBe("done");
+});
+
+test("Solana wallet execution signs a LI.FI cross-chain swap and tracks history", async ({
+  page,
+  request,
+}) => {
+  const address = Keypair.generate().publicKey.toBase58();
+  await page.addInitScript(installMockPhantom, {
+    address,
+    signature: SOLANA_CROSSCHAIN_SIGNATURE,
+  });
+  const response = await page.goto("/");
+  expect(response?.status()).toBe(200);
+
+  await page.getByRole("button", { name: "You send network" }).click();
+  await page.getByRole("option", { name: /Solana/ }).click();
+  await expect(page.getByRole("button", { name: "You send network" })).toContainText(
+    "Solana",
+  );
+  await page.getByRole("button", { name: "You receive network" }).click();
+  await page.getByRole("option", { name: /Arbitrum/ }).click();
+  await expect(page.getByRole("button", { name: "You receive network" })).toContainText(
+    "Arbitrum",
+  );
+
+  await page.getByRole("button", { name: "You send token" }).click();
+  await page.getByRole("option", { name: /^SOL\b/ }).click();
+  await expect(page.getByRole("button", { name: "You send token" })).toContainText("SOL");
+  await expect(page.getByRole("button", { name: "You receive token" })).toContainText("USDC");
+
+  await page.locator("#recipient-address").fill("0x1111111111111111111111111111111111111111");
+  await page.getByLabel("You send amount").fill("0.5");
+  await expect(page.getByText("1 route", { exact: true })).toBeVisible({ timeout: 15_000 });
+  const routeButton = page.getByRole("button", { name: /LI\.FI/ });
+  await expect(routeButton).toBeVisible();
+  await expect(routeButton).toContainText("75");
+
+  await page.getByRole("button", { name: "Connect Solana Wallet to Execute" }).click();
+  await expect(page.getByText("Solana wallet connected")).toBeVisible();
+  const executeButton = page.getByRole("button", { name: "Execute Swap" });
+  await expect(executeButton).toBeEnabled();
+  await executeButton.click();
+
+  await expect(page.getByText(/Source transaction confirmed/)).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+
+  const phantom = await page.evaluate(() => window.__mockPhantom);
+  expect(phantom.signed).toHaveLength(1);
+  expect(phantom.signed[0].signature).toBe(SOLANA_CROSSCHAIN_SIGNATURE);
+  expect(phantom.signed[0].serializedLength).toBeGreaterThanOrEqual(100);
+
+  const historyResponse = await request.get(
+    `/api/v1/swap/history?address=${address}&limit=5`,
+  );
+  expect(historyResponse.status()).toBe(200);
+  const history = (await historyResponse.json()) as {
+    swaps: Array<{ tx_hash: string; status: string; provider: string }>;
+  };
+  const record = history.swaps.find(
+    (swap) => swap.tx_hash === SOLANA_CROSSCHAIN_SIGNATURE,
+  );
+  expect(record).toBeTruthy();
+  expect(record?.provider).toBe("lifi");
+  expect(record?.status).toBe("done");
+});
