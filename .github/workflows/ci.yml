@@ -71,6 +71,50 @@ jobs:
           API_PROXY_TARGET: http://127.0.0.1:8081
         run: npm run build
 
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Pre-download Go modules
+        working-directory: .
+        run: go mod download
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build frontend
+        env:
+          API_PROXY_TARGET: http://127.0.0.1:8081
+        run: npm run build
+
+      - name: Run E2E tests
+        run: npm run test:e2e
+
   docker:
     name: Docker Compose validation
     runs-on: ubuntu-latest

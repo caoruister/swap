@@ -649,6 +649,7 @@ See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for DNS/TLS setup, mainnet small-
 
 - Go: `gofmt` check for `cmd/httpapi` and `internal`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`
 - Frontend: `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build`
+- E2E: Playwright tests against a deterministic quote stub, mock API/admin token and built Next.js app (home quote comparison, `/embed` presets/branding, cross-origin `embed.js` SDK, `/admin` key lifecycle and usage)
 - Docker: `docker compose config -q`
 
 ## Storage

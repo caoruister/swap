@@ -53,6 +53,8 @@ internal/
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
   app/                       page, /embed, /admin, layout, global styles, robots/sitemap
   components/                SwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
+  e2e/                       Playwright specs + deterministic quote stub and cross-origin SDK host page
+  playwright.config.ts       starts stub, Go API and built Next.js app for E2E
   hooks/                     useChains, useTokens, useQuotes (debounce + abort), useSwapHistory (polling)
   lib/                       typed API client, brand/theme helpers, EIP-1193/Solana wallet helpers, WalletConnect EVM/Solana adapters, formatting
   public/                    embed.js partner SDK and openapi.yaml machine-readable API contract
@@ -249,7 +251,8 @@ rejected during build. Relay's `requestId` is preserved as
 - `docker-compose.yml` runs `api` and `frontend` with healthchecks and
   `depends_on: service_healthy`.
 - `.github/workflows/ci.yml` runs Go formatting/vet/tests/build, frontend
-  typecheck/lint/build, and `docker compose config -q`.
+  typecheck/lint/build, Playwright E2E tests against a deterministic quote stub
+  (home, `/embed`, SDK, `/admin`) and `docker compose config -q`.
 - API documentation: `frontend/public/openapi.yaml` is the OpenAPI 3.1 contract
   served at `/openapi.yaml`; `docs/API.md` is the integrator guide covering auth,
   quotes, builds, tracking, usage and admin key lifecycle.

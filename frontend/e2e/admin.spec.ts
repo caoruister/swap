@@ -1,0 +1,80 @@
+import { expect, test } from "@playwright/test";
+import { E2E_ADMIN_TOKEN, E2E_API_KEY, E2E_ENV_LABEL } from "./support/constants";
+
+test("admin console authenticates, manages keys and shows usage", async ({ page, request }) => {
+  const quoteResponse = await request.post("/api/v1/quotes", {
+    headers: { "X-API-Key": E2E_API_KEY },
+    data: {
+      from_chain_id: "eip155:1",
+      to_chain_id: "eip155:1",
+      from_token: "ETH",
+      to_token: "USDC",
+      amount: "0.1",
+    },
+  });
+  expect(quoteResponse.status()).toBe(200);
+
+  const response = await page.goto("/admin");
+  expect(response?.status()).toBe(200);
+  expect(response?.headers()["x-frame-options"]).toBe("DENY");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    /noindex/i,
+  );
+  await expect(page.getByRole("heading", { name: "API key administration" })).toBeVisible();
+
+  await page.getByLabel("Admin token").fill("wrong-token");
+  await page.getByRole("button", { name: "Unlock admin" }).click();
+  await expect(page.getByText("Invalid admin token.")).toBeVisible();
+
+  await page.getByLabel("Admin token").fill(E2E_ADMIN_TOKEN);
+  await page.getByRole("button", { name: "Unlock admin" }).click();
+  await expect(page.getByText("Admin session unlocked")).toBeVisible();
+  await expect(page.getByText(E2E_ENV_LABEL, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Set via")).toBeVisible();
+  await expect(page.getByText("Fingerprint").first()).toBeVisible();
+
+  const envUsageRow = page.locator("table tbody tr").filter({ hasText: E2E_ENV_LABEL });
+  await expect(envUsageRow).toBeVisible();
+  const envCells = await envUsageRow.locator("td").allTextContents();
+  expect(Number(envCells[1])).toBeGreaterThanOrEqual(1);
+  expect(Number(envCells[2])).toBeGreaterThanOrEqual(1);
+  await expect(envUsageRow).toContainText("60 req/min");
+
+  const month = new Date().toISOString().slice(0, 7);
+  await page.getByLabel("Usage month").fill(month);
+  await page.getByRole("button", { name: "Load month" }).click();
+  await expect(page.locator("main")).toContainText(`Scope: ${month}`);
+  await page.getByRole("button", { name: "All time" }).click();
+  await expect(page.locator("main")).toContainText("Scope: All time");
+
+  const label = `e2e-managed-${Date.now().toString(36)}`;
+  await page.getByLabel("Key label").fill(label);
+  await page.getByLabel("Rate limit RPM").fill("120");
+  await page.getByRole("button", { name: "Create key" }).click();
+  await expect(page.getByText(`New API key: ${label}`)).toBeVisible();
+  const secret = await page.locator('div[role="status"] code').first().textContent();
+  expect(secret).toMatch(/^swp_[0-9a-f]{64}$/);
+  await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("120 req/min").first()).toBeVisible();
+  await expect(page.getByText("managed", { exact: true }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Copy key" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+
+  await page.getByLabel("Key label").fill(label);
+  await page.getByRole("button", { name: "Create key" }).click();
+  await expect(page.getByText("API key label already exists")).toBeVisible();
+
+  await page.getByRole("button", { name: `Revoke ${label}` }).click();
+  await page.getByRole("button", { name: `Confirm revoke ${label}` }).click();
+  await expect(page.getByText(`Revoked API key "${label}"`)).toBeVisible();
+  await expect(page.getByText(`New API key: ${label}`)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Revoke ${label}` })).toHaveCount(0);
+  await expect(page.locator("code", { hasText: /^swp_/ })).toHaveCount(0);
+  await expect(page.getByText(E2E_ENV_LABEL, { exact: true }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Lock" }).click();
+  await expect(page.getByRole("button", { name: "Unlock admin" })).toBeVisible();
+  await expect(page.getByLabel("Admin token")).toHaveValue("");
+});

@@ -136,6 +136,7 @@ standalone runtime so `/embed.js` is available in production.
 - `npm run start` — production server
 - `npm run lint` — ESLint
 - `npm run typecheck` — TypeScript check
+- `npm run test:e2e` — Playwright E2E tests (requires `npm run build` and Chromium)
 
 ## Structure
 
@@ -157,6 +158,26 @@ and `GET /v1/usage`; the token is held only in component state and sent as
 with copy/dismiss), revoking managed keys with inline confirmation, and
 switching usage between all-time and a `YYYY-MM` month. Environment keys are
 read-only.
+
+## E2E tests
+
+`e2e/` contains Playwright tests for the home quote comparison, `/embed`
+presets/branding, cross-origin `embed.js` SDK mounting/callbacks and `/admin`
+API key management. Tests use a deterministic local quote stub
+(`e2e/support/quote-stub.mjs`), start the Go API with test keys/admin token and
+serve the built Next.js app on port `3100` (Playwright reuses existing servers
+outside CI).
+
+```bash
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+The Go API must be available on `127.0.0.1:8081` (Playwright starts it with
+`go run ./cmd/httpapi` when not already running) and the stub uses port `18080`.
+The Playwright config resets the temporary API key/usage/tracking JSON files
+under the OS temp directory before starting the Go API in CI.
 
 ## API documentation
 
