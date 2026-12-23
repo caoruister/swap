@@ -138,6 +138,19 @@ standalone runtime so `/embed.js` is available in production.
 - `npm run typecheck` — TypeScript check
 - `npm run test:e2e` — Playwright E2E tests (requires `npm run build` and Chromium)
 
+## Dependency overrides
+
+`package.json` overrides `es-toolkit` to `1.54.0` and `jayson` to `5.1.0` to
+clear transitive advisories in WalletConnect and `@solana/web3.js`. After
+upgrading those packages, re-check the overrides and run:
+
+```bash
+npm ci
+npm audit --audit-level=moderate
+npm run build
+npm run test:e2e
+```
+
 ## Structure
 
 ```
