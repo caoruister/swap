@@ -9,6 +9,7 @@ This runbook covers the V1.0 single-host deployment using Docker Compose and Cad
 - DNS A/AAAA record for `SWAP_DOMAIN` pointing at the host.
 - Provider credentials: DEX API keys and optional cross-chain keys (LI.FI, Rango, Bungee/Socket, Relay). Jupiter runs on the public lite API by default; set `SWAP_JUPITER_API_KEY` and `SWAP_JUPITER_RPC_URL` for dedicated limits in production. To collect Solana platform fees, configure `SWAP_JUPITER_FEE_BPS` and an initialized token account in `SWAP_JUPITER_FEE_ACCOUNT`.
 - Optional WalletConnect: create a Reown/WalletConnect Cloud project for the public site origin and set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` before building. This value is public and baked into the frontend bundle; without it the UI only offers injected browser wallets.
+- Optional white-label embed: set `EMBED_FRAME_ANCESTORS` before building to the space-separated partner origins allowed to frame `/embed` (for example `https://partner.example https://app.partner.example`). It defaults to `*`; restrict it before public launch. Main site pages remain `X-Frame-Options: DENY`.
 - Optional API clients: configure `SWAP_API_KEYS` (comma-separated `key[:label[:rpm]]`) for external/white-label clients, and/or manage hashed keys via `SWAP_API_KEYS_FILE` + admin API. Provide each client `X-API-Key` or `Authorization: Bearer <key>`, optionally set `SWAP_API_KEY_REQUIRED=1` for API-only deployments, and set `SWAP_ADMIN_TOKEN` to inspect usage at `GET /v1/usage` and manage keys at `/v1/admin/api-keys` with `X-Admin-Token`.
 - Optional: an email address for Let's Encrypt if you add it to the Caddy global options.
 
@@ -24,7 +25,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 What the production stack does:
 
 - `api`: Go API on the internal network only; `SWAP_TRUST_PROXY=1` trusts the `X-Forwarded-For` set by Caddy; swap history, API key usage and admin-created hashed API keys are stored at `/var/lib/swap/tracking.json`, `/var/lib/swap/usage.json` and `/var/lib/swap/api-keys.json` on the `swap-tracking` volume; access logs are enabled.
-- `frontend`: Next.js standalone server on the internal network only, built with `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SOLANA_RPC_URL` and optional `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`.
+- `frontend`: Next.js standalone server on the internal network only, built with `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SOLANA_RPC_URL`, optional `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` and `EMBED_FRAME_ANCESTORS`.
 - `caddy`: automatic HTTPS for `SWAP_DOMAIN`, HSTS, reverse proxy routing, and a `404` rule for `/metrics`.
 - No API or frontend port is published directly; public traffic enters through Caddy.
 
@@ -42,6 +43,7 @@ curl -fsS https://$SWAP_DOMAIN/api/v1/chains
 curl -fsS https://$SWAP_DOMAIN/robots.txt
 curl -fsS https://$SWAP_DOMAIN/sitemap.xml
 curl -sSI https://$SWAP_DOMAIN/ | grep -Ei 'strict-transport|x-content-type|x-frame-options|referrer-policy|x-powered-by'
+curl -sSI https://$SWAP_DOMAIN/embed | grep -Ei 'strict-transport|x-content-type|content-security-policy|x-frame-options|referrer-policy'
 curl -sSI https://$SWAP_DOMAIN/metrics | head -n 1   # expect 404
 ```
 
@@ -50,7 +52,7 @@ Expected:
 - `/api/v1/config` shows the intended providers (including `bungee` and `relay` when configured), integrator fee and rate limit.
 - `/api/v1/providers/health` lists configured v2 providers and their observed quote/build/status request/error counts and latency summaries.
 - `/robots.txt` and `/sitemap.xml` contain `NEXT_PUBLIC_SITE_URL` (not `localhost`).
-- Security headers are present and `X-Powered-By` is absent.
+- Security headers are present and `X-Powered-By` is absent; `/` returns `X-Frame-Options: DENY`, while `/embed` returns `Content-Security-Policy: frame-ancestors ...` matching `EMBED_FRAME_ANCESTORS`.
 - External `/metrics` returns `404`. Scrape metrics from the Docker network, for example:
 
 ```bash
@@ -71,8 +73,9 @@ Before announcing the deployment, run a small real-value swap through the UI:
 7. Repeat for a second provider/route if enabled (LI.FI, Rango, Bungee or Relay) and verify Rango/Bungee/Relay records include `provider_request_id`.
 8. Connect a funded Solana wallet, run a small Jupiter same-chain swap (for example SOL → USDC) and a small LI.FI Solana-source cross-chain swap (for example SOL → Arbitrum USDC); verify the wallet signs the versioned transaction, the Solana RPC confirms it, and Recent swaps shows source/destination tracking with a Solscan link.
 9. If WalletConnect is enabled, repeat a small EVM swap and a small Solana same-chain swap from a mobile wallet via WalletConnect; verify the QR/copy-URI modal, session restore after refresh, and Disconnect.
-10. Verify rate limiting returns `429` with `Retry-After` after the configured threshold from a test client.
-11. Check `/metrics` internally for request counts, 5xx responses, rate-limit count and tracking record count.
+10. If white-label embedding is enabled, load `/embed` from an allowed partner origin, confirm only that parent can frame it, and verify `swap:ready`, `swap:quote`, `swap:resize` messages and query presets (`from_chain`, `to_chain`, `from_token`, `to_token`, `amount`).
+11. Verify rate limiting returns `429` with `Retry-After` after the configured threshold from a test client.
+12. Check `/metrics` internally for request counts, 5xx responses, rate-limit count and tracking record count.
 
 Do not announce mainnet launch until the above passes and the external security audit items in `SECURITY.md` are reviewed.
 
@@ -139,6 +142,7 @@ The JSON tracking file is additive; back it up before rollbacks that change trac
 - [ ] `/metrics` not publicly reachable; scrape only from a trusted network.
 - [ ] `SWAP_TRUST_PROXY=1` only behind Caddy/trusted proxy.
 - [ ] `SWAP_RATE_LIMIT_RPM` tuned for expected traffic.
+- [ ] If `/embed` is used, `EMBED_FRAME_ANCESTORS` restricted to trusted partner origins (not `*`) and `/embed` framing verified.
 - [ ] If external API clients are enabled: `SWAP_API_KEYS` populated or `SWAP_API_KEYS_FILE` backed up, `SWAP_API_KEY_REQUIRED` set appropriately, `SWAP_USAGE_FILE` backed up, and usage/quotas verified via `/v1/usage?month=YYYY-MM`, `/v1/admin/api-keys` and `/metrics`.
 - [ ] Provider API keys and fee settings match the commercial agreement.
 - [ ] Tracking volume backed up and restore tested.

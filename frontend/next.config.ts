@@ -5,6 +5,9 @@ const apiProxyTarget = (process.env.API_PROXY_TARGET ?? "http://127.0.0.1:8081")
   "",
 );
 
+const embedFrameAncestors =
+  process.env.EMBED_FRAME_ANCESTORS?.trim() || "*";
+
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
@@ -24,11 +27,26 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=()",
+          },
+        ],
+      },
+      {
+        source: "/",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Cross-Origin-Resource-Policy", value: "same-site" },
+        ],
+      },
+      {
+        source: "/embed",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: `frame-ancestors ${embedFrameAncestors}`,
           },
         ],
       },

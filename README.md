@@ -477,7 +477,7 @@ Chain ids accepted by the API include CAIP-2 (`eip155:1`, `eip155:42161`, `solan
 - `SWAP_TRUST_PROXY=0` — set to `1` only when running behind a trusted reverse proxy that overwrites `X-Forwarded-For`; otherwise the limiter uses the socket peer address.
 - JSON request bodies are capped at 64 KiB; chains, tokens, addresses, amounts, slippage and fee percentages are validated before providers are called.
 - Every provider-built transaction is validated before returning it for signing: EVM chain ID must match the source chain, `to` must be a non-zero 20-byte address, calldata must be valid `0x` hex with a function selector, and numeric fields must be valid hex quantities. Solana transactions must use `type: "solana"`, a valid sender address, valid base64 payload within the size limit and an unsigned-integer `last_valid_block_height` when present; structured Solana instruction payloads must contain valid program IDs, account keys, base64 instruction data, lookup tables and 64-byte base64 ephemeral signers within size limits. Invalid provider payloads return `502`.
-- API responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cross-Origin-Resource-Policy: same-site` and `Cache-Control: no-store`. The Next.js frontend disables `X-Powered-By` and sets equivalent security headers.
+- API responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cross-Origin-Resource-Policy: same-site` and `Cache-Control: no-store`. The Next.js frontend disables `X-Powered-By` and sets equivalent security headers on the main site (`X-Frame-Options: DENY` and `Cross-Origin-Resource-Policy: same-site`); the dedicated `/embed` widget page is framable only according to `Content-Security-Policy: frame-ancestors` controlled by `EMBED_FRAME_ANCESTORS` (default `*`).
 
 ### Risk assessment
 
@@ -496,6 +496,41 @@ Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIF
 The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), optional WalletConnect v2 / mobile wallet connection for EVM and Solana, non-custodial transaction execution for cross-chain quotes (LI.FI, Rango, Bungee and Relay, including Solana-source LI.FI/Bungee routes) and Jupiter Solana same-chain swaps, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
 
 WalletConnect is disabled unless `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` is set at build time (create a Reown/WalletConnect Cloud project and add the site origin). Both EVM and Solana WalletConnect sessions use `@walletconnect/universal-provider` with a shared in-app QR/copy-URI modal. EVM requests are adapted to EIP-1193 (including chain switching, approvals and transaction submission); Solana supports both `solana_signAndSendTransaction` and a `solana_signTransaction` + RPC broadcast fallback. Sessions are restored from WalletConnect storage on reload and can be disconnected from the header menu; injected wallet flows remain the default when available.
+
+### White-label embed
+
+The `/embed` route renders a compact, chrome-free swap widget without the site header or footer for iframe embedding on partner sites:
+
+```html
+<iframe
+  id="swap-widget"
+  src="https://swap.example.com/embed?from_chain=ethereum&to_chain=solana&from_token=ETH&to_token=USDC&amount=1&title=Partner%20Swap&parent_origin=https%3A%2F%2Fpartner.example"
+  width="100%"
+  height="760"
+  style="border: 0"
+></iframe>
+<script>
+  window.addEventListener("message", (event) => {
+    if (event.origin !== "https://swap.example.com") return;
+    const message = event.data;
+    if (message?.type === "swap:resize") {
+      document.getElementById("swap-widget").style.height = `${message.height}px`;
+    }
+  });
+</script>
+```
+
+Supported query parameters (all optional):
+
+- `from_chain`, `to_chain` — chain ID, short name, EVM chain ID or chain name, matched case-insensitively (for example `eip155:1`, `ethereum`, `1`).
+- `from_token`, `to_token` — token symbol or address, matched case-insensitively against the selected chain.
+- `amount`, `recipient` — initial send amount and destination address.
+- `title` — widget heading; omit for `Swap`, pass an empty `title=` to hide it.
+- `history=1` — show the Recent swaps panel (hidden by default in embeds).
+- `transparent=1` — make the page background transparent so the partner page shows through.
+- `parent_origin` — optional allowed parent origin for `postMessage`; messages target that origin, otherwise `*`. Always validate `event.origin` in the parent.
+
+The embed posts JSON messages to `window.parent`: `swap:ready` once mounted, `swap:quote` when the selected route changes (the quote summary or `null`), `swap:tracked` after a swap is submitted to tracking, and `swap:resize` with the content height in pixels. The route sends `robots noindex, nofollow` and `robots.txt` disallows `/embed`. Main pages keep `X-Frame-Options: DENY`; `/embed` sets `Content-Security-Policy: frame-ancestors` from the build-time `EMBED_FRAME_ANCESTORS` variable (space-separated origins or `*`; restrict it to trusted partner domains in production).
 
 Local run:
 

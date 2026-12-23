@@ -46,6 +46,46 @@ NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=your_project_id npm run dev
 
 Without it, only injected browser wallets (MetaMask, Phantom, etc.) are offered.
 
+### White-label embed
+
+`/embed` renders a compact swap widget without site chrome for partner iframes.
+Configure it with query parameters:
+
+- `from_chain`, `to_chain` (`eip155:1`, `ethereum`, `1`, `solana`, name, ...)
+- `from_token`, `to_token` (symbol or address)
+- `amount`, `recipient`
+- `title` (omit for "Swap"; use `title=` to hide)
+- `history=1` (show Recent swaps, hidden by default)
+- `transparent=1` (transparent page background)
+- `parent_origin` (optional postMessage target origin; otherwise `*`)
+
+Example:
+
+```html
+<iframe
+  id="swap-widget"
+  src="http://localhost:3000/embed?from_chain=ethereum&to_chain=solana&from_token=ETH&to_token=USDC&amount=1&parent_origin=https%3A%2F%2Fpartner.example"
+  width="100%"
+  height="760"
+  style="border: 0"
+></iframe>
+<script>
+  window.addEventListener("message", (event) => {
+    if (event.origin !== "http://localhost:3000") return;
+    if (event.data?.type === "swap:resize") {
+      document.getElementById("swap-widget").style.height = `${event.data.height}px`;
+    }
+  });
+</script>
+```
+
+Events sent to the parent: `swap:ready`, `swap:quote` (selected quote summary or
+`null`), `swap:tracked` (submitted tracking record summary) and `swap:resize`
+(`height` in pixels). `/embed` sends `noindex, nofollow`, is disallowed in
+`robots.txt`, and uses `Content-Security-Policy: frame-ancestors` from the
+build-time `EMBED_FRAME_ANCESTORS` value (default `*`; set space-separated
+origins to restrict partners). The main site keeps `X-Frame-Options: DENY`.
+
 ## Scripts
 
 - `npm run dev` — development server
@@ -57,8 +97,8 @@ Without it, only injected browser wallets (MetaMask, Phantom, etc.) are offered.
 ## Structure
 
 ```
-app/             App Router page, layout and global styles
-components/      SwapWidget, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
+app/             App Router page, /embed page, layout, robots and global styles
+components/      SwapWidget, EmbedWidget, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable), useSwapHistory (polling)
 lib/             typed API client, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
 types/           backend API models

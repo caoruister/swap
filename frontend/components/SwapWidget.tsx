@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useChains } from "@/hooks/useChains";
 import { useQuotes } from "@/hooks/useQuotes";
 import { useTokens } from "@/hooks/useTokens";
 import { useSwapHistory } from "@/hooks/useSwapHistory";
-import type { QuoteRequest, Token } from "@/types/api";
+import type { Chain, Quote, QuoteRequest, SwapRecord, Token } from "@/types/api";
 import { formatAmount, formatUsd } from "@/lib/format";
 import QuotePanel from "@/components/QuotePanel";
 import SwapPanel from "@/components/SwapPanel";
@@ -13,6 +13,41 @@ import ExecuteSwap from "@/components/ExecuteSwap";
 import TransactionHistory from "@/components/TransactionHistory";
 import { useWallet } from "@/components/WalletProvider";
 import { SwapVerticalIcon } from "@/components/icons";
+
+interface SwapWidgetProps {
+  initialFromChain?: string;
+  initialToChain?: string;
+  initialFromToken?: string;
+  initialToToken?: string;
+  initialAmount?: string;
+  initialRecipient?: string;
+  compact?: boolean;
+  showHistory?: boolean;
+  title?: string;
+  onQuoteChange?: (quote: Quote | null) => void;
+  onTracked?: (record: SwapRecord) => void;
+}
+
+function matchChainId(chains: Chain[], value?: string): string {
+  const needle = (value ?? "").trim().toLowerCase();
+  if (!needle) return "";
+  const match = chains.find((chain) =>
+    [chain.id, chain.short_name, chain.evm_chain_id, chain.name]
+      .filter(Boolean)
+      .some((item) => String(item).toLowerCase() === needle),
+  );
+  return match?.id ?? "";
+}
+
+function matchTokenSymbol(tokens: Token[], value?: string): string {
+  const needle = (value ?? "").trim().toLowerCase();
+  if (!needle) return "";
+  const match = tokens.find(
+    (token) =>
+      token.symbol.toLowerCase() === needle || token.address.toLowerCase() === needle,
+  );
+  return match?.symbol ?? "";
+}
 
 const PREFERRED_FROM = ["ETH", "USDC", "USDT", "BNB", "POL", "AVAX", "SOL", "BTC"];
 const PREFERRED_TO = ["USDC", "USDT", "ETH", "SOL", "BTC"];
@@ -29,7 +64,19 @@ function pickToken(tokens: Token[], preferred: string[], exclude?: string): stri
   return fallback?.symbol ?? "";
 }
 
-export default function SwapWidget() {
+export default function SwapWidget({
+  initialFromChain,
+  initialToChain,
+  initialFromToken,
+  initialToToken,
+  initialAmount,
+  initialRecipient,
+  compact = false,
+  showHistory = true,
+  title = "Swap",
+  onQuoteChange,
+  onTracked,
+}: SwapWidgetProps) {
   const {
     chains,
     loading: chainsLoading,
@@ -40,9 +87,9 @@ export default function SwapWidget() {
   const [selectedToChainId, setSelectedToChainId] = useState("");
   const [selectedFromSymbol, setSelectedFromSymbol] = useState("");
   const [selectedToSymbol, setSelectedToSymbol] = useState("");
-  const [amount, setAmount] = useState("0.1");
+  const [amount, setAmount] = useState(initialAmount?.trim() || "0.1");
   const [selectedQuoteId, setSelectedQuoteId] = useState("");
-  const [recipient, setRecipient] = useState("");
+  const [recipient, setRecipient] = useState(initialRecipient ?? "");
   const wallet = useWallet();
   const history = useSwapHistory([wallet.address ?? "", wallet.solanaAddress ?? ""]);
 
@@ -55,12 +102,20 @@ export default function SwapWidget() {
     chains[1]?.id ??
     chains[0]?.id ??
     "";
+  const initialFromChainId = useMemo(
+    () => matchChainId(chains, initialFromChain),
+    [chains, initialFromChain],
+  );
+  const initialToChainId = useMemo(
+    () => matchChainId(chains, initialToChain),
+    [chains, initialToChain],
+  );
   const fromChainId = chains.some((chain) => chain.id === selectedFromChainId)
     ? selectedFromChainId
-    : defaultFromChainId;
+    : initialFromChainId || defaultFromChainId;
   const toChainId = chains.some((chain) => chain.id === selectedToChainId)
     ? selectedToChainId
-    : defaultToChainId;
+    : initialToChainId || defaultToChainId;
   const fromChain = chains.find((chain) => chain.id === fromChainId);
   const toChain = chains.find((chain) => chain.id === toChainId);
 
@@ -70,22 +125,25 @@ export default function SwapWidget() {
   const toTokens = toTokensState.tokens;
 
   const fromSymbol = useMemo(() => {
-    if (fromTokens.some((token) => token.symbol === selectedFromSymbol)) {
-      return selectedFromSymbol;
-    }
+    const selected = matchTokenSymbol(fromTokens, selectedFromSymbol);
+    if (selected) return selected;
+    const initial = matchTokenSymbol(fromTokens, initialFromToken);
+    if (initial) return initial;
     return pickToken(fromTokens, PREFERRED_FROM);
-  }, [fromTokens, selectedFromSymbol]);
+  }, [fromTokens, selectedFromSymbol, initialFromToken]);
 
   const toSymbol = useMemo(() => {
     const sameChain = fromChainId === toChainId;
-    if (
-      toTokens.some((token) => token.symbol === selectedToSymbol) &&
-      !(sameChain && selectedToSymbol === fromSymbol)
-    ) {
-      return selectedToSymbol;
+    const selected = matchTokenSymbol(toTokens, selectedToSymbol);
+    if (selected && !(sameChain && selected === fromSymbol)) {
+      return selected;
+    }
+    const initial = matchTokenSymbol(toTokens, initialToToken);
+    if (initial && !(sameChain && initial === fromSymbol)) {
+      return initial;
     }
     return pickToken(toTokens, PREFERRED_TO, sameChain ? fromSymbol : undefined);
-  }, [toTokens, selectedToSymbol, fromChainId, toChainId, fromSymbol]);
+  }, [toTokens, selectedToSymbol, initialToToken, fromChainId, toChainId, fromSymbol]);
 
   const fromToken = fromTokens.find((token) => token.symbol === fromSymbol);
   const toToken = toTokens.find((token) => token.symbol === toSymbol);
@@ -160,6 +218,10 @@ export default function SwapWidget() {
     );
   }, [quotes, selectedQuoteId, data?.best_quote_id]);
 
+  useEffect(() => {
+    onQuoteChange?.(selectedQuote);
+  }, [selectedQuote, onQuoteChange]);
+
   const handleFromChainChange = (chainId: string) => {
     setSelectedFromChainId(chainId);
     setSelectedFromSymbol("");
@@ -213,16 +275,30 @@ export default function SwapWidget() {
 
   return (
     <>
-      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:items-start">
+      <div
+        className={
+          compact
+            ? "grid min-w-0 gap-4"
+            : "grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:items-start"
+        }
+      >
       <section className="relative min-w-0">
-        <div className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
+        <div
+          className={`rounded-[28px] border border-white/10 bg-[#0b1220]/80 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl ${
+            compact ? "p-4" : "p-4 sm:p-5"
+          }`}
+        >
           <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-semibold text-white">Swap</h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Cross-chain · Non-custodial
-              </p>
-            </div>
+            {title ? (
+              <div>
+                <h2 className="text-sm font-semibold text-white">{title}</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {compact ? "Non-custodial" : "Cross-chain · Non-custodial"}
+                </p>
+              </div>
+            ) : (
+              <span />
+            )}
             <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-400">
               Slippage 0.5%
             </span>
@@ -370,7 +446,10 @@ export default function SwapWidget() {
               fromChain={fromChain}
               toChain={toChain}
               recipient={quoteRecipient}
-              onTracked={history.addRecord}
+              onTracked={(record) => {
+                history.addRecord(record);
+                onTracked?.(record);
+              }}
             />
           ) : null}
 
@@ -395,15 +474,17 @@ export default function SwapWidget() {
       />
       </div>
 
-      <TransactionHistory
-        records={history.records}
-        loading={history.loading}
-        error={history.error}
-        connectedAddress={wallet.address ?? wallet.solanaAddress}
-        chains={chains}
-        onRefresh={history.refresh}
-        onRefreshStatus={history.refreshStatus}
-      />
+      {showHistory ? (
+        <TransactionHistory
+          records={history.records}
+          loading={history.loading}
+          error={history.error}
+          connectedAddress={wallet.address ?? wallet.solanaAddress}
+          chains={chains}
+          onRefresh={history.refresh}
+          onRefreshStatus={history.refreshStatus}
+        />
+      ) : null}
     </>
   );
 }

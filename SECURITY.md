@@ -30,7 +30,7 @@ Please include the following information in your report:
 - **Request hardening**: JSON bodies are capped at 64 KiB; chain, token, address, amount, slippage and fee inputs are validated at the API boundary. `/v1/*` endpoints are rate limited per client IP (`SWAP_RATE_LIMIT_RPM`, default 120/min) and return `429` with `Retry-After` when exceeded.
 - **Transaction validation**: provider-built transactions are checked before returning them for signing (EVM chain ID, non-zero target address, valid calldata selector/hex, valid hex quantity fields, approval payload checks). Invalid payloads are rejected with `502`.
 - **Risk signals**: quotes and builds carry merged risk flags (high/elevated slippage, price impact, missing minimum output, long ETA, placeholder addresses, mock/non-executable routes).
-- **HTTP headers**: API responses set `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Resource-Policy` and `Cache-Control: no-store` for `/v1/*`; the Next.js frontend sets security headers and disables `X-Powered-By`.
+- **HTTP headers**: API responses set `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Resource-Policy` and `Cache-Control: no-store` for `/v1/*`; the Next.js frontend sets security headers, disables `X-Powered-By` and keeps `X-Frame-Options: DENY` on main pages. The `/embed` widget page is intentionally framable only via `Content-Security-Policy: frame-ancestors` from `EMBED_FRAME_ANCESTORS` (default `*`; restrict to trusted partner origins in production).
 - **Secrets and proxy trust**: provider keys and fee configuration are read from environment variables and never exposed by `/v1/config`. `SWAP_TRUST_PROXY=1` should only be enabled behind a trusted reverse proxy that overwrites `X-Forwarded-For`.
 - **Monitoring**: `/metrics` exposes Prometheus text metrics without secrets and can be disabled with `SWAP_METRICS_ENABLED=0`.
 - **History privacy**: tracking records contain public wallet addresses, transaction hashes and route metadata only; no private keys or signatures are stored. Shared deployments should review retention and access controls for `/v1/swap/history`.
@@ -38,6 +38,6 @@ Please include the following information in your report:
 ## Suggested External Audit Scope
 
 - Go API: `cmd/httpapi`, `internal/transaction`, `internal/risk`, `internal/tracking`, `internal/ratelimit`, and cross-chain provider adapters (`internal/providers/crosschain/*`).
-- Frontend wallet flow: `frontend/components/{WalletProvider,ExecuteSwap,SwapWidget,TransactionHistory}.tsx` and `frontend/lib/wallet.ts`.
+- Frontend wallet flow: `frontend/components/{WalletProvider,ExecuteSwap,SwapWidget,EmbedWidget,TransactionHistory}.tsx`, `frontend/app/embed/page.tsx` and `frontend/lib/wallet.ts`.
 - Deployment configuration: `Dockerfile.api`, `frontend/Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`.
 - Third-party protocol APIs, wallet extensions and smart contracts are out of scope for this repository audit.
