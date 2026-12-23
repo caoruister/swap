@@ -158,6 +158,9 @@ rejected during build. Relay's `requestId` is preserved as
    the build returns `solana_instructions`, the browser fetches the latest
    blockhash and address lookup tables over `NEXT_PUBLIC_SOLANA_RPC_URL`,
    compiles a v0 `TransactionMessage`, and signs/broadcasts the result.
+   Wallet rejections, failed receipts and Solana confirmation failures return
+   the UI to an executable state with an inline error and explorer links; failed
+   source transactions are not registered as pending tracking records.
    WalletConnect is enabled when `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` is baked
    into the frontend build; both EVM and Solana use
    `@walletconnect/universal-provider` with a shared in-app QR/copy-URI modal.
@@ -259,9 +262,11 @@ rejected during build. Relay's `requestId` is preserved as
   typecheck/lint/build, Playwright E2E tests against deterministic quote/LI.FI/
   Bungee/Jupiter/RPC stubs and injected EVM/Phantom wallets (home, `/embed`, SDK,
   `/admin`, EVM approval + network switch + swap submission + tracking,
-  expired-quote blocking/refresh, idempotent tracking retry, Solana Jupiter
-  same-chain, LI.FI cross-chain and Bungee `svm_instructions`
-  compilation/signing/confirmation/tracking) and `docker compose config -q`.
+  expired-quote blocking/refresh, idempotent tracking retry, EVM/Solana wallet
+  rejection and reverted-transaction handling, failed cross-chain status
+  polling, Solana Jupiter same-chain, LI.FI cross-chain and Bungee
+  `svm_instructions` compilation/signing/confirmation/tracking) and
+  `docker compose config -q`.
 - API documentation: `frontend/public/openapi.yaml` is the OpenAPI 3.1 contract
   served at `/openapi.yaml`; `docs/API.md` is the integrator guide covering auth,
   quotes, builds, tracking, usage and admin key lifecycle.

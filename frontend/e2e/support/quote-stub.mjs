@@ -394,7 +394,28 @@ function lifiQuote(url) {
 
 function lifiStatus(url) {
   const txHash = url.searchParams.get("txHash") || `0x${"1".repeat(64)}`;
+  const toChain = url.searchParams.get("toChain") || "42161";
   const receivingHash = `0x${"2".repeat(64)}`;
+  if (toChain === "8453") {
+    return {
+      status: "FAILED",
+      substatus: "BRIDGE_FAILED",
+      substatusMessage: "E2E bridge transfer failed",
+      tool: "e2e-bridge",
+      transactionId: "e2e-tx-1",
+      fromAddress: "0x1111111111111111111111111111111111111111",
+      toAddress: "0x1111111111111111111111111111111111111111",
+      lifiExplorerLink: `https://scan.li.fi/tx/${txHash}`,
+      sending: {
+        txHash,
+        txLink: `https://etherscan.io/tx/${txHash}`,
+        amount: "100000000",
+        token: lifiToken(ETH_USDC, "USDC", 6, 1, "USD Coin"),
+        chainId: 1,
+        timestamp: 1700000000,
+      },
+    };
+  }
   return {
     status: "DONE",
     substatus: "COMPLETED",
@@ -491,17 +512,29 @@ const server = http.createServer((req, res) => {
       }
       const id = payload.id ?? 1;
       if (payload.method === "getSignatureStatuses") {
+        const signature =
+          Array.isArray(payload.params) && Array.isArray(payload.params[0])
+            ? String(payload.params[0][0] ?? "")
+            : "";
+        const failed = signature.startsWith("7");
         sendJson(res, 200, {
           jsonrpc: "2.0",
           id,
           result: {
             value: [
-              {
-                slot: 123,
-                confirmations: 1,
-                err: null,
-                confirmationStatus: "confirmed",
-              },
+              failed
+                ? {
+                    slot: 123,
+                    confirmations: null,
+                    err: { InstructionError: [0, { Custom: 1 }] },
+                    confirmationStatus: "confirmed",
+                  }
+                : {
+                    slot: 123,
+                    confirmations: 1,
+                    err: null,
+                    confirmationStatus: "confirmed",
+                  },
             ],
           },
         });

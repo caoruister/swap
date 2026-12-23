@@ -548,7 +548,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const waitForSolanaConfirmation = useCallback(async (signature: string) => {
     const confirmation = await waitForSolanaSignature(getSolanaRpcUrl(), signature);
     if (confirmation.status === "failed") {
-      throw new Error(confirmation.error || "Solana transaction failed");
+      const detail = confirmation.error?.trim();
+      throw new Error(
+        detail ? `Solana transaction failed: ${detail}` : "Solana transaction failed",
+      );
     }
   }, []);
 

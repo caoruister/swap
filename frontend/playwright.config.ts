@@ -18,6 +18,7 @@ const apiEnv = {
   SWAP_QUOTE_URL_E2E: STUB_URL,
   SWAP_QUOTE_PATH_E2E: "/quote",
   SWAP_SELF_CHECK: "0",
+  SWAP_RATE_LIMIT_RPM: "0",
   SWAP_COINS_SOURCE: "static",
   SWAP_CROSSCHAIN_PROVIDERS: "lifi,bungee",
   SWAP_LIFI_BASE_URL: `${STUB_URL}/lifi`,

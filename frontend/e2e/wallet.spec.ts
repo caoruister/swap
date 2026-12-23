@@ -20,7 +20,17 @@ function randomEvmAddress(): string {
   return `0x${randomBytes(20).toString("hex")}`;
 }
 
-function installMockWallet(address: string) {
+interface MockWalletConfig {
+  address: string;
+  rejectSendNonces?: number[];
+  failedReceiptNonces?: number[];
+}
+
+function installMockWallet({
+  address,
+  rejectSendNonces = [],
+  failedReceiptNonces = [],
+}: MockWalletConfig) {
   let chainId = "0x2105";
   let nonce = 0;
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
@@ -57,20 +67,29 @@ function installMockWallet(address: string) {
         return null;
       }
       if (method === "eth_sendTransaction") {
+        const nextNonce = nonce + 1;
+        if (rejectSendNonces.includes(nextNonce)) {
+          const rejection = new Error("User rejected the request.");
+          (rejection as Error & { code?: number }).code = 4001;
+          throw rejection;
+        }
         const first = Array.isArray(params) ? params[0] : undefined;
         const tx =
           typeof first === "object" && first !== null
             ? (first as Record<string, string>)
             : {};
-        nonce += 1;
+        nonce = nextNonce;
         const hash = `0x${nonce.toString(16).padStart(64, "0")}`;
         window.__mockWallet.sentTxs.push({ hash, ...tx });
         return hash;
       }
       if (method === "eth_getTransactionReceipt") {
         const hash = Array.isArray(params) ? String(params[0] ?? "") : "";
+        const receiptNonce = Number.parseInt(hash.slice(2), 16);
+        const failed =
+          Number.isFinite(receiptNonce) && failedReceiptNonces.includes(receiptNonce);
         return {
-          status: "0x1",
+          status: failed ? "0x0" : "0x1",
           transactionHash: hash,
           blockNumber: "0x1",
         };
@@ -90,11 +109,11 @@ function installMockWallet(address: string) {
   window.ethereum = provider;
 }
 
-async function selectLifiCrossChainRoute(page: Page) {
+async function selectLifiCrossChainRoute(page: Page, destination = "Arbitrum") {
   await page.getByRole("button", { name: "You receive network" }).click();
-  await page.getByRole("option", { name: /Arbitrum/ }).click();
+  await page.getByRole("option", { name: new RegExp(destination) }).click();
   await expect(page.getByRole("button", { name: "You receive network" })).toContainText(
-    "Arbitrum",
+    destination,
   );
 
   await page.getByRole("button", { name: "You send token" }).click();
@@ -115,7 +134,7 @@ test("wallet execution approves, switches network, submits and tracks history", 
   request,
 }) => {
   const address = randomEvmAddress();
-  await page.addInitScript(installMockWallet, address);
+  await page.addInitScript(installMockWallet, { address });
   const response = await page.goto("/");
   expect(response?.status()).toBe(200);
 
@@ -186,7 +205,7 @@ test("expired quote blocks execution until quotes are refreshed", async ({ page 
     await route.fulfill({ response, json: payload });
   });
 
-  await page.addInitScript(installMockWallet, randomEvmAddress());
+  await page.addInitScript(installMockWallet, { address: randomEvmAddress() });
   await page.goto("/");
   const routeButton = await selectLifiCrossChainRoute(page);
   await routeButton.click();
@@ -229,7 +248,7 @@ test("tracking can be retried after a transient failure without duplicate histor
     await route.continue();
   });
 
-  await page.addInitScript(installMockWallet, address);
+  await page.addInitScript(installMockWallet, { address });
   await page.goto("/");
   const routeButton = await selectLifiCrossChainRoute(page);
   await routeButton.click();
@@ -268,4 +287,118 @@ test("tracking can be retried after a transient failure without duplicate histor
   expect(records).toHaveLength(1);
   expect(records[0].provider).toBe("lifi");
   expect(records[0].status).toBe("done");
+});
+
+test("request rejected in wallet aborts approval without history", async ({
+  page,
+  request,
+}) => {
+  const address = randomEvmAddress();
+  await page.addInitScript(installMockWallet, { address, rejectSendNonces: [1] });
+  await page.goto("/");
+  const routeButton = await selectLifiCrossChainRoute(page);
+  await routeButton.click();
+
+  await page.getByRole("button", { name: "Connect Wallet to Execute" }).click();
+  await expect(page.getByText("Wallet connected")).toBeVisible();
+  const executeButton = page.getByRole("button", { name: "Execute Swap" });
+  await expect(executeButton).toBeEnabled();
+  await executeButton.click();
+
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Request rejected in wallet" }),
+  ).toBeVisible();
+  await expect(executeButton).toBeEnabled();
+  await expect(page.getByText(/Source transaction confirmed/)).toHaveCount(0);
+
+  const sentTxs = await page.evaluate(() => window.__mockWallet.sentTxs);
+  expect(sentTxs).toHaveLength(0);
+
+  const historyResponse = await request.get(
+    `/api/v1/swap/history?address=${address}&limit=5`,
+  );
+  expect(historyResponse.status()).toBe(200);
+  const history = (await historyResponse.json()) as { swaps: unknown[] };
+  expect(history.swaps).toHaveLength(0);
+});
+
+test("reverted swap transaction surfaces failure and does not track history", async ({
+  page,
+  request,
+}) => {
+  const address = randomEvmAddress();
+  await page.addInitScript(installMockWallet, {
+    address,
+    failedReceiptNonces: [2],
+  });
+  await page.goto("/");
+  const routeButton = await selectLifiCrossChainRoute(page);
+  await routeButton.click();
+
+  await page.getByRole("button", { name: "Connect Wallet to Execute" }).click();
+  await expect(page.getByText("Wallet connected")).toBeVisible();
+  const executeButton = page.getByRole("button", { name: "Execute Swap" });
+  await expect(executeButton).toBeEnabled();
+  await executeButton.click();
+
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Swap transaction failed" }),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(executeButton).toBeEnabled();
+  await expect(page.getByText(/Source transaction confirmed/)).toHaveCount(0);
+
+  const sentTxs = await page.evaluate(() => window.__mockWallet.sentTxs);
+  expect(sentTxs).toHaveLength(2);
+  await expect(page.getByRole("link", { name: sentTxs[0].hash })).toBeVisible();
+  await expect(page.getByRole("link", { name: sentTxs[1].hash })).toBeVisible();
+
+  const historyResponse = await request.get(
+    `/api/v1/swap/history?address=${address}&limit=5`,
+  );
+  expect(historyResponse.status()).toBe(200);
+  const history = (await historyResponse.json()) as { swaps: unknown[] };
+  expect(history.swaps).toHaveLength(0);
+});
+
+test("failed cross-chain status shows recovery details and stops polling", async ({
+  page,
+  request,
+}) => {
+  const address = randomEvmAddress();
+  await page.addInitScript(installMockWallet, { address });
+  await page.goto("/");
+  const routeButton = await selectLifiCrossChainRoute(page, "Base");
+  await routeButton.click();
+
+  await page.getByRole("button", { name: "Connect Wallet to Execute" }).click();
+  await expect(page.getByText("Wallet connected")).toBeVisible();
+  const executeButton = page.getByRole("button", { name: "Execute Swap" });
+  await expect(executeButton).toBeEnabled();
+  await executeButton.click();
+
+  await expect(page.getByText(/Source transaction confirmed/)).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("Failed", { exact: true }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("E2E bridge transfer failed")).toBeVisible();
+  await expect(page.getByText("auto-updating")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Check now" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "LI.FI Explorer" })).toBeVisible();
+
+  const sentTxs = await page.evaluate(() => window.__mockWallet.sentTxs);
+  expect(sentTxs).toHaveLength(2);
+
+  const historyResponse = await request.get(
+    `/api/v1/swap/history?address=${address}&limit=5`,
+  );
+  expect(historyResponse.status()).toBe(200);
+  const history = (await historyResponse.json()) as {
+    swaps: Array<{ tx_hash: string; status: string; provider: string }>;
+  };
+  const record = history.swaps.find((swap) => swap.tx_hash === sentTxs[1].hash);
+  expect(record).toBeTruthy();
+  expect(record?.provider).toBe("lifi");
+  expect(record?.status).toBe("failed");
 });

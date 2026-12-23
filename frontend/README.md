@@ -165,9 +165,10 @@ read-only.
 presets/branding, cross-origin `embed.js` SDK mounting/callbacks, `/admin` API
 key management, EVM wallet execution (ERC20 approval, chain switch, transaction
 submission, history tracking, expired-quote blocking and refresh, idempotent
-tracking retry after a transient error) and Solana wallet execution (Jupiter same-chain,
+tracking retry after a transient error, wallet rejection, reverted transactions
+and failed cross-chain status) and Solana wallet execution (Jupiter same-chain,
 LI.FI cross-chain and Bungee `svm_instructions` compilation/signing, RPC
-confirmation and history tracking) using injected mock wallets plus deterministic
+confirmation, rejection and confirmation failure) using injected mock wallets plus deterministic
 quote/LI.FI/Bungee/Jupiter/RPC stubs. Tests use a local stub
 (`e2e/support/quote-stub.mjs`), start the Go API with test keys/admin token and
 serve the built Next.js app on port `3100` (Playwright reuses existing servers
@@ -199,7 +200,8 @@ Phantom Solana wallets or optional WalletConnect v2 wallets for EVM and Solana,
 switches to the source network, sends an approval transaction when required,
 sends the swap transaction for executable cross-chain quotes (LI.FI, Rango,
 Bungee, Relay, including Bungee Solana `svm_instructions` compiled into v0
-transactions client-side) and Jupiter Solana swaps, and tracks delivery status in the
+transactions client-side) and Jupiter Solana swaps, surfaces wallet rejections
+and reverted transactions inline without creating history records, and tracks delivery status in the
 Recent swaps history panel. Active swaps poll `/v1/swap/status` and show
 explorer links, failures and recovery guides when available. If tracking
 registration fails after a confirmed transaction, the UI offers a Retry

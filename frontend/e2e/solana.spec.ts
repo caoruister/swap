@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { Keypair } from "@solana/web3.js";
 import type { SolanaProvider } from "../lib/solana";
 
@@ -21,9 +21,11 @@ const SOLANA_CROSSCHAIN_SIGNATURE = "5".repeat(88);
 function installMockPhantom({
   address,
   signature,
+  rejectSign = false,
 }: {
   address: string;
   signature: string;
+  rejectSign?: boolean;
 }) {
   const state = { signed: [] as MockSignedTransaction[] };
   let connected = false;
@@ -64,6 +66,11 @@ function installMockPhantom({
       emit("disconnect");
     },
     signAndSendTransaction: async (transaction) => {
+      if (rejectSign) {
+        const rejection = new Error("User rejected the request.");
+        (rejection as Error & { code?: number }).code = 4001;
+        throw rejection;
+      }
       state.signed.push({
         signature,
         serializedLength: transaction.serialize().length,
@@ -84,18 +91,7 @@ function installMockPhantom({
   window.solana = provider;
 }
 
-test("Solana wallet execution signs a Jupiter swap and tracks history", async ({
-  page,
-  request,
-}) => {
-  const address = Keypair.generate().publicKey.toBase58();
-  await page.addInitScript(installMockPhantom, {
-    address,
-    signature: SOLANA_SIGNATURE,
-  });
-  const response = await page.goto("/");
-  expect(response?.status()).toBe(200);
-
+async function selectJupiterRoute(page: Page) {
   await page.getByRole("button", { name: "You send network" }).click();
   await page.getByRole("option", { name: /Solana/ }).click();
   await expect(page.getByRole("button", { name: "You send network" })).toContainText(
@@ -115,6 +111,22 @@ test("Solana wallet execution signs a Jupiter swap and tracks history", async ({
   const routeButton = page.getByRole("button", { name: /Jupiter/ });
   await expect(routeButton).toBeVisible();
   await expect(routeButton).toContainText("75");
+  return routeButton;
+}
+
+test("Solana wallet execution signs a Jupiter swap and tracks history", async ({
+  page,
+  request,
+}) => {
+  const address = Keypair.generate().publicKey.toBase58();
+  await page.addInitScript(installMockPhantom, {
+    address,
+    signature: SOLANA_SIGNATURE,
+  });
+  const response = await page.goto("/");
+  expect(response?.status()).toBe(200);
+
+  await selectJupiterRoute(page);
 
   await page.getByRole("button", { name: "Connect Solana Wallet to Execute" }).click();
   await expect(page.getByText("Solana wallet connected")).toBeVisible();
@@ -279,4 +291,75 @@ test("Solana wallet execution compiles Bungee Solana instructions and tracks his
   expect(record).toBeTruthy();
   expect(record?.provider).toBe("bungee");
   expect(record?.status).toBe("done");
+});
+
+test("Solana wallet rejection stops execution without history", async ({
+  page,
+  request,
+}) => {
+  const address = Keypair.generate().publicKey.toBase58();
+  await page.addInitScript(installMockPhantom, {
+    address,
+    signature: "8".repeat(88),
+    rejectSign: true,
+  });
+  await page.goto("/");
+  await selectJupiterRoute(page);
+
+  await page.getByRole("button", { name: "Connect Solana Wallet to Execute" }).click();
+  await expect(page.getByText("Solana wallet connected")).toBeVisible();
+  const executeButton = page.getByRole("button", { name: "Execute Swap" });
+  await expect(executeButton).toBeEnabled();
+  await executeButton.click();
+
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Request rejected in wallet" }),
+  ).toBeVisible();
+  await expect(executeButton).toBeEnabled();
+  await expect(page.getByText(/Solana swap confirmed/)).toHaveCount(0);
+
+  const phantom = await page.evaluate(() => window.__mockPhantom);
+  expect(phantom.signed).toHaveLength(0);
+
+  const historyResponse = await request.get(
+    `/api/v1/swap/history?address=${address}&limit=5`,
+  );
+  expect(historyResponse.status()).toBe(200);
+  const history = (await historyResponse.json()) as { swaps: unknown[] };
+  expect(history.swaps).toHaveLength(0);
+});
+
+test("Solana RPC confirmation failure surfaces failure without tracking", async ({
+  page,
+  request,
+}) => {
+  const address = Keypair.generate().publicKey.toBase58();
+  const signature = "7".repeat(88);
+  await page.addInitScript(installMockPhantom, { address, signature });
+  await page.goto("/");
+  await selectJupiterRoute(page);
+
+  await page.getByRole("button", { name: "Connect Solana Wallet to Execute" }).click();
+  await expect(page.getByText("Solana wallet connected")).toBeVisible();
+  const executeButton = page.getByRole("button", { name: "Execute Swap" });
+  await expect(executeButton).toBeEnabled();
+  await executeButton.click();
+
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Solana transaction failed" }),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(executeButton).toBeEnabled();
+  await expect(page.getByText(/Solana swap confirmed/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: signature })).toBeVisible();
+
+  const phantom = await page.evaluate(() => window.__mockPhantom);
+  expect(phantom.signed).toHaveLength(1);
+  expect(phantom.signed[0].signature).toBe(signature);
+
+  const historyResponse = await request.get(
+    `/api/v1/swap/history?address=${address}&limit=5`,
+  );
+  expect(historyResponse.status()).toBe(200);
+  const history = (await historyResponse.json()) as { swaps: unknown[] };
+  expect(history.swaps).toHaveLength(0);
 });
