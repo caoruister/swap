@@ -164,9 +164,10 @@ read-only.
 `e2e/` contains Playwright tests for the home quote comparison, `/embed`
 presets/branding, cross-origin `embed.js` SDK mounting/callbacks, `/admin` API
 key management, EVM wallet execution (ERC20 approval, chain switch, transaction
-submission and history tracking) and Solana wallet execution (Jupiter same-chain and
-LI.FI cross-chain swap signing, RPC confirmation and history tracking) using
-injected mock wallets plus deterministic quote/LI.FI/Jupiter/RPC stubs. Tests use a local stub
+submission and history tracking) and Solana wallet execution (Jupiter same-chain,
+LI.FI cross-chain and Bungee `svm_instructions` compilation/signing, RPC
+confirmation and history tracking) using injected mock wallets plus deterministic
+quote/LI.FI/Bungee/Jupiter/RPC stubs. Tests use a local stub
 (`e2e/support/quote-stub.mjs`), start the Go API with test keys/admin token and
 serve the built Next.js app on port `3100` (Playwright reuses existing servers
 outside CI).

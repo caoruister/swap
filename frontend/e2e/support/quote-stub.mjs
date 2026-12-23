@@ -16,7 +16,7 @@ function sendJson(res, status, payload) {
     "Content-Type": "application/json",
     "Content-Length": Buffer.byteLength(body),
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "content-type",
+    "Access-Control-Allow-Headers": "content-type, solana-client",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   });
   res.end(body);
@@ -186,6 +186,130 @@ function jupiterSwap(body) {
   };
 }
 
+function bungeeQuote(url) {
+  const originChainId = Number(url.searchParams.get("originChainId") || "89999");
+  const destinationChainId = Number(url.searchParams.get("destinationChainId") || "8453");
+  const inputToken = url.searchParams.get("inputToken") || "";
+  const outputToken = url.searchParams.get("outputToken") || "";
+  const inputAmount = url.searchParams.get("inputAmount") || "500000000";
+  const userAddress =
+    url.searchParams.get("userAddress") || "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+  if (originChainId !== 89999) {
+    return { success: false, statusCode: 404, message: "E2E Bungee stub only supports Solana origin" };
+  }
+  const amount = BigInt(inputAmount);
+  const outAmount = ((amount * 152n) / 1000n).toString();
+  const minAmountOut = ((BigInt(outAmount) * 995n) / 1000n).toString();
+  const quoteId = `e2e-bungee-quote-${destinationChainId}-${inputAmount}`;
+  return {
+    success: true,
+    statusCode: 200,
+    result: {
+      originChainId,
+      destinationChainId,
+      quoteType: "exactInput",
+      input: {
+        token: {
+          chainId: originChainId,
+          address: inputToken,
+          name: "Solana",
+          symbol: "SOL",
+          decimals: 9,
+        },
+        amount: inputAmount,
+        priceInUsd: 150,
+        valueInUsd: 75,
+      },
+      routes: [
+        {
+          quoteId,
+          expiresAt: Math.floor(Date.now() / 1000) + 300,
+          output: {
+            token: {
+              chainId: destinationChainId,
+              address: outputToken,
+              name: "USD Coin",
+              symbol: "USDC",
+              decimals: 6,
+            },
+            amount: outAmount,
+            minAmountOut,
+            priceInUsd: 1,
+            valueInUsd: 76,
+          },
+          estimatedTime: 30,
+          slippage: 0.5,
+          routeDetails: {
+            bridgeDetails: {
+              protocol: { name: "E2E Bridge", displayName: "E2E Bridge" },
+            },
+          },
+          txData: {
+            kind: "svm_instructions",
+            object: {
+              chainId: String(originChainId),
+              transactionVersion: "v0",
+              instructions: [
+                {
+                  programId: "11111111111111111111111111111111",
+                  keys: [{ pubkey: userAddress, isSigner: true, isWritable: false }],
+                  data: Buffer.from("bungee-e2e").toString("base64"),
+                },
+              ],
+              lookupTables: [],
+              signers: [],
+            },
+          },
+          gasFee: { gasLimit: "", gasPrice: "", estimatedFee: "", feeInUsd: 0.05 },
+        },
+      ],
+    },
+  };
+}
+
+function bungeeStatus(url) {
+  const quoteId = url.searchParams.get("quoteId") || "e2e-bungee-quote";
+  return {
+    success: true,
+    statusCode: 200,
+    result: {
+      quoteId,
+      status: "COMPLETED",
+      origin: {
+        chainId: 89999,
+        status: "COMPLETED",
+        txHash: null,
+        timestamp: 1700000000,
+        userAddress: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
+        input: [],
+      },
+      destination: {
+        chainId: 8453,
+        status: "COMPLETED",
+        txHash: `0x${"3".repeat(64)}`,
+        timestamp: 1700000030,
+        receiverAddress: "0x1111111111111111111111111111111111111111",
+        output: [
+          {
+            token: {
+              chainId: 8453,
+              address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              name: "USD Coin",
+              symbol: "USDC",
+              decimals: 6,
+            },
+            amount: "76000000",
+            minAmountOut: "75620000",
+            priceInUsd: 1,
+            valueInUsd: 76,
+          },
+        ],
+      },
+      routeDetails: { name: "E2E Bridge" },
+    },
+  };
+}
+
 function lifiToken(address, symbol, decimals, chainId, name) {
   return { address, symbol, decimals, chainId, name, coinKey: symbol };
 }
@@ -304,7 +428,7 @@ const server = http.createServer((req, res) => {
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Headers": "content-type",
+      "Access-Control-Allow-Headers": "content-type, solana-client",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     });
     res.end();
@@ -317,6 +441,14 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/host.html") {
     sendHtml(res, hostPage());
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/bungee/v3/swap/quote") {
+    sendJson(res, 200, bungeeQuote(url));
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/bungee/v3/swap/status") {
+    sendJson(res, 200, bungeeStatus(url));
     return;
   }
   if (req.method === "GET" && url.pathname === "/lifi/v1/quote") {

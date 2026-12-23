@@ -252,10 +252,10 @@ rejected during build. Relay's `requestId` is preserved as
   `depends_on: service_healthy`.
 - `.github/workflows/ci.yml` runs Go formatting/vet/tests/build, frontend
   typecheck/lint/build, Playwright E2E tests against deterministic quote/LI.FI/
-  Jupiter/RPC stubs and injected EVM/Phantom wallets (home, `/embed`, SDK,
+  Bungee/Jupiter/RPC stubs and injected EVM/Phantom wallets (home, `/embed`, SDK,
   `/admin`, EVM approval + network switch + swap submission + tracking, Solana
-  Jupiter same-chain and LI.FI cross-chain swap signing/confirmation/tracking)
-  and `docker compose config -q`.
+  Jupiter same-chain, LI.FI cross-chain and Bungee `svm_instructions`
+  compilation/signing/confirmation/tracking) and `docker compose config -q`.
 - API documentation: `frontend/public/openapi.yaml` is the OpenAPI 3.1 contract
   served at `/openapi.yaml`; `docs/API.md` is the integrator guide covering auth,
   quotes, builds, tracking, usage and admin key lifecycle.
