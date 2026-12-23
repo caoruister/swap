@@ -10,6 +10,7 @@ cmd/httpapi/                 HTTP API (package main)
   main.go                    route registration + server entry
   api_v2.go                  /v1/chains, /v1/tokens, /v1/quotes
   quote_history.go           /v1/quotes/history, /v1/quotes/stats + snapshot recording
+  quote_trend.go             /v1/quotes/trend time-bucketed output trend handler
   quote_split.go             /v1/quotes/split non-atomic split route planning
   quote_multihop.go          /v1/quotes/multihop non-atomic multi-hop route planning
   quote_plan_input.go        shared split/multihop request validation
@@ -49,7 +50,7 @@ internal/
   pricing/                   exact big.Int decimal <-> base-unit helpers
   aggregator/                cross-chain aggregator fan-out + build/status dispatch
   alerts/                    anonymous price alert store, condition validation and evaluation
-  quotehistory/              sanitized quote snapshot store + provider comparison stats
+  quotehistory/              sanitized quote snapshot store, provider stats and trend buckets
   routeplan/                 non-atomic route planning (split legs, multi-hop hubs, totals, comparison)
   directswap/                direct transfer provider adapter, quote normalization and deposit order store
   routing/                   quote ranking strategies (output, speed, risk, steps, fixed rate)
@@ -68,7 +69,7 @@ internal/
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
   app/                       page, /swap, /bridge, /direct, /providers, /rates, /compare, /developers routes, /embed, /admin, layout, global styles, robots/sitemap
-  components/                SwapWidget, DirectSwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, RatesBoard, WalletProvider, WalletConnectModal, selectors, icons
+  components/                SwapWidget, DirectSwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
   e2e/                       Playwright specs + deterministic quote stub and cross-origin SDK host page
   playwright.config.ts       starts stub, Go API and built Next.js app for E2E
   hooks/                     useChains, useTokens, useQuotes (debounce + abort), useSwapHistory (polling)
@@ -305,7 +306,12 @@ rejected during build. Relay's `requestId` is preserved as
     aggregates per-provider wins, win rates, average output/ETA and output
     spread for a filtered pair. `scripts/quote-benchmark.sh` quotes a fixed
     route matrix and prints the same comparison for wallet-vs-SwapMesh
-    benchmarking.
+    benchmarking. `GET /v1/quotes/trend` buckets the same snapshots
+    (auto 1m-1d resolution) into highest/average/lowest executable output,
+    average spread and top provider points, rendered as SVG charts on `/rates`.
+    `deploy/systemd/swapmesh-benchmark.service` + `.timer` run
+    `scripts/quote-benchmark.sh` against the local API every 30 minutes for the
+    featured rates pairs to accumulate history continuously.
 
 19. `POST /v1/direct/quotes`, `POST /v1/direct/orders` and
     `GET /v1/direct/orders?id=...` implement Direct Swap deposit-address orders

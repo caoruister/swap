@@ -113,6 +113,12 @@ const ENDPOINTS: Endpoint[] = [
   },
   {
     method: "GET",
+    path: "/v1/quotes/trend",
+    summary:
+      "Time-bucketed historical quote output trend: highest, average, lowest, spread and best provider.",
+  },
+  {
+    method: "GET",
     path: "/v1/providers/score",
     summary: "Evidence-based provider credit ratings with explicit unrated handling.",
   },

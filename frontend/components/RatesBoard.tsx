@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { getQuoteStats } from "@/lib/api";
+import { getQuoteStats, getQuoteTrend } from "@/lib/api";
 import { formatAmount, formatEta } from "@/lib/format";
 import { SWAP_PAIRS, swapPairHref, type SwapPair } from "@/lib/swapPairs";
-import type { QuoteStatsResponse } from "@/types/api";
+import RateTrendChart from "@/components/RateTrendChart";
+import type { QuoteStatsResponse, QuoteTrendResponse } from "@/types/api";
 
 const FEATURED_SLUGS = [
   "btc-to-usdt",
@@ -23,9 +24,14 @@ function featuredPairs(): SwapPair[] {
   );
 }
 
+interface PairHistory {
+  stats: QuoteStatsResponse;
+  trend: QuoteTrendResponse | null;
+}
+
 export default function RatesBoard() {
   const pairs = useMemo(() => featuredPairs(), []);
-  const [stats, setStats] = useState<Record<string, QuoteStatsResponse>>({});
+  const [history, setHistory] = useState<Record<string, PairHistory>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,14 +39,18 @@ export default function RatesBoard() {
     let cancelled = false;
     Promise.all(
       pairs.map(async (pair) => {
+        const query = {
+          from_chain_id: pair.fromChain,
+          to_chain_id: pair.toChain,
+          from_token: pair.fromToken,
+          to_token: pair.toToken,
+        };
         try {
-          const response = await getQuoteStats({
-            from_chain_id: pair.fromChain,
-            to_chain_id: pair.toChain,
-            from_token: pair.fromToken,
-            to_token: pair.toToken,
-          });
-          return [pair.slug, response] as const;
+          const [stats, trend] = await Promise.all([
+            getQuoteStats(query),
+            getQuoteTrend(query).catch(() => null),
+          ]);
+          return [pair.slug, { stats, trend }] as const;
         } catch {
           return [pair.slug, null] as const;
         }
@@ -48,16 +58,16 @@ export default function RatesBoard() {
     )
       .then((entries) => {
         if (cancelled) return;
-        const next: Record<string, QuoteStatsResponse> = {};
+        const next: Record<string, PairHistory> = {};
         let failures = 0;
-        for (const [slug, response] of entries) {
-          if (response) {
-            next[slug] = response;
+        for (const [slug, entry] of entries) {
+          if (entry) {
+            next[slug] = entry;
           } else {
             failures += 1;
           }
         }
-        setStats(next);
+        setHistory(next);
         if (failures === pairs.length) {
           setError("Unable to load recorded quote statistics.");
         }
@@ -97,7 +107,9 @@ export default function RatesBoard() {
   return (
     <section className="mt-8 grid gap-4 lg:grid-cols-2">
       {pairs.map((pair) => {
-        const pairStats = stats[pair.slug];
+        const pairHistory = history[pair.slug];
+        const pairStats = pairHistory?.stats;
+        const pairTrend = pairHistory?.trend;
         const summary = pairStats?.summary;
         const hasSamples = Boolean(summary && summary.samples > 0);
         return (
@@ -154,6 +166,10 @@ export default function RatesBoard() {
                     </p>
                   </div>
                 </div>
+
+                {pairTrend && pairTrend.points.length > 0 ? (
+                  <RateTrendChart points={pairTrend.points} symbol={pair.toToken} />
+                ) : null}
 
                 {pairStats?.providers?.length ? (
                   <div className="mt-4 overflow-x-auto rounded-xl border border-white/[0.06]">

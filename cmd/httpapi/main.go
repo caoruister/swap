@@ -51,6 +51,7 @@ func main() {
 	http.HandleFunc("/v1/quotes", api(quotesV2Handler))
 	http.HandleFunc("/v1/quotes/history", api(quoteHistoryHandler))
 	http.HandleFunc("/v1/quotes/stats", api(quoteStatsHandler))
+	http.HandleFunc("/v1/quotes/trend", api(quoteTrendHandler))
 	http.HandleFunc("/v1/quotes/split", api(quotesSplitHandler))
 	http.HandleFunc("/v1/quotes/multihop", api(quotesMultiHopHandler))
 	http.HandleFunc("/v1/swap/build", api(swapBuildHandler))

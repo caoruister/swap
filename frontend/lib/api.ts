@@ -10,6 +10,7 @@ import type {
   CreatePriceAlertRequest,
   PriceAlert,
   QuoteStatsResponse,
+  QuoteTrendResponse,
   SplitQuoteResponse,
   MultiHopQuoteResponse,
   DirectSwapQuoteRequest,
@@ -195,6 +196,22 @@ export async function getMultiHopQuotePlan(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(quoteRequest),
+    signal,
+  });
+}
+
+export async function getQuoteTrend(
+  params: {
+    from_chain_id: string;
+    to_chain_id: string;
+    from_token: string;
+    to_token: string;
+    bucket?: string;
+  },
+  signal?: AbortSignal,
+): Promise<QuoteTrendResponse> {
+  const query = new URLSearchParams(params);
+  return request<QuoteTrendResponse>(`/v1/quotes/trend?${query.toString()}`, {
     signal,
   });
 }

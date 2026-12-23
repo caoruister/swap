@@ -136,6 +136,23 @@ sudo systemctl start swapmesh-backup.service
 sudo journalctl -u swapmesh-backup.service -n 20 --no-pager
 ```
 
+Install the quote-history benchmark timer so `/rates` trend charts have
+continuous data. It calls the local API every 30 minutes for the featured pairs:
+
+```bash
+cd /opt/swapmesh
+sudo cp deploy/systemd/swapmesh-benchmark.service /etc/systemd/system/
+sudo cp deploy/systemd/swapmesh-benchmark.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now swapmesh-benchmark.timer
+sudo systemctl start swapmesh-benchmark.service
+sudo journalctl -u swapmesh-benchmark.service -n 30 --no-pager
+```
+
+The timer writes to stdout/journal only; snapshots are persisted by the API in
+`SWAP_QUOTE_HISTORY_FILE` (`/var/lib/swap/quote-history.jsonl` by default) and
+are bounded by `SWAP_QUOTE_HISTORY_MAX` and `SWAP_QUOTE_HISTORY_TTL_HOURS`.
+
 The script accepts `SWAPMESH_PROJECT_DIR`, `SWAPMESH_PROJECT_NAME`, `SWAPMESH_TRACKING_VOLUME`, `SWAPMESH_BACKUP_DIR`, `SWAPMESH_RETENTION_DAYS` and `SWAPMESH_BACKUP_PREFIX` overrides.
 
 Restore an archive after stopping the API:

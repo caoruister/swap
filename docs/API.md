@@ -316,6 +316,9 @@ curl -sS "$API/v1/quotes/history?from_chain_id=bitcoin&to_chain_id=eip155:1&from
 
 # Provider comparison over recorded snapshots
 curl -sS "$API/v1/quotes/stats?from_chain_id=eip155:1&to_chain_id=eip155:1&from_token=ETH&to_token=USDC"
+
+# Time-bucketed quote output trend (auto bucket size)
+curl -sS "$API/v1/quotes/trend?from_chain_id=bitcoin&to_chain_id=tron&from_token=BTC&to_token=USDT"
 ```
 
 `GET /v1/quotes/history` filters: `from_chain_id`, `to_chain_id` (CAIP-2 id,
@@ -335,6 +338,21 @@ Only executable quotes contribute to win, output and spread metrics; ties count
 as wins for each tied provider. A snapshot is counted in `summary.samples` when
 it has at least one executable quote. For a same-pair, same-amount benchmark
 against a live deployment, use `scripts/quote-benchmark.sh` (see the README).
+
+`GET /v1/quotes/trend` accepts the same filters plus optional `bucket`
+(`auto`, `1m`, `5m`, `15m`, `30m`, `1h`, `6h`, `1d`; default `auto`) and returns:
+
+- `from_chain_id`, `to_chain_id`, `from_token`, `to_token` — echoed filters
+- `bucket_seconds`, `samples`, `first_recorded_at`, `last_recorded_at`
+- `points[]`: `bucket_start`, `samples`, `highest_amount_out`,
+  `average_amount_out`, `lowest_amount_out`, `average_best_amount_out`,
+  `average_spread_percent`, `best_provider`
+
+Each bucket aggregates the executable quotes of the matching snapshots; buckets
+with no executable quotes are omitted. `auto` selects 1m/5m/15m/30m/1h/6h/1d
+buckets from the observed time span so responses stay compact. The `/rates`
+page renders these points as highest/average/lowest charts and the
+`deploy/systemd/swapmesh-benchmark.*` timer populates history every 30 minutes.
 
 ### Price alerts
 

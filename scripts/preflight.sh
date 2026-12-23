@@ -151,6 +151,10 @@ fetch "/api/v1/direct/providers"
 expect_status "Direct providers" 200
 expect_body "Direct providers payload" '"providers"'
 
+fetch "/api/v1/quotes/trend?from_chain_id=bitcoin&to_chain_id=tron&from_token=BTC&to_token=USDT"
+expect_status "Quote trend" 200
+expect_body "Quote trend payload" '"points"'
+
 fetch "/"
 expect_status "Home page" 200
 expect_header "Home X-Frame-Options" "x-frame-options" "DENY"

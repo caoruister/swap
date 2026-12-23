@@ -713,3 +713,26 @@ export interface DirectProvidersResponse {
   providers: DirectProviderInfo[];
   disclosures: string[];
 }
+
+export interface QuoteTrendPoint {
+  bucket_start: string;
+  samples: number;
+  highest_amount_out?: string;
+  average_amount_out?: string;
+  lowest_amount_out?: string;
+  average_best_amount_out?: string;
+  average_spread_percent?: string;
+  best_provider?: string;
+}
+
+export interface QuoteTrendResponse {
+  from_chain_id?: string;
+  to_chain_id?: string;
+  from_token?: string;
+  to_token?: string;
+  bucket_seconds: number;
+  samples: number;
+  first_recorded_at?: string;
+  last_recorded_at?: string;
+  points: QuoteTrendPoint[];
+}

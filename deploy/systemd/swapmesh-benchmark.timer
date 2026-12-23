@@ -1,0 +1,11 @@
+[Unit]
+Description=SwapMesh quote history benchmark every 30 minutes
+
+[Timer]
+OnCalendar=*:0/30
+AccuracySec=30s
+RandomizedDelaySec=30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

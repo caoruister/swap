@@ -426,6 +426,64 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/quotes/trend:
+    get:
+      tags: [Quotes]
+      summary: Get historical quote output trend
+      operationId: getQuoteTrend
+      description: |
+        Aggregates matching quote snapshots into time buckets with the highest,
+        average and lowest executable output across providers, average best
+        output, average spread percent and the most frequent best provider.
+        Buckets with no executable quotes are omitted. `bucket=auto` picks a
+        resolution from the observed time span.
+      parameters:
+        - name: from_chain_id
+          in: query
+          schema:
+            type: string
+        - name: to_chain_id
+          in: query
+          schema:
+            type: string
+        - name: from_token
+          in: query
+          schema:
+            type: string
+        - name: to_token
+          in: query
+          schema:
+            type: string
+        - name: provider
+          in: query
+          schema:
+            type: string
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: bucket
+          in: query
+          schema:
+            type: string
+            enum: [auto, 1m, 5m, 15m, 30m, 1h, 6h, 1d]
+            default: auto
+          description: Time bucket size; auto selects a resolution for the observed span.
+      responses:
+        "200":
+          description: Quote output trend
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuoteTrend"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/alerts:
     get:
       tags: [Alerts]
@@ -2081,6 +2139,55 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProviderQuoteStats"
+
+    QuoteTrendPoint:
+      type: object
+      required: [bucket_start, samples]
+      properties:
+        bucket_start:
+          type: string
+          format: date-time
+        samples:
+          type: integer
+        highest_amount_out:
+          type: string
+        average_amount_out:
+          type: string
+        lowest_amount_out:
+          type: string
+        average_best_amount_out:
+          type: string
+        average_spread_percent:
+          type: string
+        best_provider:
+          type: string
+
+    QuoteTrend:
+      type: object
+      required: [bucket_seconds, samples, points]
+      properties:
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          type: string
+        to_token:
+          type: string
+        bucket_seconds:
+          type: integer
+        samples:
+          type: integer
+        first_recorded_at:
+          type: string
+          format: date-time
+        last_recorded_at:
+          type: string
+          format: date-time
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuoteTrendPoint"
 
     AlertConditions:
       type: object

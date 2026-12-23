@@ -1,0 +1,14 @@
+[Unit]
+Description=SwapMesh quote history benchmark collector
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/swapmesh
+Environment=BASE_URL=http://127.0.0.1:18081
+Environment=TIMEOUT_SECONDS=30
+Environment="ROUTES=bitcoin|BTC|tron|USDT|0.1;tron|USDT|bitcoin|BTC|100;ethereum|ETH|bitcoin|BTC|1;ethereum|ETH|solana|SOL|1;ethereum|ETH|ethereum|USDC|1;tron|USDT|ethereum|USDC|1000"
+ExecStart=/opt/swapmesh/scripts/quote-benchmark.sh
+StandardOutput=journal
+StandardError=journal
