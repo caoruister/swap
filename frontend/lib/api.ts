@@ -1,5 +1,12 @@
 import type {
+  APIKeyInfo,
+  APIKeyListResponse,
+  APIUsage,
+  APIUsageResponse,
   Chain,
+  CreateAPIKeyRequest,
+  CreateAPIKeyResponse,
+  DeleteAPIKeyResponse,
   QuoteRequest,
   QuoteResponse,
   SwapBuildRequest,
@@ -145,3 +152,74 @@ export function isAbortError(error: unknown): boolean {
     (error instanceof Error && error.name === "AbortError")
   );
 }
+
+async function adminRequest<T>(
+  path: string,
+  token: string,
+  init?: RequestInit,
+): Promise<T> {
+  return request<T>(path, {
+    ...init,
+    headers: {
+      "X-Admin-Token": token,
+      ...(init?.headers ?? {}),
+    },
+  });
+}
+
+export async function getAdminAPIKeys(
+  token: string,
+  signal?: AbortSignal,
+): Promise<APIKeyInfo[]> {
+  const data = await adminRequest<APIKeyListResponse>(
+    "/v1/admin/api-keys",
+    token,
+    { signal },
+  );
+  return data.keys ?? [];
+}
+
+export async function createAdminAPIKey(
+  token: string,
+  input: CreateAPIKeyRequest,
+  signal?: AbortSignal,
+): Promise<CreateAPIKeyResponse> {
+  return adminRequest<CreateAPIKeyResponse>("/v1/admin/api-keys", token, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+export async function deleteAdminAPIKey(
+  token: string,
+  label: string,
+  signal?: AbortSignal,
+): Promise<DeleteAPIKeyResponse> {
+  const params = new URLSearchParams({ label });
+  return adminRequest<DeleteAPIKeyResponse>(
+    `/v1/admin/api-keys?${params.toString()}`,
+    token,
+    { method: "DELETE", signal },
+  );
+}
+
+export async function getAdminUsage(
+  token: string,
+  month?: string,
+  signal?: AbortSignal,
+): Promise<APIUsageResponse> {
+  const params = new URLSearchParams();
+  if (month?.trim()) {
+    params.set("month", month.trim());
+  }
+  const query = params.toString();
+  return adminRequest<APIUsageResponse>(
+    `/v1/usage${query ? `?${query}` : ""}`,
+    token,
+    { signal },
+  );
+}
+
+export type { APIKeyInfo, APIUsage };

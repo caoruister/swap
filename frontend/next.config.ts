@@ -35,11 +35,15 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/",
+        source: "/((?!embed(?:/|$)|embed\\.js$).*)",
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Cross-Origin-Resource-Policy", value: "same-site" },
         ],
+      },
+      {
+        source: "/embed.js",
+        headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }],
       },
       {
         source: "/embed",

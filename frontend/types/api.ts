@@ -284,3 +284,50 @@ export interface SwapRecord extends SwapStatusResponse {
   amount_out_min?: string;
   created_at?: string;
 }
+
+export interface APIKeyInfo {
+  label: string;
+  fingerprint: string;
+  rate_limit_rpm: number;
+  source: "env" | "managed" | string;
+  created_at?: string;
+}
+
+export interface APIKeyListResponse {
+  keys: APIKeyInfo[];
+}
+
+export interface CreateAPIKeyRequest {
+  label: string;
+  rate_limit_rpm: number;
+}
+
+export interface CreateAPIKeyResponse {
+  api_key: APIKeyInfo;
+  key: string;
+  warning: string;
+}
+
+export interface DeleteAPIKeyResponse {
+  deleted: string;
+}
+
+export interface APIUsageCounts {
+  requests: number;
+  errors: number;
+  quotes: number;
+  builds: number;
+}
+
+export interface APIUsage extends APIUsageCounts {
+  label: string;
+  rate_limit_rpm: number;
+  last_used_at?: string;
+  months?: Record<string, APIUsageCounts>;
+}
+
+export interface APIUsageResponse {
+  scope: string;
+  month?: string;
+  keys: APIUsage[];
+}

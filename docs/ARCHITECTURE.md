@@ -51,8 +51,8 @@ internal/
   providers/dex/jupiter/       Jupiter Solana quote, swap and status adapter
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
-  app/                       page, /embed page, layout, global styles, robots/sitemap
-  components/                SwapWidget, EmbedWidget, BrandMark, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
+  app/                       page, /embed, /admin, layout, global styles, robots/sitemap
+  components/                SwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
   hooks/                     useChains, useTokens, useQuotes (debounce + abort), useSwapHistory (polling)
   lib/                       typed API client, brand/theme helpers, EIP-1193/Solana wallet helpers, WalletConnect EVM/Solana adapters, formatting
   public/                    embed.js zero-dependency partner SDK (iframe creation, auto-resize, callbacks)

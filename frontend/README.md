@@ -140,13 +140,23 @@ standalone runtime so `/embed.js` is available in production.
 ## Structure
 
 ```
-app/             App Router page, /embed page, layout, robots and global styles
-components/      SwapWidget, EmbedWidget, BrandMark, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
+app/             App Router page, /embed, /admin, layout, robots and global styles
+components/      SwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable), useSwapHistory (polling)
 lib/             typed API client, brand/theme helpers, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
 public/          embed.js partner SDK served at /embed.js
 types/           backend API models
 ```
+
+## Admin console
+
+`/admin` (noindex, disallowed in `robots.txt`) provides a token-gated UI for the
+Go API's admin endpoints. Enter `SWAP_ADMIN_TOKEN` to load `GET /v1/admin/api-keys`
+and `GET /v1/usage`; the token is held only in component state and sent as
+`X-Admin-Token`. The page supports creating managed keys (plaintext shown once
+with copy/dismiss), revoking managed keys with inline confirmation, and
+switching usage between all-time and a `YYYY-MM` month. Environment keys are
+read-only.
 
 ## Scope
 

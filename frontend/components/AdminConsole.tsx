@@ -1,0 +1,596 @@
+"use client";
+
+import { useMemo, useState, type FormEvent } from "react";
+import {
+  ApiError,
+  createAdminAPIKey,
+  deleteAdminAPIKey,
+  getAdminAPIKeys,
+  getAdminUsage,
+} from "@/lib/api";
+import type {
+  APIKeyInfo,
+  APIUsage,
+  CreateAPIKeyResponse,
+} from "@/types/api";
+
+function adminErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return "Invalid admin token.";
+    if (error.status === 403) {
+      return error.message || "Admin API is disabled. Set SWAP_ADMIN_TOKEN on the API server.";
+    }
+    return error.message;
+  }
+  return error instanceof Error ? error.message : "Request failed";
+}
+
+function formatTimestamp(value?: string): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function limitLabel(rpm: number): string {
+  return rpm > 0 ? `${rpm} req/min` : "Unlimited";
+}
+
+const PRIMARY_BUTTON =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-accent)] transition hover:bg-[var(--brand-accent-soft-strong)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] disabled:cursor-not-allowed disabled:opacity-50";
+
+const SECONDARY_BUTTON =
+  "inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] disabled:cursor-not-allowed disabled:opacity-50";
+
+const INPUT_CLASS =
+  "w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-[var(--brand-accent-border)] focus:outline-none";
+
+export default function AdminConsole() {
+  const [tokenInput, setTokenInput] = useState("");
+  const [token, setToken] = useState("");
+  const [unlocking, setUnlocking] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [keys, setKeys] = useState<APIKeyInfo[]>([]);
+  const [keysLoading, setKeysLoading] = useState(false);
+  const [keysError, setKeysError] = useState<string | null>(null);
+
+  const [label, setLabel] = useState("");
+  const [rpm, setRpm] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createdKey, setCreatedKey] = useState<CreateAPIKeyResponse | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const [revokeLabel, setRevokeLabel] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [usage, setUsage] = useState<APIUsage[]>([]);
+  const [usageLoading, setUsageLoading] = useState(false);
+  const [usageError, setUsageError] = useState<string | null>(null);
+  const [usageScope, setUsageScope] = useState("");
+  const [monthInput, setMonthInput] = useState("");
+
+  const activeLabels = useMemo(
+    () => new Set(keys.map((item) => item.label)),
+    [keys],
+  );
+
+  const totals = useMemo(
+    () =>
+      usage.reduce(
+        (sum, item) => ({
+          requests: sum.requests + item.requests,
+          quotes: sum.quotes + item.quotes,
+          builds: sum.builds + item.builds,
+          errors: sum.errors + item.errors,
+        }),
+        { requests: 0, quotes: 0, builds: 0, errors: 0 },
+      ),
+    [usage],
+  );
+
+  const refreshKeys = async (activeToken: string) => {
+    setKeysLoading(true);
+    setKeysError(null);
+    try {
+      setKeys(await getAdminAPIKeys(activeToken));
+    } catch (error) {
+      setKeysError(adminErrorMessage(error));
+    } finally {
+      setKeysLoading(false);
+    }
+  };
+
+  const refreshUsage = async (activeToken: string, month: string) => {
+    setUsageLoading(true);
+    setUsageError(null);
+    try {
+      const response = await getAdminUsage(activeToken, month.trim());
+      setUsage(response.keys ?? []);
+      setUsageScope(response.month ?? "");
+    } catch (error) {
+      setUsageError(adminErrorMessage(error));
+    } finally {
+      setUsageLoading(false);
+    }
+  };
+
+  const handleUnlock = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const candidate = tokenInput.trim();
+    if (!candidate) {
+      setAuthError("Enter the admin token to continue.");
+      return;
+    }
+    setUnlocking(true);
+    setAuthError(null);
+    setNotice(null);
+    try {
+      const loadedKeys = await getAdminAPIKeys(candidate);
+      setToken(candidate);
+      setKeys(loadedKeys);
+      setMonthInput("");
+      await refreshUsage(candidate, "");
+    } catch (error) {
+      setAuthError(adminErrorMessage(error));
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
+  const handleLock = () => {
+    setToken("");
+    setTokenInput("");
+    setKeys([]);
+    setUsage([]);
+    setUsageScope("");
+    setMonthInput("");
+    setCreatedKey(null);
+    setCopied(false);
+    setCreateError(null);
+    setKeysError(null);
+    setUsageError(null);
+    setRevokeError(null);
+    setRevokeLabel(null);
+    setAuthError(null);
+    setNotice(null);
+  };
+
+  const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setCreateError(null);
+    setCopied(false);
+    setNotice(null);
+    const parsedRPM = rpm.trim() === "" ? 0 : Number(rpm.trim());
+    if (!Number.isInteger(parsedRPM) || parsedRPM < 0 || parsedRPM > 1_000_000) {
+      setCreateError("Rate limit must be a whole number between 0 and 1000000 (0 uses the server default).");
+      return;
+    }
+    setCreating(true);
+    try {
+      const created = await createAdminAPIKey(token, {
+        label: label.trim(),
+        rate_limit_rpm: parsedRPM,
+      });
+      setCreatedKey(created);
+      setLabel("");
+      setRpm("");
+      setKeys((current) =>
+        [...current, created.api_key].sort((a, b) => a.label.localeCompare(b.label)),
+      );
+      setNotice(`Created API key "${created.api_key.label}".`);
+    } catch (error) {
+      setCreateError(adminErrorMessage(error));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleCopy = async () => {
+    if (!createdKey) return;
+    try {
+      await navigator.clipboard.writeText(createdKey.key);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      setCreateError("Clipboard unavailable; select and copy the key manually.");
+    }
+  };
+
+  const handleRevoke = async (targetLabel: string) => {
+    setRevoking(targetLabel);
+    setRevokeError(null);
+    setNotice(null);
+    try {
+      await deleteAdminAPIKey(token, targetLabel);
+      setKeys((current) => current.filter((item) => item.label !== targetLabel));
+      setRevokeLabel(null);
+      if (createdKey?.api_key.label === targetLabel) {
+        setCreatedKey(null);
+        setCopied(false);
+      }
+      setNotice(`Revoked API key "${targetLabel}". Historical usage is retained.`);
+      await refreshUsage(token, usageScope);
+    } catch (error) {
+      setRevokeError(adminErrorMessage(error));
+    } finally {
+      setRevoking(null);
+    }
+  };
+
+  const handleUsageSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await refreshUsage(token, monthInput);
+  };
+
+  const handleAllTimeUsage = async () => {
+    setMonthInput("");
+    await refreshUsage(token, "");
+  };
+
+  return (
+    <div className="mt-6 space-y-5">
+      <section className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
+        <h2 className="text-sm font-semibold text-white">Admin token</h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Provide the server&apos;s <code className="font-mono text-slate-400">SWAP_ADMIN_TOKEN</code> to
+          manage API keys and inspect usage. The token stays in this tab&apos;s memory and is sent as
+          the <code className="font-mono text-slate-400">X-Admin-Token</code> header.
+        </p>
+        {token ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] px-3 py-2">
+            <span className="text-xs text-emerald-200">Admin session unlocked</span>
+            <button type="button" onClick={handleLock} className={SECONDARY_BUTTON}>
+              Lock
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleUnlock} className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <label htmlFor="admin-token" className="sr-only">
+              Admin token
+            </label>
+            <input
+              id="admin-token"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={tokenInput}
+              onChange={(event) => setTokenInput(event.target.value)}
+              placeholder="SWAP_ADMIN_TOKEN"
+              className={INPUT_CLASS}
+            />
+            <button type="submit" disabled={unlocking} className={`${PRIMARY_BUTTON} shrink-0`}>
+              {unlocking ? "Unlocking…" : "Unlock admin"}
+            </button>
+          </form>
+        )}
+        {authError ? (
+          <p role="alert" className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            {authError}
+          </p>
+        ) : null}
+      </section>
+
+      {token ? (
+        <>
+          {notice ? (
+            <p role="status" className="rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] px-3 py-2 text-xs text-emerald-200">
+              {notice}
+            </p>
+          ) : null}
+
+          <section className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-white">API keys</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Environment keys are read-only; managed keys are stored as SHA-256 hashes.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshKeys(token)}
+                disabled={keysLoading}
+                className={SECONDARY_BUTTON}
+              >
+                {keysLoading ? "Refreshing…" : "Refresh keys"}
+              </button>
+            </div>
+
+            <form onSubmit={handleCreate} className="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto]">
+              <div>
+                <label htmlFor="new-key-label" className="sr-only">
+                  Key label
+                </label>
+                <input
+                  id="new-key-label"
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={label}
+                  onChange={(event) => setLabel(event.target.value)}
+                  placeholder="Label (optional, e.g. partner-acme)"
+                  maxLength={64}
+                  className={INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <label htmlFor="new-key-rpm" className="sr-only">
+                  Rate limit RPM
+                </label>
+                <input
+                  id="new-key-rpm"
+                  type="number"
+                  min={0}
+                  max={1000000}
+                  step={1}
+                  value={rpm}
+                  onChange={(event) => setRpm(event.target.value)}
+                  placeholder="Rate limit RPM (default)"
+                  className={INPUT_CLASS}
+                />
+              </div>
+              <button type="submit" disabled={creating} className={PRIMARY_BUTTON}>
+                {creating ? "Creating…" : "Create key"}
+              </button>
+            </form>
+            <p className="mt-2 text-[11px] text-slate-600">
+              Leave rate limit empty or 0 to use the server default; allowed labels contain letters,
+              digits, <code className="font-mono">-</code>, <code className="font-mono">_</code> and{" "}
+              <code className="font-mono">.</code>.
+            </p>
+            {createError ? (
+              <p role="alert" className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                {createError}
+              </p>
+            ) : null}
+            {keysError ? (
+              <p role="alert" className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                {keysError}
+              </p>
+            ) : null}
+            {revokeError ? (
+              <p role="alert" className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                {revokeError}
+              </p>
+            ) : null}
+
+            {createdKey ? (
+              <div
+                role="status"
+                className="mt-4 rounded-2xl border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] p-4"
+              >
+                <p className="text-xs font-semibold text-[var(--brand-accent)]">
+                  New API key: {createdKey.api_key.label}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-300">{createdKey.warning}</p>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <code className="min-w-0 flex-1 break-all rounded-xl border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs text-white">
+                    {createdKey.key}
+                  </code>
+                  <div className="flex shrink-0 gap-2">
+                    <button type="button" onClick={() => void handleCopy()} className={PRIMARY_BUTTON}>
+                      {copied ? "Copied" : "Copy key"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreatedKey(null);
+                        setCopied(false);
+                      }}
+                      className={SECONDARY_BUTTON}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="mt-4 divide-y divide-white/[0.06] border-t border-white/[0.06]">
+              {keys.length === 0 ? (
+                <p className="py-5 text-center text-xs text-slate-500">
+                  {keysLoading ? "Loading API keys…" : "No API keys configured."}
+                </p>
+              ) : (
+                keys.map((item) => (
+                  <div
+                    key={item.label}
+                    className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="break-all font-mono text-sm text-white">
+                          {item.label}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${
+                            item.source === "managed"
+                              ? "border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]"
+                              : "border-white/10 bg-white/[0.04] text-slate-400"
+                          }`}
+                        >
+                          {item.source}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Fingerprint{" "}
+                        <span className="font-mono text-slate-300">{item.fingerprint}</span> · Limit{" "}
+                        {limitLabel(item.rate_limit_rpm)}
+                        {item.created_at ? ` · Created ${formatTimestamp(item.created_at)}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {item.source === "managed" ? (
+                        revokeLabel === item.label ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => void handleRevoke(item.label)}
+                              disabled={revoking === item.label}
+                              aria-label={`Confirm revoke ${item.label}`}
+                              className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300/50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {revoking === item.label ? "Revoking…" : "Confirm revoke"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRevokeLabel(null)}
+                              disabled={revoking === item.label}
+                              className={SECONDARY_BUTTON}
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRevokeLabel(item.label);
+                              setRevokeError(null);
+                            }}
+                            aria-label={`Revoke ${item.label}`}
+                            className="rounded-xl border border-rose-400/20 bg-rose-500/[0.06] px-3 py-2 text-xs font-medium text-rose-200 transition hover:bg-rose-500/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300/50"
+                          >
+                            Revoke
+                          </button>
+                        )
+                      ) : (
+                        <span className="text-[11px] text-slate-500">
+                          Set via <code className="font-mono">SWAP_API_KEYS</code>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
+
+          <section className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Usage</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Scope: {usageScope ? usageScope : "All time"} · requests, quotes and builds per key
+                </p>
+              </div>
+              <form onSubmit={handleUsageSubmit} className="flex flex-wrap items-center gap-2">
+                <label htmlFor="usage-month" className="sr-only">
+                  Usage month
+                </label>
+                <input
+                  id="usage-month"
+                  type="month"
+                  value={monthInput}
+                  onChange={(event) => setMonthInput(event.target.value)}
+                  className={`${INPUT_CLASS} w-auto`}
+                />
+                <button type="submit" disabled={usageLoading} className={SECONDARY_BUTTON}>
+                  Load month
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleAllTimeUsage()}
+                  disabled={usageLoading}
+                  className={SECONDARY_BUTTON}
+                >
+                  All time
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void refreshUsage(token, usageScope)}
+                  disabled={usageLoading}
+                  className={SECONDARY_BUTTON}
+                >
+                  {usageLoading ? "Refreshing…" : "Refresh usage"}
+                </button>
+              </form>
+            </div>
+
+            {usageError ? (
+              <p role="alert" className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                {usageError}
+              </p>
+            ) : null}
+
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                { label: "Requests", value: totals.requests },
+                { label: "Quotes", value: totals.quotes },
+                { label: "Builds", value: totals.builds },
+                { label: "Errors", value: totals.errors },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3"
+                >
+                  <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500">
+                    {stat.label}
+                  </p>
+                  <p className="mt-1 text-lg font-semibold text-white">{stat.value}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 overflow-x-auto rounded-2xl border border-white/[0.07]">
+              <table className="w-full min-w-[36rem] text-left text-xs">
+                <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Key</th>
+                    <th className="px-3 py-2 font-medium">Requests</th>
+                    <th className="px-3 py-2 font-medium">Quotes</th>
+                    <th className="px-3 py-2 font-medium">Builds</th>
+                    <th className="px-3 py-2 font-medium">Errors</th>
+                    <th className="px-3 py-2 font-medium">Limit</th>
+                    <th className="px-3 py-2 font-medium">Last used</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {usage.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-3 py-5 text-center text-slate-500">
+                        {usageLoading ? "Loading usage…" : "No usage recorded for this scope."}
+                      </td>
+                    </tr>
+                  ) : (
+                    usage.map((item) => (
+                      <tr key={item.label} className="text-slate-300">
+                        <td className="max-w-[12rem] px-3 py-2 font-mono text-white">
+                          <span className="block truncate">{item.label}</span>
+                        </td>
+                        <td className="px-3 py-2">{item.requests}</td>
+                        <td className="px-3 py-2">{item.quotes}</td>
+                        <td className="px-3 py-2">{item.builds}</td>
+                        <td className={item.errors > 0 ? "px-3 py-2 text-rose-300" : "px-3 py-2"}>
+                          {item.errors}
+                        </td>
+                        <td className="px-3 py-2">
+                          {activeLabels.has(item.label)
+                            ? limitLabel(item.rate_limit_rpm)
+                            : "—"}
+                        </td>
+                        <td className="px-3 py-2 text-slate-500">
+                          {formatTimestamp(item.last_used_at)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      ) : null}
+    </div>
+  );
+}

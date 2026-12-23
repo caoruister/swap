@@ -10,7 +10,7 @@ This runbook covers the V1.0 single-host deployment using Docker Compose and Cad
 - Provider credentials: DEX API keys and optional cross-chain keys (LI.FI, Rango, Bungee/Socket, Relay). Jupiter runs on the public lite API by default; set `SWAP_JUPITER_API_KEY` and `SWAP_JUPITER_RPC_URL` for dedicated limits in production. To collect Solana platform fees, configure `SWAP_JUPITER_FEE_BPS` and an initialized token account in `SWAP_JUPITER_FEE_ACCOUNT`.
 - Optional WalletConnect: create a Reown/WalletConnect Cloud project for the public site origin and set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` before building. This value is public and baked into the frontend bundle; without it the UI only offers injected browser wallets.
 - Optional white-label embed: set `EMBED_FRAME_ANCESTORS` before building to the space-separated partner origins allowed to frame `/embed` (for example `https://partner.example https://app.partner.example`). It defaults to `*`; restrict it before public launch. Main site pages remain `X-Frame-Options: DENY`. Optional brand defaults are baked at build time with `NEXT_PUBLIC_BRAND_NAME`, `NEXT_PUBLIC_BRAND_LOGO` (`https://` or same-origin path), `NEXT_PUBLIC_BRAND_ACCENT` and `NEXT_PUBLIC_BRAND_ACCENT_2` (hex colors).
-- Optional API clients: configure `SWAP_API_KEYS` (comma-separated `key[:label[:rpm]]`) for external/white-label clients, and/or manage hashed keys via `SWAP_API_KEYS_FILE` + admin API. Provide each client `X-API-Key` or `Authorization: Bearer <key>`, optionally set `SWAP_API_KEY_REQUIRED=1` for API-only deployments, and set `SWAP_ADMIN_TOKEN` to inspect usage at `GET /v1/usage` and manage keys at `/v1/admin/api-keys` with `X-Admin-Token`.
+- Optional API clients: configure `SWAP_API_KEYS` (comma-separated `key[:label[:rpm]]`) for external/white-label clients, and/or manage hashed keys via `SWAP_API_KEYS_FILE` + admin API. Provide each client `X-API-Key` or `Authorization: Bearer <key>`, optionally set `SWAP_API_KEY_REQUIRED=1` for API-only deployments, and set `SWAP_ADMIN_TOKEN` to inspect usage at `GET /v1/usage` and manage keys at `/v1/admin/api-keys` with `X-Admin-Token`. The bundled Web admin console at `/admin` uses the same token (kept only in tab memory); it is `noindex` and listed in `robots.txt` disallows.
 - Optional: an email address for Let's Encrypt if you add it to the Caddy global options.
 
 ## First deploy
@@ -43,8 +43,10 @@ curl -fsS https://$SWAP_DOMAIN/api/v1/chains
 curl -fsS https://$SWAP_DOMAIN/robots.txt
 curl -fsS https://$SWAP_DOMAIN/sitemap.xml
 curl -sSI https://$SWAP_DOMAIN/ | grep -Ei 'strict-transport|x-content-type|x-frame-options|referrer-policy|x-powered-by'
+curl -sSI https://$SWAP_DOMAIN/admin | grep -Ei 'strict-transport|x-content-type|x-frame-options|referrer-policy'
 curl -sSI https://$SWAP_DOMAIN/embed | grep -Ei 'strict-transport|x-content-type|content-security-policy|x-frame-options|referrer-policy'
-curl -fsS https://$SWAP_DOMAIN/embed.js | head -n 1   # embed SDK asset served
+curl -sSI https://$SWAP_DOMAIN/embed.js | grep -Ei 'content-type|cross-origin-resource-policy'
+curl -sSI https://$SWAP_DOMAIN/embed.js | head -n 1   # embed SDK asset served
 curl -sSI https://$SWAP_DOMAIN/metrics | head -n 1   # expect 404
 ```
 
@@ -53,7 +55,7 @@ Expected:
 - `/api/v1/config` shows the intended providers (including `bungee` and `relay` when configured), integrator fee and rate limit.
 - `/api/v1/providers/health` lists configured v2 providers and their observed quote/build/status request/error counts and latency summaries.
 - `/robots.txt` and `/sitemap.xml` contain `NEXT_PUBLIC_SITE_URL` (not `localhost`).
-- Security headers are present and `X-Powered-By` is absent; `/` returns `X-Frame-Options: DENY`, while `/embed` returns `Content-Security-Policy: frame-ancestors ...` matching `EMBED_FRAME_ANCESTORS`.
+- Security headers are present and `X-Powered-By` is absent; `/` and `/admin` return `X-Frame-Options: DENY`, `/embed` returns `Content-Security-Policy: frame-ancestors ...` matching `EMBED_FRAME_ANCESTORS`, and `/embed.js` returns `Cross-Origin-Resource-Policy: cross-origin`.
 - If brand defaults are configured, `/` and `/embed` show the expected name/logo/colors; verify invalid `brand_logo`/`accent` query values are ignored and fall back safely.
 - External `/metrics` returns `404`. Scrape metrics from the Docker network, for example:
 
@@ -76,8 +78,9 @@ Before announcing the deployment, run a small real-value swap through the UI:
 8. Connect a funded Solana wallet, run a small Jupiter same-chain swap (for example SOL → USDC) and a small LI.FI Solana-source cross-chain swap (for example SOL → Arbitrum USDC); verify the wallet signs the versioned transaction, the Solana RPC confirms it, and Recent swaps shows source/destination tracking with a Solscan link.
 9. If WalletConnect is enabled, repeat a small EVM swap and a small Solana same-chain swap from a mobile wallet via WalletConnect; verify the QR/copy-URI modal, session restore after refresh, and Disconnect.
 10. If white-label embedding is enabled, test both `/embed` directly from an allowed partner origin and via `/embed.js` (`SwapEmbed.mount` or `data-swap-embed` auto-mount): confirm only that parent can frame it, verify `swap:ready`, `swap:quote`, `swap:resize` messages/callbacks, auto-height resizing, query presets (`from_chain`, `to_chain`, `from_token`, `to_token`, `amount`) and optional brand/theme params (`brand_name`, `brand_logo`, `accent`, `accent2`, `disclaimer=0`).
-11. Verify rate limiting returns `429` with `Retry-After` after the configured threshold from a test client.
-12. Check `/metrics` internally for request counts, 5xx responses, rate-limit count and tracking record count.
+11. If API keys are enabled, open `/admin`, verify invalid-token rejection, list environment keys, create a managed key (confirm plaintext is shown only once), exercise a request with it, check all-time/`YYYY-MM` usage, revoke it with confirmation, and confirm historical usage remains.
+12. Verify rate limiting returns `429` with `Retry-After` after the configured threshold from a test client.
+13. Check `/metrics` internally for request counts, 5xx responses, rate-limit count and tracking record count.
 
 Do not announce mainnet launch until the above passes and the external security audit items in `SECURITY.md` are reviewed.
 
