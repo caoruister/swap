@@ -79,6 +79,10 @@ is linked from the header, home page, footer, `/swap/[pair]` and `/rates` entry
 links, included in the sitemap and exposes FAQ JSON-LD. `/direct` accepts query
 presets (`from_chain`, `to_chain`, `from_token`, `to_token`, `amount`, optional
 `recipient`/`refund_to`) so pair pages can open a prefilled direct-transfer flow.
+The main `SwapWidget` also calls `useDirectQuotes` alongside `useQuotes` and
+renders `DirectSwapPanel` below `QuotePanel` (not in compact embed mode), so
+users compare wallet routes and direct transfer providers on one screen before
+opening the prefilled `/direct` flow.
 
 ### Rates trend charts
 

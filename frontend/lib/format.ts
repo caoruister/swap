@@ -135,6 +135,11 @@ const RISK_FLAG_LABELS: Record<string, string> = {
   missing_transaction_request: "Missing transaction request",
   unsupported_steps: "Unsupported route steps",
   provider_flag: "Provider warning",
+  third_party_custody: "Third-party custody",
+  non_atomic: "Non-atomic",
+  floating_rate: "Floating rate",
+  kyc_required: "KYC required",
+  high_kyc: "High KYC",
 };
 
 export function riskFlagLabel(flag: string): string | null {

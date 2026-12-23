@@ -30,6 +30,31 @@ test("home page compares routes and switches the selected quote", async ({ page 
   await expect(page.getByText("E2EStub2").first()).toBeVisible();
 });
 
+test("home page compares direct transfer providers alongside wallet routes", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "You receive network" }).click();
+  await page.getByRole("option", { name: /Ethereum/ }).click();
+  await page.getByLabel("You send amount").fill("1");
+  await expect(page.getByText("2 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+
+  const directPanel = page.locator("section").filter({ hasText: "Direct transfer (no wallet)" });
+  await expect(directPanel).toBeVisible({ timeout: 15_000 });
+  await expect(directPanel.getByText("e2e-direct", { exact: true })).toBeVisible();
+  await expect(directPanel.getByText("Fixed rate")).toBeVisible();
+  await expect(directPanel.getByText("Best output")).toBeVisible();
+  await expect(directPanel.getByText("KYC low")).toBeVisible();
+
+  const link = directPanel.getByRole("link", { name: "Open direct transfer" });
+  const href = await link.getAttribute("href");
+  expect(href).toContain("/direct?");
+  const params = new URL(href ?? "", "http://localhost").searchParams;
+  expect(params.get("from_chain")).toBe("eip155:1");
+  expect(params.get("to_chain")).toBe("eip155:1");
+  expect(params.get("from_token")).toBe("ETH");
+  expect(params.get("to_token")).toBe("USDC");
+  expect(params.get("amount")).toBe("1");
+});
+
 test("source token defaults to native asset and wallet panel closes on outside click", async ({
   page,
 }) => {

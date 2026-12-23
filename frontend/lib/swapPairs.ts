@@ -1,3 +1,5 @@
+import { directSwapHref } from "@/lib/directSwap";
+
 export interface SwapPair {
   slug: string;
   fromChain: string;
@@ -363,12 +365,11 @@ export function swapPairTitle(pair: SwapPair): string {
 }
 
 export function directSwapPairHref(pair: SwapPair): string {
-  const params = new URLSearchParams({
-    from_chain: pair.fromChain,
-    to_chain: pair.toChain,
-    from_token: pair.fromToken,
-    to_token: pair.toToken,
+  return directSwapHref({
+    fromChain: pair.fromChain,
+    toChain: pair.toChain,
+    fromToken: pair.fromToken,
+    toToken: pair.toToken,
     amount: pair.defaultAmount,
   });
-  return `/direct?${params.toString()}`;
 }

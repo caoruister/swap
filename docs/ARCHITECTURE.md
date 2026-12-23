@@ -331,7 +331,11 @@ rejected during build. Relay's `requestId` is preserved as
     refresh non-terminal orders, normalize provider statuses, apply local expiry
     and keep the last known status on refresh failures. Blocklisted providers
     are excluded. The `/direct` page renders `DirectSwapWidget`, which stores the
-    last order id in browser `localStorage` and polls non-terminal orders.
+    last order id in browser `localStorage` and polls non-terminal orders. The
+    main `SwapWidget` also requests `/v1/direct/quotes` in parallel through
+    `useDirectQuotes` and shows `DirectSwapPanel` beneath `QuotePanel` (except
+    compact embeds), with an **Open direct transfer** link that presets `/direct`
+    with the active chain/token pair and amount.
 
 ## Models
 

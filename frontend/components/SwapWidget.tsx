@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useChains } from "@/hooks/useChains";
 import { useQuotes } from "@/hooks/useQuotes";
+import { useDirectQuotes } from "@/hooks/useDirectQuotes";
 import { useTokens } from "@/hooks/useTokens";
 import { useSwapHistory } from "@/hooks/useSwapHistory";
-import type { Chain, Quote, QuoteRequest, SwapRecord, Token } from "@/types/api";
+import type { Chain, DirectSwapQuoteRequest, Quote, QuoteRequest, SwapRecord, Token } from "@/types/api";
 import { formatAmount, formatUsd } from "@/lib/format";
 import QuotePanel from "@/components/QuotePanel";
+import DirectSwapPanel from "@/components/DirectSwapPanel";
 import SwapPanel from "@/components/SwapPanel";
 import ExecuteSwap from "@/components/ExecuteSwap";
 import TransactionHistory from "@/components/TransactionHistory";
@@ -17,6 +19,7 @@ import MultiHopPlanner from "@/components/MultiHopPlanner";
 import { useWallet } from "@/components/WalletProvider";
 import BrandMark from "@/components/BrandMark";
 import { DEFAULT_BRAND_NAME } from "@/lib/brand";
+import { directSwapHref } from "@/lib/directSwap";
 import {
   ROUTING_STRATEGIES,
   normalizeStrategy,
@@ -37,6 +40,7 @@ interface SwapWidgetProps {
   showAlerts?: boolean;
   showSplitPlanner?: boolean;
   showMultiHopPlanner?: boolean;
+  showDirectSwap?: boolean;
   showDisclaimer?: boolean;
   title?: string;
   brandName?: string;
@@ -94,6 +98,7 @@ export default function SwapWidget({
   showAlerts = true,
   showSplitPlanner = true,
   showMultiHopPlanner = true,
+  showDirectSwap = true,
   showDisclaimer = true,
   title = DEFAULT_BRAND_NAME,
   brandName,
@@ -241,6 +246,34 @@ export default function SwapWidget({
 
   const { data, loading, error, errorWarnings, refresh } = useQuotes(quoteRequest);
   const quotes = useMemo(() => data?.quotes ?? [], [data]);
+
+  const directQuoteRequest = useMemo<DirectSwapQuoteRequest | null>(() => {
+    if (!canQuote || !fromChainId || !toChainId || !fromSymbol || !toSymbol) {
+      return null;
+    }
+    return {
+      from_chain_id: fromChainId,
+      to_chain_id: toChainId,
+      from_token: fromSymbol,
+      to_token: toSymbol,
+      amount: amount.trim(),
+    };
+  }, [canQuote, fromChainId, toChainId, fromSymbol, toSymbol, amount]);
+  const showDirectComparison = showDirectSwap && !compact;
+  const directQuotes = useDirectQuotes(showDirectComparison ? directQuoteRequest : null);
+  const directHref = useMemo(
+    () =>
+      fromChainId && toChainId && fromSymbol && toSymbol
+        ? directSwapHref({
+            fromChain: fromChainId,
+            toChain: toChainId,
+            fromToken: fromSymbol,
+            toToken: toSymbol,
+            amount: amount.trim() || undefined,
+          })
+        : "/direct",
+    [fromChainId, toChainId, fromSymbol, toSymbol, amount],
+  );
 
   const selectedQuote = useMemo(() => {
     const current = quotes.find((quote) => quote.id === selectedQuoteId);
@@ -586,18 +619,32 @@ export default function SwapWidget({
         </div>
       </section>
 
-      <QuotePanel
-        quotes={quotes}
-        response={data}
-        selectedQuote={selectedQuote}
-        onSelect={(quote) => setSelectedQuoteId(quote.id)}
-        loading={loading}
-        error={error}
-        errorWarnings={errorWarnings}
-        chains={chains}
-        fromSymbol={fromSymbol}
-        toSymbol={toSymbol}
-      />
+      <div className="grid min-w-0 gap-4">
+        <QuotePanel
+          quotes={quotes}
+          response={data}
+          selectedQuote={selectedQuote}
+          onSelect={(quote) => setSelectedQuoteId(quote.id)}
+          loading={loading}
+          error={error}
+          errorWarnings={errorWarnings}
+          chains={chains}
+          fromSymbol={fromSymbol}
+          toSymbol={toSymbol}
+        />
+        {showDirectComparison ? (
+          <DirectSwapPanel
+            response={directQuotes.data}
+            loading={directQuotes.loading}
+            error={directQuotes.error}
+            fromSymbol={fromSymbol}
+            toSymbol={toSymbol}
+            fromChainName={fromChain?.name ?? fromChainId}
+            toChainName={toChain?.name ?? toChainId}
+            href={directHref}
+          />
+        ) : null}
+      </div>
       </div>
 
       {showAlerts ? (
