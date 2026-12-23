@@ -83,7 +83,10 @@ exposes FAQ JSON-LD.
 `/rates` renders a per-pair SVG trend chart (`RateTrendChart`) from
 `GET /v1/quotes/trend`: highest, average and lowest executable output across
 providers, spread percent and the most frequent best provider per time bucket.
-Pairs with fewer than two recorded buckets show a collecting-history message.
+All tracked swap pairs are listed (featured pairs first) with a 1h/24h/7d/All
+time range selector that passes `since` to both `/v1/quotes/stats` and
+`/v1/quotes/trend`. Pairs with fewer than two recorded buckets show a
+collecting-history message.
 History is populated by live quotes and by the server's
 `swapmesh-benchmark` systemd timer, which benchmarks the featured pairs every
 30 minutes with `scripts/quote-benchmark.sh`.
@@ -107,7 +110,8 @@ schema.org `FAQPage`/`BreadcrumbList` JSON-LD. Pair definitions live in
 `/providers` renders evidence-based provider ratings from
 `GET /v1/providers/score`; `/rates` shows recorded quote-history statistics from
 `GET /v1/quotes/stats` and highest/average/lowest trend charts from
-`GET /v1/quotes/trend` without live provider calls; `/compare` is a comparison
+`GET /v1/quotes/trend` for every tracked swap pair, with a 1h/24h/7d/All time
+range selector, without live provider calls; `/compare` is a comparison
 landing page linking to swap, bridge, provider and rate entry points;
 `/developers` documents the open API endpoints, quickstart examples and the
 `/embed.js` widget SDK options, linking to `/openapi.yaml`, `/embed` and

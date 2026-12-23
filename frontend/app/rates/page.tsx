@@ -8,7 +8,7 @@ import { DEFAULT_BRAND_NAME } from "@/lib/brand";
 export const metadata: Metadata = {
   title: "Crypto Swap Rates",
   description:
-    "Review recorded crypto swap rates, provider spreads and best routes across Bitcoin, Ethereum, Tron, Solana and Base.",
+    "Review recorded crypto swap rates, trend charts, provider spreads and best routes across Bitcoin, Ethereum, Tron, Solana and Base.",
   alternates: { canonical: "/rates" },
   openGraph: {
     type: "website",
@@ -44,7 +44,8 @@ export default function RatesPage() {
           <p className="mt-3 text-sm leading-relaxed text-slate-400 sm:text-base">
             {DEFAULT_BRAND_NAME} records sanitized multi-provider quote snapshots and aggregates
             them by route. Use this page to review provider win rates, average output, average
-            spread and arrival times over time.
+            spread and arrival times over time, with highest/average/lowest trend charts and a
+            1h, 24h, 7d or all-history window.
           </p>
         </header>
 

@@ -137,7 +137,7 @@ sudo journalctl -u swapmesh-backup.service -n 20 --no-pager
 ```
 
 Install the quote-history benchmark timer so `/rates` trend charts have
-continuous data. It calls the local API every 30 minutes for the featured pairs:
+continuous data. It calls the local API every 30 minutes for the tracked `/rates` pairs:
 
 ```bash
 cd /opt/swapmesh

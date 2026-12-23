@@ -206,6 +206,8 @@ export async function getQuoteTrend(
     to_chain_id: string;
     from_token: string;
     to_token: string;
+    provider?: string;
+    since?: string;
     bucket?: string;
   },
   signal?: AbortSignal,
@@ -262,6 +264,8 @@ export async function getQuoteStats(
     to_chain_id: string;
     from_token: string;
     to_token: string;
+    provider?: string;
+    since?: string;
   },
   signal?: AbortSignal,
 ): Promise<QuoteStatsResponse> {

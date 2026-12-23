@@ -65,6 +65,7 @@ test("quote trend API responds with a trend payload", async ({ request }) => {
 });
 
 test("rates page renders provider trend charts from quote history", async ({ page }) => {
+  const trendRequests: string[] = [];
   await page.route("**/api/v1/quotes/stats**", async (route) => {
     await route.fulfill({
       status: 200,
@@ -73,6 +74,7 @@ test("rates page renders provider trend charts from quote history", async ({ pag
     });
   });
   await page.route("**/api/v1/quotes/trend**", async (route) => {
+    trendRequests.push(route.request().url());
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -92,6 +94,7 @@ test("rates page renders provider trend charts from quote history", async ({ pag
 
   await page.goto("/rates");
   await expect(page.getByRole("heading", { name: "Crypto swap rates" })).toBeVisible();
+  await expect(page.getByText("12 tracked routes")).toBeVisible();
   const card = page.locator("article").filter({ hasText: "BTC → USDT" }).first();
   await expect(card).toBeVisible();
   await expect(
@@ -104,4 +107,18 @@ test("rates page renders provider trend charts from quote history", async ({ pag
   await expect(card).toContainText("3 buckets");
   await expect(card).toContainText("6 recorded snapshots");
   await expect(card).toContainText("9,844");
+
+  const before = trendRequests.length;
+  await page.getByRole("radio", { name: "Time range 7d" }).click();
+  await expect(page.getByRole("radio", { name: "Time range 7d" })).toBeChecked();
+  await expect(page.getByText("7d window")).toBeVisible();
+  await expect.poll(() => trendRequests.length).toBeGreaterThan(before);
+  expect(trendRequests.at(-1)).toContain("since=");
+  await expect(
+    page
+      .locator("article")
+      .filter({ hasText: "BTC → USDT" })
+      .first()
+      .getByRole("img", { name: "USDT swap quote output trend chart" }),
+  ).toBeVisible();
 });

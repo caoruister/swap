@@ -17,11 +17,28 @@ const FEATURED_SLUGS = [
   "usdc-to-usdt",
 ];
 
-function featuredPairs(): SwapPair[] {
+const TIME_RANGES = [
+  { value: "1h", label: "1h", hours: 1 },
+  { value: "24h", label: "24h", hours: 24 },
+  { value: "7d", label: "7d", hours: 24 * 7 },
+  { value: "all", label: "All", hours: 0 },
+] as const;
+
+type TimeRange = (typeof TIME_RANGES)[number]["value"];
+
+function trackedPairs(): SwapPair[] {
   const bySlug = new Map(SWAP_PAIRS.map((pair) => [pair.slug, pair]));
-  return FEATURED_SLUGS.map((slug) => bySlug.get(slug)).filter(
+  const featured = FEATURED_SLUGS.map((slug) => bySlug.get(slug)).filter(
     (pair): pair is SwapPair => Boolean(pair),
   );
+  const seen = new Set(featured.map((pair) => pair.slug));
+  return [...featured, ...SWAP_PAIRS.filter((pair) => !seen.has(pair.slug))];
+}
+
+function rangeSince(range: TimeRange): string | undefined {
+  const hours = TIME_RANGES.find((item) => item.value === range)?.hours ?? 0;
+  if (hours <= 0) return undefined;
+  return new Date(Date.now() - hours * 3_600_000).toISOString();
 }
 
 interface PairHistory {
@@ -30,21 +47,30 @@ interface PairHistory {
 }
 
 export default function RatesBoard() {
-  const pairs = useMemo(() => featuredPairs(), []);
+  const pairs = useMemo(() => trackedPairs(), []);
   const [history, setHistory] = useState<Record<string, PairHistory>>({});
+  const [range, setRange] = useState<TimeRange>("24h");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    const since = rangeSince(range);
     Promise.all(
       pairs.map(async (pair) => {
-        const query = {
+        const query: {
+          from_chain_id: string;
+          to_chain_id: string;
+          from_token: string;
+          to_token: string;
+          since?: string;
+        } = {
           from_chain_id: pair.fromChain,
           to_chain_id: pair.toChain,
           from_token: pair.fromToken,
           to_token: pair.toToken,
         };
+        if (since) query.since = since;
         try {
           const [stats, trend] = await Promise.all([
             getQuoteStats(query),
@@ -68,9 +94,9 @@ export default function RatesBoard() {
           }
         }
         setHistory(next);
-        if (failures === pairs.length) {
-          setError("Unable to load recorded quote statistics.");
-        }
+        setError(
+          failures === pairs.length ? "Unable to load recorded quote statistics." : null,
+        );
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -78,34 +104,69 @@ export default function RatesBoard() {
     return () => {
       cancelled = true;
     };
-  }, [pairs]);
+  }, [pairs, range]);
 
-  if (loading) {
-    return (
-      <div className="mt-8 grid gap-3 lg:grid-cols-2" aria-label="Loading quote rates">
-        {[0, 1, 2, 3].map((item) => (
-          <div
-            key={item}
-            className="h-44 animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.03]"
-          />
-        ))}
-      </div>
-    );
-  }
+  const handleRangeChange = (next: TimeRange) => {
+    if (next === range) return;
+    setLoading(true);
+    setRange(next);
+  };
 
-  if (error) {
-    return (
-      <p
-        role="alert"
-        className="mt-8 rounded-2xl border border-rose-400/20 bg-rose-500/10 px-4 py-4 text-sm text-rose-200"
-      >
-        {error}
-      </p>
-    );
-  }
+  const activeRange = TIME_RANGES.find((item) => item.value === range) ?? TIME_RANGES[1];
 
   return (
-    <section className="mt-8 grid gap-4 lg:grid-cols-2">
+    <div className="mt-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-slate-500">
+          {pairs.length} tracked routes · {activeRange.label}{" "}
+          {range === "all" ? "history" : "window"}
+        </p>
+        <div
+          role="radiogroup"
+          aria-label="Time range"
+          className="flex flex-wrap gap-1.5"
+        >
+          {TIME_RANGES.map((option) => {
+            const active = option.value === range;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                aria-label={`Time range ${option.label}`}
+                onClick={() => handleRangeChange(option.value)}
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] ${
+                  active
+                    ? "border-[var(--brand-accent-border-strong)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]"
+                    : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-white"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="mt-4 grid gap-3 lg:grid-cols-2" aria-label="Loading quote rates">
+          {[0, 1, 2, 3].map((item) => (
+            <div
+              key={item}
+              className="h-44 animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.03]"
+            />
+          ))}
+        </div>
+      ) : error ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-500/10 px-4 py-4 text-sm text-rose-200"
+        >
+          {error}
+        </p>
+      ) : (
+        <section className="mt-4 grid gap-4 lg:grid-cols-2">
       {pairs.map((pair) => {
         const pairHistory = history[pair.slug];
         const pairStats = pairHistory?.stats;
@@ -221,6 +282,8 @@ export default function RatesBoard() {
           </article>
         );
       })}
-    </section>
+        </section>
+      )}
+    </div>
   );
 }

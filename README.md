@@ -521,7 +521,7 @@ Every successful `POST /v1/quotes` fan-out is recorded as a sanitized snapshot f
 
 - `GET /v1/quotes/history` — recent snapshots, newest first. Optional filters: `from_chain_id`, `to_chain_id`, `from_token`, `to_token` (symbol or address), `provider`, `since` (RFC3339) and `limit` (default 50, max 200).
 - `GET /v1/quotes/stats` — per-provider comparison for the same filters: `summary` (sample count, best/average/lowest best output, average/max spread and spread percent) and `providers[]` (executable quote count, wins, win rate, best/average output, average ETA, executable rate, last quoted time). Only executable quotes contribute to win and output metrics.
-- `GET /v1/quotes/trend` — time-bucketed history for the same filters: `bucket_seconds`, `samples`, `first_recorded_at`/`last_recorded_at` and `points[]` (`bucket_start`, `samples`, `highest_amount_out`, `average_amount_out`, `lowest_amount_out`, `average_best_amount_out`, `average_spread_percent`, `best_provider`). Buckets without executable quotes are omitted; `bucket=auto` picks a resolution from the observed span. The `/rates` page renders these points as highest/average/lowest trend charts per featured pair.
+- `GET /v1/quotes/trend` — time-bucketed history for the same filters: `bucket_seconds`, `samples`, `first_recorded_at`/`last_recorded_at` and `points[]` (`bucket_start`, `samples`, `highest_amount_out`, `average_amount_out`, `lowest_amount_out`, `average_best_amount_out`, `average_spread_percent`, `best_provider`). Buckets without executable quotes are omitted; `bucket=auto` picks a resolution from the observed span. The `/rates` page renders these points as highest/average/lowest trend charts for all tracked swap pairs with a 1h/24h/7d/All time range selector.
 
 Persistence and retention:
 
@@ -538,7 +538,7 @@ BASE_URL=https://swapmesh.best/api ITERATIONS=3 OUTPUT=bench.jsonl SHOW_STATS=1 
 
 The script quotes a fixed route matrix (BTC, ETH, SOL, USDT and USDC across Bitcoin, Ethereum, Tron, Solana and Arbitrum, including the P0 Tron ↔ Bitcoin/Ethereum routes) with the same amount at the same time, then prints the best provider, per-provider outputs and quote spread. Override the matrix with `ROUTES='from_chain|from_token|to_chain|to_token|amount;...'`, use `OUTPUT` to append normalized JSONL lines for trend analysis, and `SHOW_STATS=1` to print recorded provider win rates for each route. Use it to compare wallet quotes against SwapMesh on the same pair and amount.
 
-The deployable `deploy/systemd/swapmesh-benchmark.service` + `.timer` run the script against the local API every 30 minutes for the featured `/rates` pairs, so quote history and trend charts accumulate continuously without extra dependencies. Install instructions are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+The deployable `deploy/systemd/swapmesh-benchmark.service` + `.timer` run the script against the local API every 30 minutes for the tracked `/rates` pairs, so quote history and trend charts accumulate continuously without extra dependencies. Install instructions are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ### Price alerts
 

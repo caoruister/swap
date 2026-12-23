@@ -311,7 +311,7 @@ rejected during build. Relay's `requestId` is preserved as
     average spread and top provider points, rendered as SVG charts on `/rates`.
     `deploy/systemd/swapmesh-benchmark.service` + `.timer` run
     `scripts/quote-benchmark.sh` against the local API every 30 minutes for the
-    featured rates pairs to accumulate history continuously.
+    tracked rates pairs to accumulate history continuously.
 
 19. `POST /v1/direct/quotes`, `POST /v1/direct/orders` and
     `GET /v1/direct/orders?id=...` implement Direct Swap deposit-address orders
