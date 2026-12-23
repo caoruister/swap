@@ -1228,13 +1228,27 @@ func routeFeeUSD(route socketRoute, out socketEnvelope, fromToken tokens.Token) 
 func socketErrorMessage(body []byte) string {
 	var env struct {
 		Message string `json:"message"`
+		Title   string `json:"title"`
+		Detail  string `json:"detail"`
+		Error   string `json:"error"`
 	}
-	if err := json.Unmarshal(body, &env); err == nil && strings.TrimSpace(env.Message) != "" {
-		return env.Message
+	if err := json.Unmarshal(body, &env); err == nil {
+		if msg := strings.TrimSpace(env.Message); msg != "" {
+			return msg
+		}
+		if title := strings.TrimSpace(env.Title); title != "" {
+			return title
+		}
+		if detail := strings.TrimSpace(env.Detail); detail != "" {
+			return detail
+		}
+		if msg := strings.TrimSpace(env.Error); msg != "" {
+			return msg
+		}
 	}
 	msg := strings.TrimSpace(string(body))
-	if len(msg) > 300 {
-		msg = msg[:300] + "..."
+	if len(msg) > 200 {
+		msg = msg[:200] + "..."
 	}
 	return msg
 }

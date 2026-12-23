@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQuoteExpiry } from "@/hooks/useQuoteExpiry";
 import { useWallet } from "@/components/WalletProvider";
 import { buildSwap, trackSwap } from "@/lib/api";
-import { formatAmount, riskLabel } from "@/lib/format";
+import { formatAmount, riskFlagsLabel, riskLabel } from "@/lib/format";
 import {
   buildSolanaTransactionFromInstructions,
   serializeSolanaTransaction,
@@ -346,6 +346,8 @@ export default function ExecuteSwap({
             />
             {STEP_LABELS[step]}
           </>
+        ) : !providerSupported || !sourceSupported ? (
+          "Execution unavailable"
         ) : !sourceAddress ? (
           walletConnecting
             ? "Connecting…"
@@ -359,7 +361,7 @@ export default function ExecuteSwap({
 
       {!providerSupported ? (
         <p className="mt-2 text-[11px] text-slate-500">
-          Wallet execution is available for cross-chain provider quotes (LI.FI, Rango, Bungee and Relay) and Jupiter Solana swaps.
+          Wallet execution is available for supported cross-chain routes and Jupiter Solana swaps.
         </p>
       ) : null}
       {!sourceSupported ? (
@@ -388,7 +390,7 @@ export default function ExecuteSwap({
           ) : null}
         </div>
       ) : null}
-      {providerSupported && sourceSupported && !recipient.trim() ? (
+      {providerSupported && sourceSupported && sourceAddress && !recipient.trim() ? (
         <p className="mt-2 text-[11px] text-amber-300/80">
           Enter a destination address above to enable execution.
         </p>
@@ -402,8 +404,8 @@ export default function ExecuteSwap({
           }`}
         >
           {riskLabel(buildRisk.level)}
-          {buildRisk.flags?.length
-            ? ` · ${buildRisk.flags.join(", ")}`
+          {riskFlagsLabel(buildRisk.flags)
+            ? ` · ${riskFlagsLabel(buildRisk.flags)}`
             : ""}
         </p>
       ) : null}

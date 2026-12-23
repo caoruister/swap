@@ -52,6 +52,23 @@ func TestEvaluateQuoteSignals(t *testing.T) {
 	}
 }
 
+func TestEvaluateQuotePlaceholderOnlyStaysLow(t *testing.T) {
+	quote := models.Quote{
+		Provider:     "lifi",
+		ProviderType: "crosschain",
+		Executable:   true,
+		AmountOutMin: "1",
+		Warnings:     []string{"lifi: sender not provided; using a placeholder source address for quoting"},
+	}
+	got := EvaluateQuote(quote, models.QuoteRequest{Slippage: 0.5})
+	if got.Level != "low" {
+		t.Fatalf("level = %q want low (%+v)", got.Level, got)
+	}
+	if !containsFlag(got.Flags, "placeholder_address") {
+		t.Fatalf("missing placeholder_address in %+v", got)
+	}
+}
+
 func TestEvaluateQuoteDoesNotMutateInputFlags(t *testing.T) {
 	original := []string{"a"}
 	quote := models.Quote{Executable: true, AmountOutMin: "1", Risk: models.RiskAssessment{Level: "low", Flags: original}}

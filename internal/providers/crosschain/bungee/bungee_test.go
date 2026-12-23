@@ -259,6 +259,17 @@ func TestBuildSwapWithApproval(t *testing.T) {
 	}
 }
 
+func TestSocketErrorMessageCloudflare(t *testing.T) {
+	body := []byte(`{"type":"https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1015/","title":"Error 1015: You are being rate limited","status":429,"detail":"You are being rate-limited by the website owner's configuration."}`)
+	if got := socketErrorMessage(body); got != "Error 1015: You are being rate limited" {
+		t.Fatalf("message = %q", got)
+	}
+	detailOnly := []byte(`{"detail":"upstream unavailable"}`)
+	if got := socketErrorMessage(detailOnly); got != "upstream unavailable" {
+		t.Fatalf("detail message = %q", got)
+	}
+}
+
 func TestGetQuotesErrors(t *testing.T) {
 	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
 	cases := []struct {

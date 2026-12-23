@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWallet } from "@/components/WalletProvider";
 import { WalletIcon } from "@/components/icons";
 import { shortAddress } from "@/lib/format";
@@ -34,10 +34,33 @@ export default function SiteHeader() {
     disconnectSolana,
   } = useWallet();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const activeAddress = address ?? solanaAddress;
   const activeConnecting = connecting || solanaConnecting;
   const activeError = error ?? solanaError;
   const panelOpen = menuOpen || Boolean(activeError);
+
+  useEffect(() => {
+    if (!panelOpen) return;
+    function closePanel() {
+      setMenuOpen(false);
+      clearError();
+    }
+    function handlePointerDown(event: PointerEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) {
+        closePanel();
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") closePanel();
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [panelOpen, clearError]);
 
   const handlePrimaryClick = () => {
     if (activeAddress) {
@@ -75,7 +98,7 @@ export default function SiteHeader() {
         </span>
       </Link>
 
-      <div className="relative">
+      <div ref={menuRef} className="relative">
         <button
           type="button"
           aria-expanded={panelOpen}

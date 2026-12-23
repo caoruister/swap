@@ -16,9 +16,9 @@ const FEATURES = [
     icon: ShieldIcon,
   },
   {
-    title: "Provider-aware",
+    title: "Clear risk signals",
     description:
-      "Mock demo quotes are clearly flagged and excluded from best-route selection.",
+      "Fees, ETA, minimum received and risk checks are surfaced before you sign.",
     icon: SparkIcon,
   },
 ];
@@ -39,7 +39,7 @@ export default function Home() {
             <span className="brand-gradient-text">Every chain.</span>
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-balance text-sm leading-relaxed text-slate-400 sm:text-base">
-            Compare live cross-chain routes from LI.FI, Rango and leading DEX
+            Compare live cross-chain routes from LI.FI, Bungee and leading DEX
             aggregators — with real output amounts, fees and ETA before you sign
             anything.
           </p>

@@ -132,13 +132,16 @@ export default function SwapWidget({
   const fromTokens = fromTokensState.tokens;
   const toTokens = toTokensState.tokens;
 
+  const nativeFromSymbol = fromChain?.native_symbol ?? "";
   const fromSymbol = useMemo(() => {
     const selected = matchTokenSymbol(fromTokens, selectedFromSymbol);
     if (selected) return selected;
     const initial = matchTokenSymbol(fromTokens, initialFromToken);
     if (initial) return initial;
+    const native = matchTokenSymbol(fromTokens, nativeFromSymbol);
+    if (native) return native;
     return pickToken(fromTokens, PREFERRED_FROM);
-  }, [fromTokens, selectedFromSymbol, initialFromToken]);
+  }, [fromTokens, selectedFromSymbol, initialFromToken, nativeFromSymbol]);
 
   const toSymbol = useMemo(() => {
     const sameChain = fromChainId === toChainId;
@@ -280,6 +283,29 @@ export default function SwapWidget({
     : undefined;
   const quoteLoading = loading && !selectedQuote;
   const loadError = chainsError || fromTokensState.error || toTokensState.error;
+  const recipientAutoFilled = Boolean(autoRecipient);
+  const recipientHint =
+    toChain?.family === "evm"
+      ? recipientAutoFilled
+        ? "Defaults to connected EVM wallet"
+        : "EVM destination address"
+      : toChain?.family === "solana"
+        ? recipientAutoFilled
+          ? "Defaults to connected Solana wallet"
+          : "Solana destination address"
+        : toChain?.family === "bitcoin"
+          ? "Bitcoin destination address"
+          : `${toChain?.name ?? "Destination"} address`;
+  const recipientPlaceholder =
+    toChain?.family === "solana"
+      ? recipientAutoFilled
+        ? "Solana wallet address (optional — defaults to connected wallet)"
+        : "Solana wallet address"
+      : toChain?.family === "bitcoin"
+        ? "Bitcoin address"
+        : recipientAutoFilled
+          ? "0x… (optional — defaults to connected wallet)"
+          : "0x… recipient address";
   const showBrandMark = Boolean(brandLogo || brandName);
   const headingText = title || brandName || "";
   const brandMarkName = brandName || title || DEFAULT_BRAND_NAME;
@@ -407,28 +433,14 @@ export default function SwapWidget({
               className="flex items-center justify-between gap-2 text-[11px] text-slate-500"
             >
               <span>Recipient address</span>
-              <span>
-                {toChain?.family === "evm"
-                  ? "Defaults to connected EVM wallet"
-                  : toChain?.family === "solana"
-                    ? fromChain?.family === "solana" && fromChainId === toChainId
-                      ? "Defaults to connected Solana wallet"
-                      : "Solana wallet address"
-                    : `${toChain?.name ?? "Destination"} address`}
-              </span>
+              <span>{recipientHint}</span>
             </label>
             <input
               id="recipient-address"
               type="text"
               value={recipient}
               onChange={(event) => setRecipient(event.target.value)}
-              placeholder={
-                toChain?.family === "solana"
-                  ? "Solana wallet address (optional — defaults to wallet)"
-                  : toChain?.family === "bitcoin"
-                    ? "Bitcoin address"
-                    : "0x… (optional — defaults to wallet)"
-              }
+              placeholder={recipientPlaceholder}
               spellCheck={false}
               autoComplete="off"
               className="mt-1.5 w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-[var(--brand-accent-border)] focus:outline-none"

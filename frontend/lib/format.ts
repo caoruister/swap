@@ -116,3 +116,37 @@ export function riskLabel(level: string): string {
   };
   return labels[level] ?? level;
 }
+
+const RISK_FLAG_LABELS: Record<string, string> = {
+  high_price_impact: "High price impact",
+  elevated_price_impact: "Elevated price impact",
+  high_slippage: "High slippage",
+  elevated_slippage: "Elevated slippage",
+  long_eta: "Long ETA",
+  missing_min_output: "No minimum output",
+  missing_amount_out: "Missing output amount",
+  mock_provider: "Demo quote",
+  not_executable: "Not executable",
+  unexpected_native_approval: "Unexpected approval",
+  unsupported_transaction_type: "Unsupported transaction type",
+  unsupported_transaction_kind: "Unsupported transaction type",
+  invalid_transaction_request: "Invalid transaction request",
+  missing_transaction_request: "Missing transaction request",
+  unsupported_steps: "Unsupported route steps",
+  provider_flag: "Provider warning",
+};
+
+export function riskFlagLabel(flag: string): string | null {
+  if (flag === "placeholder_address") {
+    return null;
+  }
+  return RISK_FLAG_LABELS[flag] ?? flag.replace(/_/g, " ");
+}
+
+export function riskFlagsLabel(flags: string[] | undefined): string {
+  if (!flags?.length) return "";
+  return flags
+    .map(riskFlagLabel)
+    .filter((label): label is string => Boolean(label))
+    .join(", ");
+}

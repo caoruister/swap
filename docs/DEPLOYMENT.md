@@ -4,7 +4,7 @@ This runbook covers the V1.0 single-host deployment using Docker Compose and Cad
 
 ## Prerequisites
 
-- Docker Engine with Compose v2 and outbound HTTPS access to provider APIs.
+- Docker Engine with Compose v2 and outbound HTTPS access to provider APIs. Some public cross-chain endpoints rate-limit shared datacenter IPv4 egress; configure provider API keys in production, or use IPv6 egress / host networking for the API with `SWAP_LISTEN_ADDR` while keeping it bound behind Caddy.
 - A host with ports `80` and `443` available (TCP; UDP `443` for HTTP/3).
 - DNS A/AAAA record for `SWAP_DOMAIN` pointing at the host.
 - Provider credentials: DEX API keys and optional cross-chain keys (LI.FI, Rango, Bungee/Socket, Relay). Jupiter runs on the public lite API by default; set `SWAP_JUPITER_API_KEY` and `SWAP_JUPITER_RPC_URL` for dedicated limits in production. To collect Solana platform fees, configure `SWAP_JUPITER_FEE_BPS` and an initialized token account in `SWAP_JUPITER_FEE_ACCOUNT`.

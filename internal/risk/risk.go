@@ -109,7 +109,7 @@ func EvaluateQuote(quote models.Quote, req models.QuoteRequest) models.RiskAsses
 	}
 	for _, warning := range quote.Warnings {
 		if strings.Contains(strings.ToLower(warning), "placeholder") {
-			addSignal(&result, levelMedium, "placeholder_address")
+			addSignal(&result, levelLow, "placeholder_address")
 		}
 	}
 	return result

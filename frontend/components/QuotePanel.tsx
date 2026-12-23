@@ -8,9 +8,11 @@ import {
   formatUsd,
   providerLabel,
   providerTypeLabel,
+  riskFlagsLabel,
   riskLabel,
   stepTypeLabel,
 } from "@/lib/format";
+import { collectProviderNotices, formatQuoteError } from "@/lib/quote-notices";
 import { useQuoteExpiry } from "@/hooks/useQuoteExpiry";
 import { ArrowRightIcon, RouteIcon } from "@/components/icons";
 import TokenIcon from "@/components/TokenIcon";
@@ -154,9 +156,21 @@ export default function QuotePanel({
   toSymbol,
 }: QuotePanelProps) {
   const responseWarnings = response?.warnings ?? [];
-  const selectedQuoteWarnings = (selectedQuote?.warnings ?? []).filter(
-    (warning) => !responseWarnings.includes(warning),
+  const responseNotices = collectProviderNotices(responseWarnings);
+  const errorNotices = collectProviderNotices(errorWarnings);
+  const selectedQuoteNotices = collectProviderNotices(
+    (selectedQuote?.warnings ?? []).filter(
+      (warning) => !responseWarnings.includes(warning),
+    ),
   );
+  const technicalError = error
+    ? error.length > 600
+      ? `${error.slice(0, 600)}…`
+      : error
+    : null;
+  const selectedRiskFlags = selectedQuote
+    ? riskFlagsLabel(selectedQuote.risk.flags)
+    : "";
   const quoteExpiry = useQuoteExpiry(selectedQuote?.expires_at);
 
   return (
@@ -179,22 +193,36 @@ export default function QuotePanel({
           className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-3.5 text-xs text-rose-200"
         >
           <p className="font-semibold text-rose-100">Unable to fetch quotes</p>
-          <p className="mt-1 break-words text-rose-200/80">{error}</p>
-          {errorWarnings.length > 0 ? (
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-rose-200/70">
-              {errorWarnings.map((warning) => (
-                <li key={warning}>{warning}</li>
-              ))}
-            </ul>
-          ) : null}
+          <p className="mt-1 break-words text-rose-200/80">
+            {formatQuoteError(error)}
+          </p>
+          <details className="mt-2 text-[11px] text-rose-200/70">
+            <summary className="cursor-pointer select-none">Technical details</summary>
+            {technicalError ? (
+              <p className="mt-1 break-words font-mono leading-relaxed">
+                {technicalError}
+              </p>
+            ) : null}
+            {errorNotices.length > 0 ? (
+              <ul className="mt-1 list-disc space-y-1 pl-4">
+                {errorNotices.map((notice) => (
+                  <li key={notice}>{notice}</li>
+                ))}
+              </ul>
+            ) : null}
+          </details>
         </div>
       ) : null}
 
-      {responseWarnings.length > 0 ? (
-        <div className="mt-4 rounded-2xl border border-amber-400/15 bg-amber-400/[0.06] p-3 text-[11px] leading-relaxed text-amber-200/85">
-          <ul className="list-disc space-y-1 break-words pl-4">
-            {responseWarnings.map((warning) => (
-              <li key={warning}>{warning}</li>
+      {responseNotices.length > 0 ? (
+        <div
+          role="status"
+          className="mt-4 rounded-2xl border border-amber-400/15 bg-amber-400/[0.06] p-3 text-[11px] leading-relaxed text-amber-200/85"
+        >
+          <p className="font-medium text-amber-100">Provider notices</p>
+          <ul className="mt-1 list-disc space-y-1 break-words pl-4">
+            {responseNotices.map((notice) => (
+              <li key={notice}>{notice}</li>
             ))}
           </ul>
         </div>
@@ -301,17 +329,17 @@ export default function QuotePanel({
             <DetailRow
               label="Risk"
               value={
-                selectedQuote.risk.flags?.length
-                  ? `${riskLabel(selectedQuote.risk.level)} · ${selectedQuote.risk.flags.join(", ")}`
+                selectedRiskFlags
+                  ? `${riskLabel(selectedQuote.risk.level)} · ${selectedRiskFlags}`
                   : riskLabel(selectedQuote.risk.level)
               }
             />
           </div>
 
-          {selectedQuoteWarnings.length > 0 ? (
+          {selectedQuoteNotices.length > 0 ? (
             <ul className="mt-3 list-disc space-y-1 rounded-xl border border-amber-400/10 bg-amber-400/[0.05] px-4 py-2.5 text-[11px] text-amber-200/80">
-              {selectedQuoteWarnings.map((warning) => (
-                <li key={warning}>{warning}</li>
+              {selectedQuoteNotices.map((notice) => (
+                <li key={notice}>{notice}</li>
               ))}
             </ul>
           ) : null}
@@ -352,7 +380,7 @@ export default function QuotePanel({
             <p className="mx-auto mt-1.5 max-w-xs text-xs leading-relaxed text-slate-500">
               {response
                 ? "Try a different amount, token, or network pair."
-                : "Enter an amount and select Get Quotes to compare live routes from LI.FI, Rango, Bungee, Relay, Jupiter and DEX aggregators."}
+                : "Enter an amount and select Get Quotes to compare live routes across configured cross-chain and DEX providers."}
             </p>
           </div>
         ) : null}

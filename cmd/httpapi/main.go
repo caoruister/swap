@@ -3,6 +3,8 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 )
 
@@ -51,7 +53,7 @@ func main() {
 	http.HandleFunc("/v1/usage", api(usageHandler))
 	http.HandleFunc("/v1/admin/api-keys", api(adminAPIKeysHandler))
 
-	addr := ":8081"
+	addr := listenAddrFromEnv()
 	srv := &http.Server{
 		Addr:         addr,
 		Handler:      nil,
@@ -61,4 +63,11 @@ func main() {
 	}
 	log.Printf("http backend listening on %s using quote provider %T", addr, quoteProvider)
 	log.Fatal(srv.ListenAndServe())
+}
+
+func listenAddrFromEnv() string {
+	if addr := strings.TrimSpace(os.Getenv("SWAP_LISTEN_ADDR")); addr != "" {
+		return addr
+	}
+	return ":8081"
 }

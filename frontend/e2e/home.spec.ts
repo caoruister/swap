@@ -29,3 +29,41 @@ test("home page compares routes and switches the selected quote", async ({ page 
   await expect(page.getByText("Selected route")).toBeVisible();
   await expect(page.getByText("E2EStub2").first()).toBeVisible();
 });
+
+test("source token defaults to native asset and wallet panel closes on outside click", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "You send network" }).click();
+  await page.getByRole("option", { name: /^Solana/ }).click();
+  await expect(page.getByRole("button", { name: "You send token" })).toContainText("SOL");
+
+  await page.getByRole("button", { name: "Connect Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Connect EVM wallet/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "You send network" }).click();
+  await expect(page.getByRole("button", { name: /Connect EVM wallet/ })).toBeHidden();
+});
+
+test("provider notices hide placeholder chatter and sanitize rate limits", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/quotes", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.warnings = [
+      "lifi: sender not provided; using a placeholder source address for quoting",
+      'bungee unavailable: bungee: rate limited (status 429): {"title":"Error 1015: You are being rate limited","status":429}',
+    ];
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto("/");
+
+  await expect(page.getByText("Provider notices")).toBeVisible();
+  await expect(
+    page.getByText("Bungee unavailable: temporarily rate-limited; try again shortly"),
+  ).toBeVisible();
+  await expect(page.getByText("sender not provided")).toHaveCount(0);
+  await expect(page.getByText("Error 1015")).toHaveCount(0);
+});

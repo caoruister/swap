@@ -9,7 +9,7 @@ const siteUrl = (
 
 const title = `${DEFAULT_BRAND_NAME} | Cross-Chain Aggregator`;
 const description =
-  "Compare live cross-chain swap quotes across LI.FI, Rango and leading DEX aggregators. Non-custodial execution with wallet signing, risk checks and live transfer tracking.";
+  "Compare live cross-chain swap quotes across LI.FI, Bungee and leading DEX aggregators. Non-custodial execution with wallet signing, risk checks and live transfer tracking.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -25,7 +25,8 @@ export const metadata: Metadata = {
     "crypto bridge",
     "DEX aggregator",
     "LI.FI",
-    "Rango",
+    "Bungee",
+    "Jupiter",
     "non-custodial",
   ],
   robots: {
