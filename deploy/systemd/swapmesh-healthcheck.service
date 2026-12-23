@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=oneshot
 Environment=BASE_URL=https://swapmesh.best
 Environment=CHECK_DOCKER=1
-Environment=HOST_CONTAINERS=swapmesh-api-1 swapmesh-frontend-1
+Environment="HOST_CONTAINERS=swapmesh-api-1 swapmesh-frontend-1"
 Environment=ALERT_COOLDOWN_MINUTES=15
 EnvironmentFile=-/etc/swapmesh/healthcheck.env
 ExecStart=/opt/swapmesh/scripts/healthcheck.sh
