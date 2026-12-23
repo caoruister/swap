@@ -163,7 +163,9 @@ curl -sS "$API/v1/swap/status?provider=lifi&tx_hash=0xSourceTransactionHash"
 curl -sS "$API/v1/swap/history?address=0xYourEvmAddress&limit=20"
 ```
 
-`POST /v1/swap/track` returns `201` with a `SwapRecord`. Rango, Bungee and Relay
+`POST /v1/swap/track` returns `201` with a `SwapRecord`. Repeating the request
+for the same sender, provider and transaction hash returns the existing record
+instead of creating a duplicate. Rango, Bungee and Relay
 require `provider_request_id` (from the build response) for status tracking.
 Normalized status values are `not_found`, `pending`, `done`, `failed` and
 `unknown`; provider `substatus`, source/destination transaction details,

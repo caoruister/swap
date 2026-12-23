@@ -88,8 +88,33 @@ func (s *Store) Get(id string) (models.SwapRecord, bool) {
 	return rec, ok
 }
 
+// FindBySenderTxHash returns an existing record matching sender and tx hash.
+// Sender comparison is case-insensitive; transaction hashes are exact.
+func (s *Store) FindBySenderTxHash(sender, txHash string) (models.SwapRecord, bool) {
+	if s == nil {
+		return models.SwapRecord{}, false
+	}
+	sender = strings.TrimSpace(sender)
+	txHash = strings.TrimSpace(txHash)
+	if sender == "" || txHash == "" {
+		return models.SwapRecord{}, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, rec := range s.records {
+		if strings.EqualFold(strings.TrimSpace(rec.Sender), sender) &&
+			strings.TrimSpace(rec.TxHash) == txHash {
+			return rec, true
+		}
+	}
+	return models.SwapRecord{}, false
+}
+
 // ListBySender returns records sent from address, newest first.
 func (s *Store) ListBySender(address string, limit int) []models.SwapRecord {
+	if s == nil {
+		return []models.SwapRecord{}
+	}
 	address = strings.TrimSpace(address)
 	if address == "" {
 		return []models.SwapRecord{}

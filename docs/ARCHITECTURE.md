@@ -167,7 +167,10 @@ rejected during build. Relay's `requestId` is preserved as
    broadcast fallback. Signing is non-custodial and keys never reach the backend.
 8. After source confirmation the UI calls `POST /v1/swap/track`; the backend
    stores a pending record keyed by sender address (optionally persisted to
-   `SWAP_TRACKING_FILE`). `GET /v1/swap/status` maps LI.FI `/v1/status`, Rango
+   `SWAP_TRACKING_FILE`). Repeated registrations for the same sender, provider
+   and transaction hash return the existing record, and the UI keeps the
+   tracking payload so a failed registration can be retried without duplicates.
+   `GET /v1/swap/status` maps LI.FI `/v1/status`, Rango
    `/basic/status` and Solana RPC `getSignatureStatuses` into a normalized
    lifecycle (`not_found`, `pending`, `done`, `failed`, `unknown`), preserving
    source/destination tx details, explorer links and diagnosis URLs. Bungee
@@ -256,9 +259,9 @@ rejected during build. Relay's `requestId` is preserved as
   typecheck/lint/build, Playwright E2E tests against deterministic quote/LI.FI/
   Bungee/Jupiter/RPC stubs and injected EVM/Phantom wallets (home, `/embed`, SDK,
   `/admin`, EVM approval + network switch + swap submission + tracking,
-  expired-quote blocking/refresh, Solana Jupiter same-chain, LI.FI cross-chain
-  and Bungee `svm_instructions` compilation/signing/confirmation/tracking) and
-  `docker compose config -q`.
+  expired-quote blocking/refresh, idempotent tracking retry, Solana Jupiter
+  same-chain, LI.FI cross-chain and Bungee `svm_instructions`
+  compilation/signing/confirmation/tracking) and `docker compose config -q`.
 - API documentation: `frontend/public/openapi.yaml` is the OpenAPI 3.1 contract
   served at `/openapi.yaml`; `docs/API.md` is the integrator guide covering auth,
   quotes, builds, tracking, usage and admin key lifecycle.

@@ -247,8 +247,10 @@ paths:
       summary: Register a broadcast swap for tracking
       operationId: trackSwap
       description: |
-        Stores a broadcast swap and returns the initial tracking record. For
-        Rango, Bungee and Relay, `provider_request_id` is required. Returns
+        Stores a broadcast swap and returns the initial tracking record.
+        Repeated requests for the same sender, provider and transaction hash
+        return the existing record instead of creating a duplicate. For Rango,
+        Bungee and Relay, `provider_request_id` is required. Returns
         `201 Created` with the stored `SwapRecord`.
       parameters:
         - $ref: "#/components/parameters/RequestIdHeader"

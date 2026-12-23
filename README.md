@@ -427,7 +427,7 @@ Response highlights:
 
 ### Swap tracking and history (V0.4)
 
-After a swap transaction is confirmed on the source chain, the Web UI registers it with `POST /v1/swap/track`, then polls `GET /v1/swap/status?id=...` while the transfer is active. The backend maps provider-specific responses into one normalized shape (`not_found`, `pending`, `done`, `failed`, `unknown`) with substatus, error, source/destination transaction details, explorer links and recovery/diagnosis URLs.
+After a swap transaction is confirmed on the source chain, the Web UI registers it with `POST /v1/swap/track`, then polls `GET /v1/swap/status?id=...` while the transfer is active. The backend maps provider-specific responses into one normalized shape (`not_found`, `pending`, `done`, `failed`, `unknown`) with substatus, error, source/destination transaction details, explorer links and recovery/diagnosis URLs. Tracking registration is idempotent for the same sender, provider and transaction hash, and the UI offers a **Retry tracking** action after a transient registration failure without creating duplicate history records.
 
 - **LI.FI**: `GET /v1/status?txHash=...&fromChain=...&toChain=...&bridge=...`; a `404`/`NOT_FOUND` response is treated as `not_found`, not a failure.
 - **Rango**: `GET /basic/status?requestId=...&txId=...&apiKey=...`; the raw Rango `requestId` from `/basic/swap` is stored as `provider_request_id` on the build response and tracking record.
@@ -649,7 +649,7 @@ See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for DNS/TLS setup, mainnet small-
 
 - Go: `gofmt` check for `cmd/httpapi` and `internal`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`
 - Frontend: `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build`
-- E2E: Playwright tests against deterministic quote/LI.FI/Bungee/Jupiter/RPC stubs, mock API/admin token, injected EVM/Phantom wallets and built Next.js app (home quote comparison, `/embed` presets/branding, cross-origin `embed.js` SDK, `/admin` key lifecycle/usage, EVM approval + network switch + swap submission, expired-quote blocking and refresh, and Solana Jupiter same-chain, LI.FI cross-chain and Bungee `svm_instructions` compilation/signing/confirmation/tracking)
+- E2E: Playwright tests against deterministic quote/LI.FI/Bungee/Jupiter/RPC stubs, mock API/admin token, injected EVM/Phantom wallets and built Next.js app (home quote comparison, `/embed` presets/branding, cross-origin `embed.js` SDK, `/admin` key lifecycle/usage, EVM approval + network switch + swap submission, expired-quote blocking and refresh, idempotent tracking retry, and Solana Jupiter same-chain, LI.FI cross-chain and Bungee `svm_instructions` compilation/signing/confirmation/tracking)
 - Docker: `docker compose config -q`
 
 ## Storage

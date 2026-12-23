@@ -142,3 +142,44 @@ func TestServiceStatelessStatusAndErrors(t *testing.T) {
 		}
 	})
 }
+
+func TestServiceTrackIsIdempotentForSameSenderAndTxHash(t *testing.T) {
+	svc := NewService(&fakeFetcher{}, nil)
+	req := models.SwapTrackRequest{
+		Provider:    "LIFI",
+		TxHash:      "0xduplicate",
+		Sender:      "0xAbC",
+		Recipient:   "0xRecipient",
+		FromChainID: "eip155:1",
+		ToChainID:   "eip155:42161",
+	}
+
+	first, err := svc.Track(context.Background(), req)
+	if err != nil {
+		t.Fatalf("first Track: %v", err)
+	}
+	req.Sender = "0xabc"
+	req.Provider = "lifi"
+	second, err := svc.Track(context.Background(), req)
+	if err != nil {
+		t.Fatalf("second Track: %v", err)
+	}
+	if second.ID != first.ID {
+		t.Fatalf("second ID = %q want %q", second.ID, first.ID)
+	}
+	if svc.Count() != 1 {
+		t.Fatalf("record count = %d want 1", svc.Count())
+	}
+
+	req.TxHash = "0xother"
+	third, err := svc.Track(context.Background(), req)
+	if err != nil {
+		t.Fatalf("third Track: %v", err)
+	}
+	if third.ID == first.ID {
+		t.Fatalf("third ID unexpectedly reused %q", third.ID)
+	}
+	if svc.Count() != 2 {
+		t.Fatalf("record count = %d want 2", svc.Count())
+	}
+}

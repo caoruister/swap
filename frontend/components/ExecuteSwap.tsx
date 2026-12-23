@@ -16,6 +16,7 @@ import type {
   QuoteRequest,
   RiskAssessment,
   SwapRecord,
+  SwapTrackRequest,
   TransactionPayload,
 } from "@/types/api";
 
@@ -89,6 +90,8 @@ export default function ExecuteSwap({
   const [step, setStep] = useState<BuildStep>("idle");
   const [error, setError] = useState<string | null>(null);
   const [trackingError, setTrackingError] = useState<string | null>(null);
+  const [pendingTrack, setPendingTrack] = useState<SwapTrackRequest | null>(null);
+  const [trackingBusy, setTrackingBusy] = useState(false);
   const [buildRisk, setBuildRisk] = useState<RiskAssessment | null>(null);
   const [approvalHash, setApprovalHash] = useState("");
   const [swapHash, setSwapHash] = useState("");
@@ -111,6 +114,20 @@ export default function ExecuteSwap({
   const walletConnecting = isSolanaSource
     ? wallet.solanaConnecting
     : wallet.connecting;
+
+  const registerTracking = async (payload: SwapTrackRequest) => {
+    setTrackingBusy(true);
+    setTrackingError(null);
+    try {
+      const record = await trackSwap(payload);
+      setPendingTrack(null);
+      onTracked?.(record);
+    } catch (trackErr) {
+      setTrackingError(walletErrorMessage(trackErr));
+    } finally {
+      setTrackingBusy(false);
+    }
+  };
 
   const execute = async () => {
     if (!sourceAddress) {
@@ -159,6 +176,8 @@ export default function ExecuteSwap({
     setBusy(true);
     setError(null);
     setTrackingError(null);
+    setPendingTrack(null);
+    setTrackingBusy(false);
     setBuildRisk(null);
     setApprovalHash("");
     setSwapHash("");
@@ -245,27 +264,24 @@ export default function ExecuteSwap({
         setStep("success");
       }
 
-      try {
-        const record = await trackSwap({
-          provider: built.provider || quote.provider,
-          tx_hash: swapTxHash,
-          approval_tx_hash: approvalTxHash || undefined,
-          provider_request_id: built.provider_request_id,
-          bridge: built.bridge,
-          sender: sourceAddress,
-          recipient: trimmedRecipient,
-          from_chain_id: built.from_chain_id,
-          to_chain_id: built.to_chain_id,
-          from_token: built.from_token,
-          to_token: built.to_token,
-          amount_in: built.amount_in,
-          amount_out: built.amount_out,
-          amount_out_min: built.amount_out_min,
-        });
-        onTracked?.(record);
-      } catch (trackErr) {
-        setTrackingError(walletErrorMessage(trackErr));
-      }
+      const trackPayload: SwapTrackRequest = {
+        provider: built.provider || quote.provider,
+        tx_hash: swapTxHash,
+        approval_tx_hash: approvalTxHash || undefined,
+        provider_request_id: built.provider_request_id,
+        bridge: built.bridge,
+        sender: sourceAddress,
+        recipient: trimmedRecipient,
+        from_chain_id: built.from_chain_id,
+        to_chain_id: built.to_chain_id,
+        from_token: built.from_token,
+        to_token: built.to_token,
+        amount_in: built.amount_in,
+        amount_out: built.amount_out,
+        amount_out_min: built.amount_out_min,
+      };
+      setPendingTrack(trackPayload);
+      await registerTracking(trackPayload);
     } catch (err) {
       setError(walletErrorMessage(err));
       setStep("idle");
@@ -449,13 +465,25 @@ export default function ExecuteSwap({
       ) : null}
 
       {trackingError ? (
-        <p
+        <div
           role="alert"
-          className="mt-2 rounded-xl border border-amber-400/20 bg-amber-400/[0.08] px-3 py-2 text-xs leading-relaxed text-amber-200"
+          className="mt-2 flex items-start justify-between gap-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.08] px-3 py-2 text-xs leading-relaxed text-amber-200"
         >
-          Swap confirmed, but status tracking could not be registered:{" "}
-          {trackingError}
-        </p>
+          <span className="break-words">
+            Swap confirmed, but status tracking could not be registered:{" "}
+            {trackingError}
+          </span>
+          {pendingTrack ? (
+            <button
+              type="button"
+              onClick={() => void registerTracking(pendingTrack)}
+              disabled={trackingBusy}
+              className="shrink-0 rounded-lg border border-amber-300/30 px-2 py-1 text-[11px] font-medium text-amber-100 transition hover:bg-amber-400/10 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {trackingBusy ? "Retrying…" : "Retry tracking"}
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       <p className="mt-3 text-[11px] leading-relaxed text-slate-600">

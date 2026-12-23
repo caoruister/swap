@@ -164,7 +164,8 @@ read-only.
 `e2e/` contains Playwright tests for the home quote comparison, `/embed`
 presets/branding, cross-origin `embed.js` SDK mounting/callbacks, `/admin` API
 key management, EVM wallet execution (ERC20 approval, chain switch, transaction
-submission, history tracking, expired-quote blocking and refresh) and Solana wallet execution (Jupiter same-chain,
+submission, history tracking, expired-quote blocking and refresh, idempotent
+tracking retry after a transient error) and Solana wallet execution (Jupiter same-chain,
 LI.FI cross-chain and Bungee `svm_instructions` compilation/signing, RPC
 confirmation and history tracking) using injected mock wallets plus deterministic
 quote/LI.FI/Bungee/Jupiter/RPC stubs. Tests use a local stub
@@ -200,7 +201,10 @@ sends the swap transaction for executable cross-chain quotes (LI.FI, Rango,
 Bungee, Relay, including Bungee Solana `svm_instructions` compiled into v0
 transactions client-side) and Jupiter Solana swaps, and tracks delivery status in the
 Recent swaps history panel. Active swaps poll `/v1/swap/status` and show
-explorer links, failures and recovery guides when available. Selected quotes
+explorer links, failures and recovery guides when available. If tracking
+registration fails after a confirmed transaction, the UI offers a Retry
+tracking action paired with backend idempotency so retries cannot duplicate
+history records. Selected quotes
 show a live expiry countdown; execution is disabled once a quote expires until
 the user refreshes quotes. Build risk flags from the backend are shown before
 execution, and Next.js sets security headers

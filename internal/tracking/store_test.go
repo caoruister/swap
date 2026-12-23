@@ -82,3 +82,27 @@ func TestStoreGetAndValidation(t *testing.T) {
 		t.Fatal("expected error for missing id")
 	}
 }
+
+func TestStoreFindBySenderTxHashUsesCaseInsensitiveSenderAndExactHash(t *testing.T) {
+	store, _ := NewStore("")
+	records := []models.SwapRecord{
+		{SwapStatusResponse: models.SwapStatusResponse{ID: "one", Provider: "lifi", TxHash: "abcXYZ"}, Sender: "0xAbC"},
+		{SwapStatusResponse: models.SwapStatusResponse{ID: "two", Provider: "lifi", TxHash: "abcxyz"}, Sender: "0xabc"},
+	}
+	for _, rec := range records {
+		if err := store.Upsert(rec); err != nil {
+			t.Fatalf("Upsert: %v", err)
+		}
+	}
+	got, ok := store.FindBySenderTxHash("0xABC", "abcXYZ")
+	if !ok || got.ID != "one" {
+		t.Fatalf("exact hash lookup = %+v ok=%v", got, ok)
+	}
+	got, ok = store.FindBySenderTxHash("0xabc", "abcxyz")
+	if !ok || got.ID != "two" {
+		t.Fatalf("case-sensitive hash lookup = %+v ok=%v", got, ok)
+	}
+	if _, ok := store.FindBySenderTxHash("0xabc", "missing"); ok {
+		t.Fatal("unexpected match for missing hash")
+	}
+}

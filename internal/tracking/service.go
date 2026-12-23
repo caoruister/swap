@@ -40,8 +40,18 @@ func NewService(fetcher StatusFetcher, store *Store) *Service {
 	}
 }
 
-// Track stores a newly broadcast swap as pending.
+// Track stores a newly broadcast swap as pending. Repeated registrations for
+// the same sender, provider and transaction hash return the existing record.
 func (s *Service) Track(_ context.Context, req models.SwapTrackRequest) (models.SwapRecord, error) {
+	provider := strings.ToLower(strings.TrimSpace(req.Provider))
+	sender := strings.TrimSpace(req.Sender)
+	txHash := strings.TrimSpace(req.TxHash)
+	if existing, ok := s.store.FindBySenderTxHash(sender, txHash); ok {
+		if provider == "" || existing.Provider == "" || strings.EqualFold(existing.Provider, provider) {
+			return existing, nil
+		}
+	}
+
 	now := s.now().UTC()
 	id, err := newRecordID()
 	if err != nil {
@@ -50,8 +60,8 @@ func (s *Service) Track(_ context.Context, req models.SwapTrackRequest) (models.
 	rec := models.SwapRecord{
 		SwapStatusResponse: models.SwapStatusResponse{
 			ID:                id,
-			Provider:          strings.ToLower(strings.TrimSpace(req.Provider)),
-			TxHash:            strings.TrimSpace(req.TxHash),
+			Provider:          provider,
+			TxHash:            txHash,
 			ProviderRequestID: strings.TrimSpace(req.ProviderRequestID),
 			Bridge:            strings.TrimSpace(req.Bridge),
 			FromChainID:       strings.TrimSpace(req.FromChainID),
