@@ -315,3 +315,14 @@ export function swapPairHref(slug: string): string {
 export function swapPairTitle(pair: SwapPair): string {
   return `Swap ${pair.fromLabel} to ${pair.toLabel} (${pair.fromChainName} to ${pair.toChainName})`;
 }
+
+export function directSwapPairHref(pair: SwapPair): string {
+  const params = new URLSearchParams({
+    from_chain: pair.fromChain,
+    to_chain: pair.toChain,
+    from_token: pair.fromToken,
+    to_token: pair.toToken,
+    amount: pair.defaultAmount,
+  });
+  return `/direct?${params.toString()}`;
+}

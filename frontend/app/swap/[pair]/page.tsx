@@ -7,6 +7,7 @@ import { ArrowRightIcon, ShieldIcon, SparkIcon } from "@/components/icons";
 import { DEFAULT_BRAND_NAME } from "@/lib/brand";
 import {
   SWAP_PAIRS,
+  directSwapPairHref,
   getSwapPair,
   swapPairHref,
   swapPairTitle,
@@ -186,6 +187,25 @@ export default async function SwapPairPage({
             title={`${pair.fromLabel} → ${pair.toLabel}`}
           />
         </div>
+
+        <section className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-5">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-white">
+              No wallet connection? Swap {pair.fromLabel} to {pair.toLabel} by direct transfer
+            </h2>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
+              Compare custodial direct-transfer providers, create a deposit order and send funds
+              from a hardware wallet or exchange withdrawal — no wallet connection required.
+            </p>
+          </div>
+          <Link
+            href={directSwapPairHref(pair)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-[var(--brand-accent-border)] hover:text-white"
+          >
+            Open direct swap
+            <ArrowRightIcon className="h-3.5 w-3.5" />
+          </Link>
+        </section>
 
         <section className="mt-12 grid gap-4 lg:grid-cols-3">
           <article className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5">

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { getQuoteStats, getQuoteTrend } from "@/lib/api";
 import { formatAmount, formatEta } from "@/lib/format";
-import { SWAP_PAIRS, swapPairHref, type SwapPair } from "@/lib/swapPairs";
+import { SWAP_PAIRS, directSwapPairHref, swapPairHref, type SwapPair } from "@/lib/swapPairs";
 import RateTrendChart from "@/components/RateTrendChart";
 import type { QuoteStatsResponse, QuoteTrendResponse } from "@/types/api";
 
@@ -187,12 +187,20 @@ export default function RatesBoard() {
                   {pair.fromChainName} to {pair.toChainName}
                 </p>
               </div>
-              <Link
-                href={swapPairHref(pair.slug)}
-                className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
-              >
-                Compare live
-              </Link>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Link
+                  href={swapPairHref(pair.slug)}
+                  className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
+                >
+                  Compare live
+                </Link>
+                <Link
+                  href={directSwapPairHref(pair)}
+                  className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
+                >
+                  Direct swap
+                </Link>
+              </div>
             </div>
 
             {hasSamples && summary ? (

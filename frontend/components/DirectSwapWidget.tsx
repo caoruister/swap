@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
   createDirectOrder,
@@ -122,6 +122,37 @@ export default function DirectSwapWidget() {
   const [quotesError, setQuotesError] = useState<string | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const presetAppliedRef = useRef(false);
+
+  useEffect(() => {
+    if (presetAppliedRef.current || chains.length === 0) return;
+    presetAppliedRef.current = true;
+    const timer = window.setTimeout(() => {
+      let params: URLSearchParams;
+      try {
+        params = new URLSearchParams(window.location.search);
+      } catch {
+        return;
+      }
+      const fromChain = matchChainId(chains, params.get("from_chain") ?? undefined);
+      const toChain = matchChainId(chains, params.get("to_chain") ?? undefined);
+      if (fromChain) setSelectedFromChainId(fromChain);
+      if (toChain) setSelectedToChainId(toChain);
+      const fromToken = params.get("from_token")?.trim();
+      if (fromToken) setSelectedFromSymbol(fromToken);
+      const toToken = params.get("to_token")?.trim();
+      if (toToken) setSelectedToSymbol(toToken);
+      const amountParam = params.get("amount")?.trim();
+      if (amountParam && Number.isFinite(Number(amountParam)) && Number(amountParam) > 0) {
+        setAmount(amountParam);
+      }
+      const recipientParam = params.get("recipient")?.trim();
+      if (recipientParam) setRecipient(recipientParam);
+      const refundParam = params.get("refund_to")?.trim();
+      if (refundParam) setRefundTo(refundParam);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [chains]);
 
   const defaultFromChainId =
     matchChainId(chains, "bitcoin") ||

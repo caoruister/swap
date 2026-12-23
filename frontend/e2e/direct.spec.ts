@@ -83,3 +83,40 @@ test("direct swap compares providers, creates an order and tracks status", async
   await page.getByRole("button", { name: "Start a new order" }).click();
   await expect(page.getByRole("heading", { name: "Transfer order" })).toHaveCount(0);
 });
+
+test("swap pair page links to prefilled direct swap flow", async ({ page }) => {
+  await page.goto("/swap/eth-to-sol");
+  const link = page.getByRole("link", { name: "Open direct swap" });
+  await expect(link).toBeVisible();
+  const href = await link.getAttribute("href");
+  expect(href).toContain("/direct?");
+  expect(href).toContain("from_chain=ethereum");
+  expect(href).toContain("to_chain=solana");
+  expect(href).toContain("from_token=ETH");
+  expect(href).toContain("to_token=SOL");
+  expect(href).toContain("amount=1");
+
+  await link.click();
+  await expect(page).toHaveURL(/\/direct\?/);
+  const directMain = page.locator("main").filter({
+    has: page.getByRole("heading", { name: "Direct swap without a wallet" }),
+  });
+  await expect(directMain).toBeVisible();
+  await expect(directMain.getByLabel("You send amount")).toHaveValue("1");
+
+  await directMain
+    .getByLabel("Recipient address")
+    .fill("11111111111111111111111111111111");
+  const quoteRequest = page.waitForRequest(
+    (request) =>
+      request.url().includes("/api/v1/direct/quotes") && request.method() === "POST",
+  );
+  await directMain.getByRole("button", { name: "Get transfer quotes" }).click();
+  const payload = (await quoteRequest).postDataJSON();
+  expect(payload.from_chain_id).toBe("eip155:1");
+  expect(payload.to_chain_id).toBe("solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp");
+  expect(payload.from_token).toBe("ETH");
+  expect(payload.to_token).toBe("SOL");
+  expect(payload.amount).toBe("1");
+  await expect(directMain.getByText("1 provider compared")).toBeVisible({ timeout: 15_000 });
+});
