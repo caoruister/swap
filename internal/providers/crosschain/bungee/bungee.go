@@ -137,7 +137,7 @@ type socketRoute struct {
 	QuoteID       string       `json:"quoteId"`
 	ExpiresAt     int64        `json:"expiresAt"`
 	Output        socketOutput `json:"output"`
-	EstimatedTime int          `json:"estimatedTime"`
+	EstimatedTime float64      `json:"estimatedTime"`
 	Slippage      float64      `json:"slippage"`
 	RouteTags     []string     `json:"routeTags"`
 	RouteDetails  struct {
@@ -442,7 +442,7 @@ func routeToQuote(route socketRoute, out socketEnvelope, req models.QuoteRequest
 	if route.ExpiresAt > 0 {
 		expires = time.Unix(route.ExpiresAt, 0).UTC()
 	}
-	eta := route.EstimatedTime
+	eta := int(math.Round(route.EstimatedTime))
 	if eta <= 0 {
 		eta = 10
 	}

@@ -185,6 +185,32 @@ func TestGetQuotesSelectsBestRouteAndMapsFields(t *testing.T) {
 	}
 }
 
+func TestGetQuotesFractionalEstimatedTime(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := strings.Replace(sampleQuote, `"estimatedTime": 3,`, `"estimatedTime": 8.5,`, 1)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	p := New(Config{BaseURL: srv.URL})
+	quotes, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{
+		Amount:    "1",
+		Slippage:  0.5,
+		Sender:    testSender,
+		Recipient: testRecipient,
+	}, fromChain, toChain, fromToken, toToken)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if len(quotes) != 1 {
+		t.Fatalf("quotes = %d", len(quotes))
+	}
+	if quotes[0].ETA != 9 {
+		t.Fatalf("ETA = %d want 9", quotes[0].ETA)
+	}
+}
+
 func TestGetQuotesNativeTokenMapping(t *testing.T) {
 	var gotQuery map[string]string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
