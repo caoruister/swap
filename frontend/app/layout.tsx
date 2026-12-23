@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { WalletProvider } from "@/components/WalletProvider";
+import { DEFAULT_BRAND_NAME, DEFAULT_BRAND_STYLE } from "@/lib/brand";
 
 const siteUrl = (
   process.env.NEXT_PUBLIC_SITE_URL?.trim() || "http://localhost:3000"
 ).replace(/\/$/, "");
 
-const title = "Swap | Cross-Chain Aggregator";
+const title = `${DEFAULT_BRAND_NAME} | Cross-Chain Aggregator`;
 const description =
   "Compare live cross-chain swap quotes across LI.FI, Rango and leading DEX aggregators. Non-custodial execution with wallet signing, risk checks and live transfer tracking.";
 
@@ -14,10 +15,10 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
     default: title,
-    template: "%s | Swap",
+    template: `%s | ${DEFAULT_BRAND_NAME}`,
   },
   description,
-  applicationName: "Swap",
+  applicationName: DEFAULT_BRAND_NAME,
   keywords: [
     "cross-chain swap",
     "swap aggregator",
@@ -37,7 +38,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: siteUrl,
-    siteName: "Swap",
+    siteName: DEFAULT_BRAND_NAME,
     title,
     description,
     locale: "en_US",
@@ -52,7 +53,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="dark">
-      <body className="antialiased">
+      <body className="antialiased" style={DEFAULT_BRAND_STYLE}>
         <WalletProvider>{children}</WalletProvider>
       </body>
     </html>

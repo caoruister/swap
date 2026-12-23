@@ -2,6 +2,18 @@
 
 :root {
   color-scheme: dark;
+  --brand-accent: #38bdf8;
+  --brand-accent-2: #6366f1;
+  --brand-accent-contrast: #04131f;
+  --brand-contrast-soft: rgba(4, 19, 31, 0.3);
+  --brand-accent-soft: rgba(56, 189, 248, 0.1);
+  --brand-accent-soft-strong: rgba(56, 189, 248, 0.2);
+  --brand-accent-border: rgba(56, 189, 248, 0.35);
+  --brand-accent-border-strong: rgba(56, 189, 248, 0.6);
+  --brand-accent-glow: rgba(56, 189, 248, 0.45);
+  --brand-glow-1: rgba(56, 189, 248, 0.16);
+  --brand-glow-2: rgba(99, 102, 241, 0.14);
+  --brand-glow-3: rgba(56, 189, 248, 0.08);
 }
 
 html {
@@ -12,9 +24,9 @@ body {
   min-height: 100vh;
   background-color: #05070c;
   background-image:
-    radial-gradient(900px 520px at 12% -8%, rgba(56, 189, 248, 0.16), transparent 60%),
-    radial-gradient(760px 460px at 88% -4%, rgba(139, 92, 246, 0.14), transparent 58%),
-    radial-gradient(720px 520px at 50% 112%, rgba(16, 185, 129, 0.08), transparent 62%);
+    radial-gradient(900px 520px at 12% -8%, var(--brand-glow-1), transparent 60%),
+    radial-gradient(760px 460px at 88% -4%, var(--brand-glow-2), transparent 58%),
+    radial-gradient(720px 520px at 50% 112%, var(--brand-glow-3), transparent 62%);
   background-attachment: fixed;
   color: #e2e8f0;
   font-family:
@@ -49,4 +61,27 @@ body {
 
 .scrollbar-thin::-webkit-scrollbar-track {
   background: transparent;
+}
+
+.brand-canvas {
+  background-color: #05070c;
+  background-image:
+    radial-gradient(900px 520px at 12% -8%, var(--brand-glow-1), transparent 60%),
+    radial-gradient(760px 460px at 88% -4%, var(--brand-glow-2), transparent 58%),
+    radial-gradient(720px 520px at 50% 112%, var(--brand-glow-3), transparent 62%);
+}
+
+.brand-gradient {
+  background-image: linear-gradient(135deg, var(--brand-accent), var(--brand-accent-2));
+}
+
+.brand-gradient-text {
+  background-image: linear-gradient(90deg, var(--brand-accent), var(--brand-accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.brand-shadow {
+  box-shadow: 0 12px 40px -12px var(--brand-accent-glow);
 }

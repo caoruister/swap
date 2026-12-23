@@ -67,7 +67,7 @@ function QuoteRow({
       aria-pressed={selected}
       className={`w-full rounded-2xl border p-3.5 text-left transition ${
         selected
-          ? "border-sky-400/50 bg-sky-400/[0.08] shadow-[0_0_0_1px_rgba(56,189,248,0.15)]"
+          ? "border-[var(--brand-accent-border-strong)] bg-[var(--brand-accent-soft)] shadow-[0_0_0_1px_var(--brand-accent-border)]"
           : "border-white/[0.07] bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.05]"
       } ${disabled ? "cursor-not-allowed opacity-65" : ""}`}
     >
@@ -119,7 +119,7 @@ function QuoteRow({
             disabled
               ? "text-amber-300"
               : selected
-                ? "text-sky-300"
+                ? "text-[var(--brand-accent)]"
                 : "text-slate-400"
           }`}
         >

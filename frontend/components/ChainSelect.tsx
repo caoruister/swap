@@ -78,7 +78,7 @@ export default function ChainSelect({
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen((current) => !current)}
-        className="inline-flex max-w-[11rem] items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 disabled:cursor-not-allowed disabled:opacity-50 sm:max-w-[13rem]"
+        className="inline-flex max-w-[11rem] items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] disabled:cursor-not-allowed disabled:opacity-50 sm:max-w-[13rem]"
       >
         <ChainDot chain={selected} />
         <span className="truncate">{selected?.name ?? "Select network"}</span>
@@ -107,7 +107,7 @@ export default function ChainSelect({
                 }}
                 className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
                   active
-                    ? "bg-sky-400/10 text-white"
+                    ? "bg-[var(--brand-accent-soft)] text-white"
                     : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
                 }`}
               >
@@ -119,7 +119,9 @@ export default function ChainSelect({
                     {chain.evm_chain_id ? ` · chain ${chain.evm_chain_id}` : ""}
                   </span>
                 </span>
-                {active ? <span className="h-1.5 w-1.5 rounded-full bg-sky-400" /> : null}
+                {active ? (
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--brand-accent)]" />
+                ) : null}
               </button>
             );
           })}

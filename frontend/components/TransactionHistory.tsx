@@ -37,8 +37,9 @@ function statusStyle(status: string): StatusStyle {
     case "pending":
       return {
         label: "In progress",
-        badge: "border-sky-400/20 bg-sky-400/10 text-sky-300",
-        dot: "animate-pulse bg-sky-400",
+        badge:
+          "border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]",
+        dot: "animate-pulse bg-[var(--brand-accent)]",
       };
     case "not_found":
       return {
@@ -177,7 +178,7 @@ function TransactionLinks({
           href={link.url}
           target="_blank"
           rel="noreferrer"
-          className="text-[11px] font-medium text-sky-300 underline decoration-sky-400/30 underline-offset-2 transition hover:text-sky-200"
+          className="text-[11px] font-medium text-[var(--brand-accent)] underline decoration-[var(--brand-accent-border)] underline-offset-2 transition hover:opacity-80"
         >
           {link.label}
         </a>
@@ -229,7 +230,7 @@ export default function TransactionHistory({
               setActionError(null);
               onRefresh();
             }}
-            className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+            className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)]"
           >
             Refresh history
           </button>
@@ -321,7 +322,7 @@ export default function TransactionHistory({
                         </span>
                       ) : null}
                       {isActive(record) ? (
-                        <span className="text-[10px] text-sky-300/70">
+                        <span className="text-[10px] text-[var(--brand-accent)] opacity-70">
                           auto-updating
                         </span>
                       ) : null}

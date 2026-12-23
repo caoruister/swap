@@ -5,6 +5,8 @@ import { useState } from "react";
 import { useWallet } from "@/components/WalletProvider";
 import { WalletIcon } from "@/components/icons";
 import { shortAddress } from "@/lib/format";
+import BrandMark from "@/components/BrandMark";
+import { DEFAULT_BRAND_LOGO, DEFAULT_BRAND_NAME } from "@/lib/brand";
 import { getSolanaProvider } from "@/lib/solana";
 import { chainNameFromId, getEthereumProvider } from "@/lib/wallet";
 
@@ -60,14 +62,12 @@ export default function SiteHeader() {
     <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 pt-5 sm:px-6">
       <Link
         href="/"
-        className="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+        className="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)]"
       >
-        <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-400 via-indigo-500 to-fuchsia-500 text-base font-black text-white shadow-[0_10px_30px_-8px_rgba(56,189,248,0.8)] ring-1 ring-white/20">
-          S
-        </span>
+        <BrandMark logo={DEFAULT_BRAND_LOGO} name={DEFAULT_BRAND_NAME} />
         <span className="leading-tight">
           <span className="block text-base font-semibold tracking-tight text-white">
-            Swap
+            {DEFAULT_BRAND_NAME}
           </span>
           <span className="block text-[11px] text-slate-500">
             Cross-chain aggregator
@@ -80,7 +80,7 @@ export default function SiteHeader() {
           type="button"
           aria-expanded={panelOpen}
           onClick={handlePrimaryClick}
-          className="inline-flex max-w-[15rem] items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-4 py-2 text-sm font-medium text-white transition hover:border-sky-400/40 hover:bg-white/[0.09] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+          className="inline-flex max-w-[15rem] items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-4 py-2 text-sm font-medium text-white transition hover:border-[var(--brand-accent-border)] hover:bg-white/[0.09] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)]"
         >
           {activeAddress ? (
             <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
@@ -228,7 +228,7 @@ export default function SiteHeader() {
                       void connectWalletConnectEvm();
                     }}
                     disabled={evmWalletConnectConnecting}
-                    className="w-full rounded-lg border border-sky-400/30 bg-sky-400/10 px-2.5 py-1.5 text-[11px] font-medium text-sky-100 transition hover:bg-sky-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="w-full rounded-lg border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--brand-accent)] transition hover:bg-[var(--brand-accent-soft-strong)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Connect EVM with WalletConnect
                   </button>
@@ -275,7 +275,7 @@ export default function SiteHeader() {
                       void connectSolanaWalletConnect();
                     }}
                     disabled={solanaConnecting}
-                    className="w-full rounded-lg border border-sky-400/30 bg-sky-400/10 px-2.5 py-1.5 text-[11px] font-medium text-sky-100 transition hover:bg-sky-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="w-full rounded-lg border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--brand-accent)] transition hover:bg-[var(--brand-accent-soft-strong)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Connect Solana with WalletConnect
                   </button>

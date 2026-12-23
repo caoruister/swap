@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import SwapWidget from "@/components/SwapWidget";
+import { buildBrandStyle } from "@/lib/brand";
 import type { Quote, SwapRecord } from "@/types/api";
 
 export interface EmbedWidgetProps {
@@ -14,6 +15,11 @@ export interface EmbedWidgetProps {
   history?: boolean;
   transparent?: boolean;
   title?: string;
+  brandName?: string;
+  brandLogo?: string;
+  accent?: string;
+  accent2?: string;
+  showDisclaimer?: boolean;
   parentOrigin?: string;
 }
 
@@ -36,12 +42,21 @@ export default function EmbedWidget({
   history = false,
   transparent = false,
   title = "Swap",
+  brandName,
+  brandLogo,
+  accent,
+  accent2,
+  showDisclaimer = true,
   parentOrigin,
 }: EmbedWidgetProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const readyRef = useRef(false);
   const lastHeightRef = useRef(0);
   const targetOrigin = useMemo(() => resolveTargetOrigin(parentOrigin), [parentOrigin]);
+  const themeStyle = useMemo(
+    () => buildBrandStyle({ accent, accent2 }),
+    [accent, accent2],
+  );
 
   const postToParent = useCallback(
     (message: Record<string, unknown>) => {
@@ -151,7 +166,11 @@ export default function EmbedWidget({
   );
 
   return (
-    <div ref={wrapperRef} className="w-full p-2 sm:p-3">
+    <div
+      ref={wrapperRef}
+      style={themeStyle}
+      className={`w-full p-2 sm:p-3 ${transparent ? "" : "brand-canvas"}`}
+    >
       <SwapWidget
         initialFromChain={fromChain}
         initialToChain={toChain}
@@ -160,8 +179,11 @@ export default function EmbedWidget({
         initialAmount={amount}
         initialRecipient={recipient}
         title={title}
+        brandName={brandName}
+        brandLogo={brandLogo}
         compact
         showHistory={history}
+        showDisclaimer={showDisclaimer}
         onQuoteChange={handleQuoteChange}
         onTracked={handleTracked}
       />

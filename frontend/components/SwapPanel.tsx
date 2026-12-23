@@ -52,7 +52,7 @@ export default function SwapPanel({
   const selectedToken = tokens.find((token) => token.symbol === tokenSymbol);
 
   return (
-    <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4 transition-colors focus-within:border-sky-400/30 sm:p-5">
+    <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4 transition-colors focus-within:border-[var(--brand-accent-border)] sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs font-medium uppercase tracking-[0.18em] text-slate-400">
           {label}

@@ -305,13 +305,13 @@ export default function ExecuteSwap({
         type="button"
         onClick={handleClick}
         disabled={busy || !quote.executable || !providerSupported || !sourceSupported}
-        className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 text-sm font-semibold text-emerald-200 transition hover:bg-emerald-400/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/60 disabled:cursor-not-allowed disabled:opacity-50"
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-4 py-3 text-sm font-semibold text-[var(--brand-accent)] transition hover:bg-[var(--brand-accent-soft-strong)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] disabled:cursor-not-allowed disabled:opacity-50"
       >
         {busy ? (
           <>
             <span
               aria-hidden="true"
-              className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-300/30 border-t-emerald-200"
+              className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--brand-accent-border)] border-t-[var(--brand-accent)]"
             />
             {STEP_LABELS[step]}
           </>
@@ -377,7 +377,7 @@ export default function ExecuteSwap({
               href={approvalUrl}
               target="_blank"
               rel="noreferrer"
-              className="font-mono text-sky-300 hover:text-sky-200"
+              className="font-mono text-[var(--brand-accent)] transition hover:opacity-80"
             >
               {approvalHash}
             </a>
@@ -395,7 +395,7 @@ export default function ExecuteSwap({
               href={swapUrl}
               target="_blank"
               rel="noreferrer"
-              className="font-mono text-sky-300 hover:text-sky-200"
+              className="font-mono text-[var(--brand-accent)] transition hover:opacity-80"
             >
               {swapHash}
             </a>

@@ -52,9 +52,9 @@ internal/
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
   app/                       page, /embed page, layout, global styles, robots/sitemap
-  components/                SwapWidget, EmbedWidget, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
+  components/                SwapWidget, EmbedWidget, BrandMark, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
   hooks/                     useChains, useTokens, useQuotes (debounce + abort), useSwapHistory (polling)
-  lib/                       typed API client, EIP-1193/Solana wallet helpers, WalletConnect EVM/Solana adapters, formatting
+  lib/                       typed API client, brand/theme helpers, EIP-1193/Solana wallet helpers, WalletConnect EVM/Solana adapters, formatting
   types/                     API models
 ```
 
@@ -189,10 +189,13 @@ rejected during build. Relay's `requestId` is preserved as
     `frontend/next.config.ts`; same-origin proxy avoids browser CORS and keeps
     provider keys server-side.
 12. `/embed` mounts `EmbedWidget`, which configures `SwapWidget` from query
-    parameters, sends `swap:ready`/`swap:quote`/`swap:tracked`/`swap:resize`
-    messages to the parent frame and uses `EMBED_FRAME_ANCESTORS` for
+    parameters (including validated `brand_name`/`brand_logo` and hex `accent`
+    palette overrides), sends
+    `swap:ready`/`swap:quote`/`swap:tracked`/`swap:resize` messages to the parent
+    frame and uses `EMBED_FRAME_ANCESTORS` for
     `Content-Security-Policy: frame-ancestors`; the main site keeps
-    `X-Frame-Options: DENY`.
+    `X-Frame-Options: DENY`. Main site and embed share `--brand-*` CSS theme
+    variables from `lib/brand.ts`.
 13. Responses include `X-Request-Id` for correlation with backend logs.
 
 ## Models
@@ -234,8 +237,10 @@ rejected during build. Relay's `requestId` is preserved as
 - `Dockerfile.api` builds a static Go `httpapi` binary into an Alpine runtime image.
 - `frontend/Dockerfile` builds Next.js with `output: "standalone"` and bakes
   `API_PROXY_TARGET=http://api:8081`, `NEXT_PUBLIC_SITE_URL`,
-  `NEXT_PUBLIC_SOLANA_RPC_URL`, optional `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`
-  and `EMBED_FRAME_ANCESTORS` into the build.
+  `NEXT_PUBLIC_SOLANA_RPC_URL`, optional `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`,
+  optional `NEXT_PUBLIC_BRAND_NAME`/`NEXT_PUBLIC_BRAND_LOGO`/
+  `NEXT_PUBLIC_BRAND_ACCENT`/`NEXT_PUBLIC_BRAND_ACCENT_2` and
+  `EMBED_FRAME_ANCESTORS` into the build.
 - `docker-compose.yml` runs `api` and `frontend` with healthchecks and
   `depends_on: service_healthy`.
 - `.github/workflows/ci.yml` runs Go formatting/vet/tests/build, frontend

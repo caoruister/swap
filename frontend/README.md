@@ -54,9 +54,12 @@ Configure it with query parameters:
 - `from_chain`, `to_chain` (`eip155:1`, `ethereum`, `1`, `solana`, name, ...)
 - `from_token`, `to_token` (symbol or address)
 - `amount`, `recipient`
-- `title` (omit for "Swap"; use `title=` to hide)
+- `title` (omit for the configured brand name; use `title=` to hide)
+- `brand_name`, `brand_logo` (optional mark/label; logo accepts `https://` or same-origin `/...` paths)
+- `accent`, `accent2` (optional hex colors; `accent2` is derived from `accent` when omitted)
 - `history=1` (show Recent swaps, hidden by default)
 - `transparent=1` (transparent page background)
+- `disclaimer=0` (hide the non-custodial disclaimer)
 - `parent_origin` (optional postMessage target origin; otherwise `*`)
 
 Example:
@@ -86,6 +89,12 @@ Events sent to the parent: `swap:ready`, `swap:quote` (selected quote summary or
 build-time `EMBED_FRAME_ANCESTORS` value (default `*`; set space-separated
 origins to restrict partners). The main site keeps `X-Frame-Options: DENY`.
 
+Build-time branding for the main site and default embed theme is configured with
+`NEXT_PUBLIC_BRAND_NAME`, `NEXT_PUBLIC_BRAND_LOGO`, `NEXT_PUBLIC_BRAND_ACCENT` and
+`NEXT_PUBLIC_BRAND_ACCENT_2`. The theme variables and validation live in
+`lib/brand.ts`; `accent` is constrained to hex colors and logos to `https://` or
+same-origin paths so partner parameters cannot inject markup or scripts.
+
 ## Scripts
 
 - `npm run dev` — development server
@@ -98,9 +107,9 @@ origins to restrict partners). The main site keeps `X-Frame-Options: DENY`.
 
 ```
 app/             App Router page, /embed page, layout, robots and global styles
-components/      SwapWidget, EmbedWidget, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
+components/      SwapWidget, EmbedWidget, BrandMark, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable), useSwapHistory (polling)
-lib/             typed API client, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
+lib/             typed API client, brand/theme helpers, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
 types/           backend API models
 ```
 

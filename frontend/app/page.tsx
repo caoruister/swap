@@ -30,15 +30,13 @@ export default function Home() {
 
       <main className="mx-auto w-full max-w-6xl px-4 pb-16 pt-10 sm:px-6 sm:pt-14">
         <section className="mx-auto max-w-3xl text-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.2em] text-sky-300/90">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.2em] text-[var(--brand-accent)]">
             <SparkIcon className="h-3.5 w-3.5" />
             Multi-provider routing
           </span>
           <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight text-white sm:text-5xl lg:text-6xl">
             One swap.{" "}
-            <span className="bg-gradient-to-r from-sky-300 via-indigo-300 to-fuchsia-300 bg-clip-text text-transparent">
-              Every chain.
-            </span>
+            <span className="brand-gradient-text">Every chain.</span>
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-balance text-sm leading-relaxed text-slate-400 sm:text-base">
             Compare live cross-chain routes from LI.FI, Rango and leading DEX
@@ -57,7 +55,7 @@ export default function Home() {
               key={title}
               className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4"
             >
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-400/10 text-sky-300">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]">
                 <Icon className="h-4 w-4" />
               </div>
               <h2 className="mt-3 text-sm font-semibold text-white">{title}</h2>

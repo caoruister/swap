@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import EmbedWidget from "@/components/EmbedWidget";
+import {
+  DEFAULT_BRAND_NAME,
+  normalizeHexColor,
+  sanitizeBrandLogo,
+} from "@/lib/brand";
 
 export const metadata: Metadata = {
   title: "Embedded Swap",
@@ -23,8 +28,13 @@ function clipped(value: QueryValue, max: number): string | undefined {
 
 function titleValue(value: QueryValue): string {
   const raw = first(value);
-  if (raw === undefined) return "Swap";
+  if (raw === undefined) return DEFAULT_BRAND_NAME;
   return raw.trim().slice(0, 60);
+}
+
+function enabledByDefault(value: QueryValue): boolean {
+  const text = first(value)?.trim().toLowerCase();
+  return !(text === "0" || text === "false" || text === "no");
 }
 
 function flag(value: QueryValue): boolean {
@@ -48,8 +58,13 @@ async function EmbedContent({
       amount={clipped(params.amount, 64)}
       recipient={clipped(params.recipient, 128)}
       title={titleValue(params.title)}
+      brandName={clipped(params.brand_name, 40)}
+      brandLogo={sanitizeBrandLogo(first(params.brand_logo))}
+      accent={normalizeHexColor(first(params.accent)) ?? undefined}
+      accent2={normalizeHexColor(first(params.accent2)) ?? undefined}
       history={flag(params.history)}
       transparent={flag(params.transparent)}
+      showDisclaimer={enabledByDefault(params.disclaimer)}
       parentOrigin={clipped(params.parent_origin, 512)}
     />
   );

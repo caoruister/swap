@@ -74,7 +74,7 @@ export default function TokenSelect({
           setQuery("");
           setOpen((current) => !current);
         }}
-        className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] py-1.5 pl-2 pr-3 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.09] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 disabled:cursor-not-allowed disabled:opacity-60"
+        className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] py-1.5 pl-2 pr-3 text-sm font-semibold text-white transition hover:border-white/20 hover:bg-white/[0.09] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] disabled:cursor-not-allowed disabled:opacity-60"
       >
         {selected ? (
           <TokenIcon symbol={selected.symbol} size="md" />
@@ -134,7 +134,7 @@ export default function TokenSelect({
                     }}
                     className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
                       active
-                        ? "bg-sky-400/10"
+                        ? "bg-[var(--brand-accent-soft)]"
                         : "hover:bg-white/[0.06]"
                     }`}
                   >
@@ -155,7 +155,7 @@ export default function TokenSelect({
                       </span>
                     </span>
                     {active ? (
-                      <CheckIcon className="h-4 w-4 shrink-0 text-sky-400" />
+                      <CheckIcon className="h-4 w-4 shrink-0 text-[var(--brand-accent)]" />
                     ) : null}
                   </button>
                 );

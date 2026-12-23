@@ -525,10 +525,17 @@ Supported query parameters (all optional):
 - `from_chain`, `to_chain` — chain ID, short name, EVM chain ID or chain name, matched case-insensitively (for example `eip155:1`, `ethereum`, `1`).
 - `from_token`, `to_token` — token symbol or address, matched case-insensitively against the selected chain.
 - `amount`, `recipient` — initial send amount and destination address.
-- `title` — widget heading; omit for `Swap`, pass an empty `title=` to hide it.
+- `title` — widget heading; omit for the configured brand name (default `Swap`), pass an empty `title=` to hide the heading unless a brand mark is provided.
+- `brand_name` — optional partner brand label shown with a logo/monogram and as the header subtitle (or heading when `title=` is hidden).
+- `brand_logo` — optional logo URL; only `https://` URLs or same-origin `/path` values are accepted, invalid values fall back to a letter monogram.
+- `accent` — optional accent color (`#rgb` or `#rrggbb`); drives buttons, selected routes, focus rings, links and background glows. Invalid values are ignored.
+- `accent2` — optional secondary gradient color (`#rgb` or `#rrggbb`); derived from `accent` when omitted.
 - `history=1` — show the Recent swaps panel (hidden by default in embeds).
 - `transparent=1` — make the page background transparent so the partner page shows through.
+- `disclaimer=0` — hide the non-custodial disclaimer under the swap form.
 - `parent_origin` — optional allowed parent origin for `postMessage`; messages target that origin, otherwise `*`. Always validate `event.origin` in the parent.
+
+Build-time branding for the main site and default embed theme uses `NEXT_PUBLIC_BRAND_NAME`, `NEXT_PUBLIC_BRAND_LOGO`, `NEXT_PUBLIC_BRAND_ACCENT` and `NEXT_PUBLIC_BRAND_ACCENT_2`. Main site pages and `/embed` share the same CSS theme variables (`--brand-accent`, `--brand-accent-2`, accent soft/border/glow variants), so a single brand palette applies consistently.
 
 The embed posts JSON messages to `window.parent`: `swap:ready` once mounted, `swap:quote` when the selected route changes (the quote summary or `null`), `swap:tracked` after a swap is submitted to tracking, and `swap:resize` with the content height in pixels. The route sends `robots noindex, nofollow` and `robots.txt` disallows `/embed`. Main pages keep `X-Frame-Options: DENY`; `/embed` sets `Content-Security-Policy: frame-ancestors` from the build-time `EMBED_FRAME_ANCESTORS` variable (space-separated origins or `*`; restrict it to trusted partner domains in production).
 

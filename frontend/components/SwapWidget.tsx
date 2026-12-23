@@ -12,6 +12,8 @@ import SwapPanel from "@/components/SwapPanel";
 import ExecuteSwap from "@/components/ExecuteSwap";
 import TransactionHistory from "@/components/TransactionHistory";
 import { useWallet } from "@/components/WalletProvider";
+import BrandMark from "@/components/BrandMark";
+import { DEFAULT_BRAND_NAME } from "@/lib/brand";
 import { SwapVerticalIcon } from "@/components/icons";
 
 interface SwapWidgetProps {
@@ -23,7 +25,10 @@ interface SwapWidgetProps {
   initialRecipient?: string;
   compact?: boolean;
   showHistory?: boolean;
+  showDisclaimer?: boolean;
   title?: string;
+  brandName?: string;
+  brandLogo?: string;
   onQuoteChange?: (quote: Quote | null) => void;
   onTracked?: (record: SwapRecord) => void;
 }
@@ -73,7 +78,10 @@ export default function SwapWidget({
   initialRecipient,
   compact = false,
   showHistory = true,
-  title = "Swap",
+  showDisclaimer = true,
+  title = DEFAULT_BRAND_NAME,
+  brandName,
+  brandLogo,
   onQuoteChange,
   onTracked,
 }: SwapWidgetProps) {
@@ -272,6 +280,15 @@ export default function SwapWidget({
     : undefined;
   const quoteLoading = loading && !selectedQuote;
   const loadError = chainsError || fromTokensState.error || toTokensState.error;
+  const showBrandMark = Boolean(brandLogo || brandName);
+  const headingText = title || brandName || "";
+  const brandMarkName = brandName || title || DEFAULT_BRAND_NAME;
+  const subtitleText =
+    brandName && title && brandName !== title
+      ? brandName
+      : compact
+        ? "Non-custodial"
+        : "Cross-chain · Non-custodial";
 
   return (
     <>
@@ -289,12 +306,29 @@ export default function SwapWidget({
           }`}
         >
           <div className="mb-4 flex items-center justify-between gap-3">
-            {title ? (
-              <div>
-                <h2 className="text-sm font-semibold text-white">{title}</h2>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {compact ? "Non-custodial" : "Cross-chain · Non-custodial"}
-                </p>
+            {headingText || showBrandMark ? (
+              <div className="flex min-w-0 items-center gap-3">
+                {showBrandMark ? (
+                  <BrandMark
+                    logo={brandLogo}
+                    name={brandMarkName}
+                    size="sm"
+                  />
+                ) : null}
+                <div className="min-w-0">
+                  {headingText ? (
+                    <h2 className="truncate text-sm font-semibold text-white">
+                      {headingText}
+                    </h2>
+                  ) : null}
+                  <p
+                    className={`truncate text-xs text-slate-500 ${
+                      headingText ? "mt-0.5" : ""
+                    }`}
+                  >
+                    {subtitleText}
+                  </p>
+                </div>
               </div>
             ) : (
               <span />
@@ -345,7 +379,7 @@ export default function SwapWidget({
               type="button"
               onClick={handleFlip}
               aria-label="Switch send and receive"
-              className="relative z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-[#101a2e] text-slate-300 shadow-lg transition hover:scale-105 hover:border-sky-400/40 hover:text-sky-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+              className="relative z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-[#101a2e] text-slate-300 shadow-lg transition hover:scale-105 hover:border-[var(--brand-accent-border)] hover:text-[var(--brand-accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)]"
             >
               <SwapVerticalIcon className="h-4 w-4" />
             </button>
@@ -397,7 +431,7 @@ export default function SwapWidget({
               }
               spellCheck={false}
               autoComplete="off"
-              className="mt-1.5 w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-sky-400/30 focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-[var(--brand-accent-border)] focus:outline-none"
             />
           </div>
 
@@ -405,13 +439,13 @@ export default function SwapWidget({
             type="button"
             onClick={refresh}
             disabled={!quoteRequest || loading}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-400 to-indigo-500 px-4 py-3.5 text-sm font-semibold text-slate-950 shadow-[0_12px_40px_-12px_rgba(56,189,248,0.7)] transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b1220] disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none"
+            className="brand-gradient brand-shadow mt-4 flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold text-[var(--brand-accent-contrast)] transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b1220] disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none"
           >
             {loading ? (
               <>
                 <span
                   aria-hidden="true"
-                  className="h-4 w-4 animate-spin rounded-full border-2 border-slate-900/30 border-t-slate-900"
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--brand-contrast-soft)] border-t-[var(--brand-accent-contrast)]"
                 />
                 Finding best routes…
               </>
@@ -453,10 +487,12 @@ export default function SwapWidget({
             />
           ) : null}
 
-          <p className="mt-4 text-center text-[11px] leading-relaxed text-slate-600">
-            Quotes are indicative and non-custodial. Always verify transactions in your
-            wallet before confirming.
-          </p>
+          {showDisclaimer ? (
+            <p className="mt-4 text-center text-[11px] leading-relaxed text-slate-600">
+              Quotes are indicative and non-custodial. Always verify transactions in your
+              wallet before confirming.
+            </p>
+          ) : null}
         </div>
       </section>
 
