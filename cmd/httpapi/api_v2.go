@@ -141,6 +141,7 @@ func quotesV2Handler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "integrator_fee must be between 0 and 10 percent")
 		return
 	}
+	feeOverrideIgnored := applyIntegratorFeePolicy(&req)
 
 	amount, err := pricing.ValidatePositive(req.Amount)
 	if err != nil {
@@ -170,6 +171,9 @@ func quotesV2Handler(w http.ResponseWriter, r *http.Request) {
 		ToToken:     tokenRef(toToken),
 		Side:        side,
 		Quotes:      []models.Quote{},
+	}
+	if feeOverrideIgnored {
+		resp.Warnings = append(resp.Warnings, integratorFeeOverrideWarning)
 	}
 	req.Amount = amount
 

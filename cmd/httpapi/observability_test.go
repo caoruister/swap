@@ -158,6 +158,7 @@ func TestMetricsHandler(t *testing.T) {
 func TestConfigHandler(t *testing.T) {
 	t.Setenv("SWAP_LIFI_INTEGRATOR", "swap-test")
 	t.Setenv("SWAP_LIFI_FEE_PERCENT", "0.25")
+	t.Setenv("SWAP_ALLOW_INTEGRATOR_FEE_OVERRIDE", "")
 	t.Setenv("SWAP_RANGO_REFERRER_CODE", "ref-code")
 	withRateLimiter(t, ratelimit.New(77, time.Minute))
 	withCrossChainAggregator(t, aggregator.NamedProvider{
@@ -177,11 +178,27 @@ func TestConfigHandler(t *testing.T) {
 	if cfg.Integrator != "swap-test" || cfg.IntegratorFeePercent != 0.25 || cfg.RangoReferrerCode != "ref-code" {
 		t.Fatalf("commercial config = %+v", cfg)
 	}
+	if cfg.IntegratorFeeOverrideAllowed {
+		t.Fatalf("integrator fee override should default to locked: %+v", cfg)
+	}
 	if cfg.RateLimitRPM != 77 || !cfg.TrackingHistoryEnabled || !cfg.MetricsEnabled || cfg.MetricsPath != "/metrics" {
 		t.Fatalf("platform config = %+v", cfg)
 	}
 	if len(cfg.CrossChainProviders) != 1 || cfg.CrossChainProviders[0] != "lifi" {
 		t.Fatalf("providers = %v", cfg.CrossChainProviders)
+	}
+
+	t.Setenv("SWAP_ALLOW_INTEGRATOR_FEE_OVERRIDE", "1")
+	w = httptest.NewRecorder()
+	configHandler(w, httptest.NewRequest(http.MethodGet, "/v1/config", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("override config status=%d body=%s", w.Code, w.Body.String())
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &cfg); err != nil {
+		t.Fatalf("decode override config: %v", err)
+	}
+	if !cfg.IntegratorFeeOverrideAllowed {
+		t.Fatalf("integrator fee override should be enabled: %+v", cfg)
 	}
 
 	w = httptest.NewRecorder()

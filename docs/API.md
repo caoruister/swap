@@ -97,8 +97,11 @@ Request fields:
 - `slippage`: `0`–`50` percent (default `0.5`).
 - `sender`, `recipient`: optional addresses validated against the respective
   chain family (EVM hex, Solana base58, or Bitcoin length check).
-- `integrator_fee`: optional override `0`–`10` percent within server-configured
-  provider limits.
+- `integrator_fee`: ignored by default so clients cannot lower or change
+  server-configured provider fees; when ignored it is cleared and surfaced in
+  `warnings`. Only accepted in the `0`–`10` percent range when the operator sets
+  `SWAP_ALLOW_INTEGRATOR_FEE_OVERRIDE=1`. `GET /v1/config` reports
+  `integrator_fee_override_allowed`.
 
 `quotes[]` contains normalized output amounts, fee breakdowns, ETA, route steps,
 risk assessment and a stable `id`. Quotes are sorted by executable output;

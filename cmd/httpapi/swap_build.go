@@ -143,6 +143,7 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "integrator_fee must be between 0 and 10 percent")
 		return
 	}
+	feeOverrideIgnored := applyIntegratorFeePolicy(&req.QuoteRequest)
 
 	var selectedQuote *models.Quote
 	if quoteID := strings.TrimSpace(req.QuoteID); quoteID != "" {
@@ -174,6 +175,9 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 		appMetrics.ObserveProvider("jupiter", "build", time.Since(start), err)
 	} else {
 		resp, warnings, err = crossChainAggregator.BuildSwap(ctx, providerName, req, fromChain, toChain, fromToken, toToken)
+	}
+	if feeOverrideIgnored {
+		warnings = append(warnings, integratorFeeOverrideWarning)
 	}
 	if err != nil {
 		if isCancellationErr(err) || isCancellationErr(ctx.Err()) {

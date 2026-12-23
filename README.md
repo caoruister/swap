@@ -309,7 +309,7 @@ LI.FI is enabled by default (`SWAP_CROSSCHAIN_PROVIDERS=lifi`). Configuration:
 - `SWAP_LIFI_BASE_URL=https://li.quest` — LI.FI API base URL.
 - `SWAP_LIFI_API_KEY=<key>` — optional `x-lifi-api-key` header (LI.FI Partner Portal).
 - `SWAP_LIFI_INTEGRATOR=<name>` — integrator identifier sent to LI.FI.
-- `SWAP_LIFI_FEE_PERCENT=0.2` — integrator fee percent (0.2 = 0.2%). Only applied when `SWAP_LIFI_INTEGRATOR` is set; request `integrator_fee` overrides it.
+- `SWAP_LIFI_FEE_PERCENT=0.2` — integrator fee percent (0.2 = 0.2%). Only applied when `SWAP_LIFI_INTEGRATOR` is set; requests cannot override it unless `SWAP_ALLOW_INTEGRATOR_FEE_OVERRIDE=1`.
 - `SWAP_LIFI_ORDER=CHEAPEST|FASTEST` — optional route preference.
 - `SWAP_LIFI_TIMEOUT_MS=20000` — request timeout.
 
@@ -338,7 +338,7 @@ Rango uses the Basic API (`GET https://api.rango.exchange/basic/quote`) and requ
 - `SWAP_RANGO_API_KEY=<key>` — required for Rango; when set, Rango is auto-enabled unless `SWAP_CROSSCHAIN_PROVIDERS` is explicitly set.
 - `SWAP_RANGO_REFERRER_CODE=<code>` — optional referrer code.
 - `SWAP_RANGO_REFERRER_ADDRESS=0x...` — optional EVM referrer address passed to `/basic/swap`.
-- `SWAP_RANGO_REFERRER_FEE_PERCENT=0.2` — optional referrer fee percent (max 3%); request `integrator_fee` overrides it.
+- `SWAP_RANGO_REFERRER_FEE_PERCENT=0.2` — optional referrer fee percent (max 3%); requests cannot override it unless `SWAP_ALLOW_INTEGRATOR_FEE_OVERRIDE=1`.
 - `SWAP_RANGO_TIMEOUT_MS=20000` — request timeout.
 
 Rango quotes include normalized output, ETA, route steps, price impact and fee USD. The Basic `/basic/quote` response does not include a transaction payload; `/v1/swap/build` calls `/basic/swap` (with `disableEstimate=true`) to construct the transaction. Optional live smoke test: `SWAP_LIVE_SMOKE=1 SWAP_RANGO_API_KEY=<key> go test ./internal/providers/crosschain/rango -run TestLiveQuote -v`.
@@ -352,7 +352,7 @@ Bungee uses the Socket Swap V3 API (`GET /v3/swap/quote`, `GET /v3/swap/status`)
 - `SWAP_BUNGEE_API_KEY=<key>` — sent as `x-api-key` (dedicated backend).
 - `SWAP_BUNGEE_AFFILIATE=<id>` — sent as `affiliate` header.
 - `SWAP_BUNGEE_FEE_TAKER_ADDRESS=0x...` — fee recipient for Socket integrator fees.
-- `SWAP_BUNGEE_FEE_BPS=20` — integrator fee in basis points (20 = 0.2%); requires fee taker address. Request `integrator_fee` overrides when permitted.
+- `SWAP_BUNGEE_FEE_BPS=20` — integrator fee in basis points (20 = 0.2%); requires fee taker address. Requests cannot override it unless `SWAP_ALLOW_INTEGRATOR_FEE_OVERRIDE=1`.
 - `SWAP_BUNGEE_TIMEOUT_MS=20000` — request timeout.
 
 Bungee routes include normalized output/minimum received, ETA, fees, approval target and transaction payload. `/v1/swap/build` re-quotes and builds the selected Socket route's approval/swap transactions; for Solana origins it validates and returns structured instructions (or a serialized `svm_versioned_tx`) for browser-side v0 compilation; `provider_request_id` carries the Socket `quoteId` for status polling. Optional live smoke test: `SWAP_LIVE_SMOKE=1 go test ./internal/providers/crosschain/bungee -run TestLiveQuote -v`.
@@ -378,7 +378,7 @@ Jupiter aggregates Solana DEX liquidity through `GET /swap/v1/quote` and builds 
 - `SWAP_JUPITER_RPC_URL=https://api.mainnet-beta.solana.com` — Solana JSON-RPC endpoint used for `getSignatureStatuses` status tracking.
 - `SWAP_JUPITER_RPC_ORIGIN=` — optional `Origin` header sent to the RPC endpoint; set to the site origin when using a domain-restricted RPC URL (for example `https://swapmesh.best` with Helius Allowed Domains).
 - `SWAP_JUPITER_FEE_BPS=20` — optional Jupiter platform fee in basis points (20 = 0.2%). Requires `SWAP_JUPITER_FEE_ACCOUNT`.
-- `SWAP_JUPITER_FEE_ACCOUNT=<solana-token-account>` — initialized Solana token account for the input or output mint that receives platform fees. Request `integrator_fee` overrides the configured bps when an account is set.
+- `SWAP_JUPITER_FEE_ACCOUNT=<solana-token-account>` — initialized Solana token account for the input or output mint that receives platform fees. Requests cannot override the configured bps unless `SWAP_ALLOW_INTEGRATOR_FEE_OVERRIDE=1`.
 - `SWAP_JUPITER_TIMEOUT_MS=20000` — request timeout.
 
 Same-chain Solana quote example:
@@ -515,7 +515,7 @@ Quotes merge provider risk flags with platform checks: high slippage (`>5%`) or 
 
 ### Integrator fees and audit readiness
 
-Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIFI_FEE_PERCENT` (LI.FI), `SWAP_RANGO_REFERRER_CODE` / `SWAP_RANGO_REFERRER_ADDRESS` + `SWAP_RANGO_REFERRER_FEE_PERCENT` (Rango), `SWAP_BUNGEE_FEE_TAKER_ADDRESS` + `SWAP_BUNGEE_FEE_BPS` (Bungee/Socket), and `SWAP_JUPITER_FEE_ACCOUNT` + `SWAP_JUPITER_FEE_BPS` (Jupiter). Requests may supply `integrator_fee` within the documented limits; review this override policy before launching paid traffic. No private keys, signatures or wallet secrets are handled by the backend. Before mainnet launch, review `SECURITY.md` reporting contacts, add external security audit coverage for the Go API and frontend dependencies, and configure TLS/rate limiting at the edge.
+Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIFI_FEE_PERCENT` (LI.FI), `SWAP_RANGO_REFERRER_CODE` / `SWAP_RANGO_REFERRER_ADDRESS` + `SWAP_RANGO_REFERRER_FEE_PERCENT` (Rango), `SWAP_BUNGEE_FEE_TAKER_ADDRESS` + `SWAP_BUNGEE_FEE_BPS` (Bungee/Socket), and `SWAP_JUPITER_FEE_ACCOUNT` + `SWAP_JUPITER_FEE_BPS` (Jupiter). Client-supplied `integrator_fee` values on `/v1/quotes` and `/v1/swap/build` are ignored by default; set `SWAP_ALLOW_INTEGRATOR_FEE_OVERRIDE=1` only for trusted/internal clients. Ignored overrides are cleared before provider calls, return a warning, and `GET /v1/config` publishes `integrator_fee_override_allowed`. No private keys, signatures or wallet secrets are handled by the backend. Before mainnet launch, review `SECURITY.md` reporting contacts, add external security audit coverage for the Go API and frontend dependencies, and configure TLS/rate limiting at the edge.
 
 ## Web Frontend (Next.js)
 
