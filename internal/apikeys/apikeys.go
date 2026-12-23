@@ -3,7 +3,10 @@
 package apikeys
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,11 +21,44 @@ import (
 	"github.com/lfaoro/swap/internal/ratelimit"
 )
 
+var (
+	ErrDuplicateLabel   = errors.New("API key label already exists")
+	ErrInvalidLabel     = errors.New("invalid API key label")
+	ErrInvalidRateLimit = errors.New("invalid API key rate limit")
+	ErrKeyNotFound      = errors.New("API key not found")
+	ErrEnvironmentKey   = errors.New("API key is managed by SWAP_API_KEYS environment")
+	ErrManagedKeysOff   = errors.New("SWAP_API_KEYS_FILE is not configured")
+)
+
 // Key is a configured API client credential.
 type Key struct {
 	Value        string
 	Label        string
 	RateLimitRPM int
+}
+
+type keyEntry struct {
+	label     string
+	hash      [32]byte
+	rpm       int
+	source    string
+	createdAt time.Time
+}
+
+// KeyInfo is the non-secret metadata for an API key.
+type KeyInfo struct {
+	Label        string     `json:"label"`
+	Fingerprint  string     `json:"fingerprint"`
+	RateLimitRPM int        `json:"rate_limit_rpm"`
+	Source       string     `json:"source"`
+	CreatedAt    *time.Time `json:"created_at,omitempty"`
+}
+
+type managedKeyRecord struct {
+	Label        string    `json:"label"`
+	Hash         string    `json:"hash"`
+	RateLimitRPM int       `json:"rate_limit_rpm"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 // UsageCounts is one set of API usage counters.
@@ -68,13 +104,14 @@ func (c *usageCounter) counts() UsageCounts {
 
 // Registry authenticates API keys and tracks per-key quotas and usage.
 type Registry struct {
-	keys       []Key
 	defaultRPM int
 	window     time.Duration
 	now        func() time.Time
-	path       string
+	usagePath  string
+	keysPath   string
 
 	mu       sync.Mutex
+	keys     []keyEntry
 	limiters map[string]*ratelimit.Limiter
 	usage    map[string]*usageCounter
 }
@@ -137,45 +174,66 @@ func New(keys []Key, defaultRPM int, window time.Duration) *Registry {
 		defaultRPM = 0
 	}
 	r := &Registry{
-		keys:       append([]Key(nil), keys...),
 		defaultRPM: defaultRPM,
 		window:     window,
 		now:        time.Now,
 		limiters:   make(map[string]*ratelimit.Limiter),
 		usage:      make(map[string]*usageCounter),
 	}
-	for _, key := range r.keys {
-		r.usage[key.Label] = &usageCounter{}
+	for index, key := range keys {
+		label := strings.TrimSpace(key.Label)
+		if label == "" {
+			label = fmt.Sprintf("key-%d", index+1)
+		}
+		r.keys = append(r.keys, keyEntry{
+			label:  label,
+			hash:   sha256.Sum256([]byte(key.Value)),
+			rpm:    key.RateLimitRPM,
+			source: "env",
+		})
+		r.usage[label] = &usageCounter{}
 	}
 	return r
 }
 
-// NewWithPath creates a registry that persists usage counters to a JSON file.
+// NewWithPath creates a registry with optional persistent usage counters.
 func NewWithPath(keys []Key, defaultRPM int, window time.Duration, path string) (*Registry, error) {
+	return NewWithOptions(keys, defaultRPM, window, path, "")
+}
+
+// NewWithOptions creates a registry with optional usage persistence and managed
+// key persistence.
+func NewWithOptions(keys []Key, defaultRPM int, window time.Duration, usagePath, keysPath string) (*Registry, error) {
 	r := New(keys, defaultRPM, window)
-	r.path = strings.TrimSpace(path)
-	if r.path != "" {
-		if err := r.load(); err != nil {
+	r.usagePath = strings.TrimSpace(usagePath)
+	r.keysPath = strings.TrimSpace(keysPath)
+	if r.keysPath != "" {
+		if err := r.loadManagedKeys(); err != nil {
+			return nil, err
+		}
+	}
+	if r.usagePath != "" {
+		if err := r.loadUsage(); err != nil {
 			return nil, err
 		}
 	}
 	return r, nil
 }
 
-func (r *Registry) load() error {
-	data, err := os.ReadFile(r.path)
+func (r *Registry) loadUsage() error {
+	data, err := os.ReadFile(r.usagePath)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("read usage store %s: %w", r.path, err)
+		return fmt.Errorf("read usage store %s: %w", r.usagePath, err)
 	}
 	if strings.TrimSpace(string(data)) == "" {
 		return nil
 	}
 	var items []Usage
 	if err := json.Unmarshal(data, &items); err != nil {
-		return fmt.Errorf("decode usage store %s: %w", r.path, err)
+		return fmt.Errorf("decode usage store %s: %w", r.usagePath, err)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -205,9 +263,63 @@ func (r *Registry) load() error {
 	return nil
 }
 
-// Persistent reports whether usage counters are backed by a file.
+func (r *Registry) loadManagedKeys() error {
+	data, err := os.ReadFile(r.keysPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read API key store %s: %w", r.keysPath, err)
+	}
+	if strings.TrimSpace(string(data)) == "" {
+		return nil
+	}
+	var records []managedKeyRecord
+	if err := json.Unmarshal(data, &records); err != nil {
+		return fmt.Errorf("decode API key store %s: %w", r.keysPath, err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	existing := make(map[string]struct{}, len(r.keys))
+	for _, entry := range r.keys {
+		existing[entry.label] = struct{}{}
+	}
+	for _, rec := range records {
+		label := strings.TrimSpace(rec.Label)
+		if label == "" {
+			continue
+		}
+		if _, exists := existing[label]; exists {
+			return fmt.Errorf("managed API key label %q conflicts with another key", label)
+		}
+		rawHash, err := hex.DecodeString(strings.TrimSpace(rec.Hash))
+		if err != nil || len(rawHash) != sha256.Size {
+			return fmt.Errorf("managed API key %q has an invalid hash", label)
+		}
+		var hash [32]byte
+		copy(hash[:], rawHash)
+		r.keys = append(r.keys, keyEntry{
+			label:     label,
+			hash:      hash,
+			rpm:       rec.RateLimitRPM,
+			source:    "managed",
+			createdAt: rec.CreatedAt,
+		})
+		if _, ok := r.usage[label]; !ok {
+			r.usage[label] = &usageCounter{}
+		}
+		existing[label] = struct{}{}
+	}
+	return nil
+}
+
 func (r *Registry) Persistent() bool {
-	return r != nil && r.path != ""
+	return r != nil && r.usagePath != ""
+}
+
+// CanManageKeys reports whether created keys can be persisted.
+func (r *Registry) CanManageKeys() bool {
+	return r != nil && r.keysPath != ""
 }
 
 // Keys returns the configured key count.
@@ -218,17 +330,20 @@ func (r *Registry) Keys() int {
 	return len(r.keys)
 }
 
-// Authenticate finds a matching key using constant-time comparisons.
+// Authenticate finds a matching key using constant-time comparisons of its
+// SHA-256 hash.
 func (r *Registry) Authenticate(token string) (Key, bool) {
 	if r == nil || strings.TrimSpace(token) == "" {
 		return Key{}, false
 	}
-	token = strings.TrimSpace(token)
+	sum := sha256.Sum256([]byte(strings.TrimSpace(token)))
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	var matched Key
 	found := false
-	for _, key := range r.keys {
-		if subtle.ConstantTimeCompare([]byte(token), []byte(key.Value)) == 1 {
-			matched = key
+	for _, entry := range r.keys {
+		if subtle.ConstantTimeCompare(sum[:], entry.hash[:]) == 1 {
+			matched = Key{Label: entry.label, RateLimitRPM: entry.rpm}
 			found = true
 		}
 	}
@@ -242,6 +357,13 @@ func (r *Registry) Limit(key Key) int {
 	}
 	if key.RateLimitRPM > 0 {
 		return key.RateLimitRPM
+	}
+	return r.defaultRPM
+}
+
+func (r *Registry) effectiveRPM(entry keyEntry) int {
+	if entry.rpm > 0 {
+		return entry.rpm
 	}
 	return r.defaultRPM
 }
@@ -314,16 +436,16 @@ func (r *Registry) Record(label, path string, status int) error {
 		counts.Builds++
 	}
 	counter.months[month] = counts
-	if r.path == "" {
+	if r.usagePath == "" {
 		return nil
 	}
-	return r.saveLocked()
+	return r.saveUsageLocked()
 }
 
 func (r *Registry) labelsLocked() []string {
 	labelSet := make(map[string]struct{}, len(r.keys)+len(r.usage))
 	for _, key := range r.keys {
-		labelSet[key.Label] = struct{}{}
+		labelSet[key.label] = struct{}{}
 	}
 	for label := range r.usage {
 		labelSet[label] = struct{}{}
@@ -338,8 +460,8 @@ func (r *Registry) labelsLocked() []string {
 
 func (r *Registry) usageLocked(month string) []Usage {
 	rateLimits := make(map[string]int, len(r.keys))
-	for _, key := range r.keys {
-		rateLimits[key.Label] = r.Limit(key)
+	for _, entry := range r.keys {
+		rateLimits[entry.label] = r.effectiveRPM(entry)
 	}
 	labels := r.labelsLocked()
 	out := make([]Usage, 0, len(labels))
@@ -417,21 +539,158 @@ func (r *Registry) UsageForKeyMonth(label, month string) (Usage, bool) {
 	return Usage{}, false
 }
 
-func (r *Registry) saveLocked() error {
-	dir := filepath.Dir(r.path)
-	if dir != "." && dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return fmt.Errorf("create usage directory: %w", err)
+// KeyInfos returns non-secret metadata for configured environment and managed
+// keys.
+func (r *Registry) KeyInfos() []KeyInfo {
+	if r == nil {
+		return []KeyInfo{}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]KeyInfo, 0, len(r.keys))
+	for _, entry := range r.keys {
+		info := KeyInfo{
+			Label:        entry.label,
+			Fingerprint:  hex.EncodeToString(entry.hash[:8]),
+			RateLimitRPM: r.effectiveRPM(entry),
+			Source:       entry.source,
+		}
+		if !entry.createdAt.IsZero() {
+			created := entry.createdAt.UTC()
+			info.CreatedAt = &created
+		}
+		out = append(out, info)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
+	return out
+}
+
+func validLabel(label string) bool {
+	if label == "" || len(label) > 64 {
+		return false
+	}
+	for _, r := range label {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case r == '-', r == '_', r == '.':
+		default:
+			return false
 		}
 	}
-	items := r.usageLocked("")
-	data, err := json.MarshalIndent(items, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode usage store: %w", err)
+	return true
+}
+
+func (r *Registry) labelExistsLocked(label string) bool {
+	if _, ok := r.usage[label]; ok {
+		return true
 	}
-	tmp, err := os.CreateTemp(dir, ".swap-usage-*.tmp")
+	for _, entry := range r.keys {
+		if entry.label == label {
+			return true
+		}
+	}
+	return false
+}
+
+// CreateKey creates and persists a new managed API key. The plaintext key is
+// returned once and never stored.
+func (r *Registry) CreateKey(label string, rpm int) (string, KeyInfo, error) {
+	if r == nil || r.keysPath == "" {
+		return "", KeyInfo{}, ErrManagedKeysOff
+	}
+	if rpm < 0 || rpm > 1_000_000 {
+		return "", KeyInfo{}, ErrInvalidRateLimit
+	}
+	label = strings.TrimSpace(label)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if label == "" {
+		for index := 1; ; index++ {
+			candidate := fmt.Sprintf("key-%d", index)
+			if !r.labelExistsLocked(candidate) {
+				label = candidate
+				break
+			}
+		}
+	}
+	if !validLabel(label) {
+		return "", KeyInfo{}, ErrInvalidLabel
+	}
+	if r.labelExistsLocked(label) {
+		return "", KeyInfo{}, ErrDuplicateLabel
+	}
+	secretBytes := make([]byte, 32)
+	if _, err := rand.Read(secretBytes); err != nil {
+		return "", KeyInfo{}, fmt.Errorf("generate API key: %w", err)
+	}
+	secret := "swp_" + hex.EncodeToString(secretBytes)
+	entry := keyEntry{
+		label:     label,
+		hash:      sha256.Sum256([]byte(secret)),
+		rpm:       rpm,
+		source:    "managed",
+		createdAt: r.now().UTC(),
+	}
+	r.keys = append(r.keys, entry)
+	r.usage[label] = &usageCounter{}
+	delete(r.limiters, label)
+	if err := r.saveManagedKeysLocked(); err != nil {
+		r.keys = r.keys[:len(r.keys)-1]
+		delete(r.usage, label)
+		return "", KeyInfo{}, err
+	}
+	return secret, KeyInfo{
+		Label:        entry.label,
+		Fingerprint:  hex.EncodeToString(entry.hash[:8]),
+		RateLimitRPM: r.effectiveRPM(entry),
+		Source:       entry.source,
+		CreatedAt:    &entry.createdAt,
+	}, nil
+}
+
+// DeleteKey removes a managed API key while keeping its historical usage.
+func (r *Registry) DeleteKey(label string) error {
+	if r == nil || r.keysPath == "" {
+		return ErrManagedKeysOff
+	}
+	label = strings.TrimSpace(label)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	index := -1
+	for i, entry := range r.keys {
+		if entry.label == label {
+			index = i
+			break
+		}
+	}
+	if index < 0 {
+		return ErrKeyNotFound
+	}
+	if r.keys[index].source == "env" {
+		return ErrEnvironmentKey
+	}
+	removed := r.keys[index]
+	r.keys = append(r.keys[:index], r.keys[index+1:]...)
+	delete(r.limiters, label)
+	if err := r.saveManagedKeysLocked(); err != nil {
+		r.keys = append(r.keys, keyEntry{})
+		copy(r.keys[index+1:], r.keys[index:])
+		r.keys[index] = removed
+		return err
+	}
+	return nil
+}
+
+func writeFileAtomic(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if dir != "." && dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("create storage directory: %w", err)
+		}
+	}
+	tmp, err := os.CreateTemp(dir, ".swap-store-*.tmp")
 	if err != nil {
-		return fmt.Errorf("create usage temp file: %w", err)
+		return fmt.Errorf("create temp file: %w", err)
 	}
 	tmpName := tmp.Name()
 	cleanup := func() {
@@ -440,21 +699,51 @@ func (r *Registry) saveLocked() error {
 	}
 	if _, err := tmp.Write(data); err != nil {
 		cleanup()
-		return fmt.Errorf("write usage store: %w", err)
+		return fmt.Errorf("write file: %w", err)
 	}
 	if err := tmp.Chmod(0o600); err != nil {
 		cleanup()
-		return fmt.Errorf("chmod usage store: %w", err)
+		return fmt.Errorf("chmod file: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
 		_ = os.Remove(tmpName)
-		return fmt.Errorf("close usage store: %w", err)
+		return fmt.Errorf("close file: %w", err)
 	}
-	if err := os.Rename(tmpName, r.path); err != nil {
+	if err := os.Rename(tmpName, path); err != nil {
 		_ = os.Remove(tmpName)
-		return fmt.Errorf("replace usage store: %w", err)
+		return fmt.Errorf("replace file: %w", err)
 	}
 	return nil
+}
+
+func (r *Registry) saveUsageLocked() error {
+	items := r.usageLocked("")
+	data, err := json.MarshalIndent(items, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode usage store: %w", err)
+	}
+	return writeFileAtomic(r.usagePath, data)
+}
+
+func (r *Registry) saveManagedKeysLocked() error {
+	records := make([]managedKeyRecord, 0)
+	for _, entry := range r.keys {
+		if entry.source != "managed" {
+			continue
+		}
+		records = append(records, managedKeyRecord{
+			Label:        entry.label,
+			Hash:         hex.EncodeToString(entry.hash[:]),
+			RateLimitRPM: entry.rpm,
+			CreatedAt:    entry.createdAt.UTC(),
+		})
+	}
+	sort.Slice(records, func(i, j int) bool { return records[i].Label < records[j].Label })
+	data, err := json.MarshalIndent(records, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode API key store: %w", err)
+	}
+	return writeFileAtomic(r.keysPath, data)
 }
 
 // PrometheusMetrics renders per-key usage counters in Prometheus format.

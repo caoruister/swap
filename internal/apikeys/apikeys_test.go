@@ -1,6 +1,7 @@
 package apikeys
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -187,5 +188,105 @@ func TestNewWithPathDecodeError(t *testing.T) {
 	}
 	if _, err := NewWithPath(nil, 10, time.Minute, path); err == nil || !strings.Contains(err.Error(), "decode usage store") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestManagedKeysLifecycleAndPersistence(t *testing.T) {
+	dir := t.TempDir()
+	usagePath := filepath.Join(dir, "usage.json")
+	keysPath := filepath.Join(dir, "api-keys.json")
+	r, err := NewWithOptions(nil, 20, time.Minute, usagePath, keysPath)
+	if err != nil {
+		t.Fatalf("NewWithOptions: %v", err)
+	}
+	if !r.CanManageKeys() || !r.Persistent() {
+		t.Fatalf("flags managed=%v persistent=%v", r.CanManageKeys(), r.Persistent())
+	}
+	secret, info, err := r.CreateKey("partner", 30)
+	if err != nil {
+		t.Fatalf("CreateKey: %v", err)
+	}
+	if !strings.HasPrefix(secret, "swp_") || len(secret) != 68 {
+		t.Fatalf("secret = %q", secret)
+	}
+	if info.Label != "partner" || info.Source != "managed" || info.RateLimitRPM != 30 || len(info.Fingerprint) != 16 || info.CreatedAt == nil {
+		t.Fatalf("info = %+v", info)
+	}
+	key, ok := r.Authenticate(secret)
+	if !ok || key.Label != "partner" || key.RateLimitRPM != 30 {
+		t.Fatalf("authenticate = %+v ok=%v", key, ok)
+	}
+	if _, _, err := r.CreateKey("partner", 10); err == nil || !errors.Is(err, ErrDuplicateLabel) {
+		t.Fatalf("duplicate label error = %v", err)
+	}
+	if _, _, err := r.CreateKey("bad label", 10); err == nil || !errors.Is(err, ErrInvalidLabel) {
+		t.Fatalf("invalid label error = %v", err)
+	}
+	if _, _, err := r.CreateKey("bad-rpm", -1); err == nil || !errors.Is(err, ErrInvalidRateLimit) {
+		t.Fatalf("invalid rpm error = %v", err)
+	}
+	autoSecret, autoInfo, err := r.CreateKey("", 0)
+	if err != nil || autoInfo.Label != "key-1" || autoInfo.RateLimitRPM != 20 || autoSecret == "" {
+		t.Fatalf("auto key = %+v secret=%q err=%v", autoInfo, autoSecret, err)
+	}
+
+	raw, err := os.ReadFile(keysPath)
+	if err != nil {
+		t.Fatalf("read keys file: %v", err)
+	}
+	if strings.Contains(string(raw), secret) || strings.Contains(string(raw), autoSecret) {
+		t.Fatal("API key file must not contain plaintext secrets")
+	}
+	if info, err := os.Stat(keysPath); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("keys file stat=%v err=%v", info, err)
+	}
+
+	reloaded, err := NewWithOptions(nil, 20, time.Minute, usagePath, keysPath)
+	if err != nil {
+		t.Fatalf("reload NewWithOptions: %v", err)
+	}
+	if key, ok := reloaded.Authenticate(secret); !ok || key.Label != "partner" {
+		t.Fatalf("reloaded authenticate = %+v ok=%v", key, ok)
+	}
+	infos := reloaded.KeyInfos()
+	if len(infos) != 2 || infos[0].Label != "key-1" || infos[1].Label != "partner" || infos[1].Source != "managed" {
+		t.Fatalf("KeyInfos = %+v", infos)
+	}
+	if err := reloaded.Record("partner", "/v1/quotes", 200); err != nil {
+		t.Fatalf("Record: %v", err)
+	}
+	if err := reloaded.DeleteKey("partner"); err != nil {
+		t.Fatalf("DeleteKey: %v", err)
+	}
+	if _, ok := reloaded.Authenticate(secret); ok {
+		t.Fatal("deleted key still authenticates")
+	}
+	if usage, ok := reloaded.UsageForKey("partner"); !ok || usage.Quotes != 1 {
+		t.Fatalf("historical usage after delete = %+v ok=%v", usage, ok)
+	}
+	if err := reloaded.DeleteKey("missing"); err == nil || !errors.Is(err, ErrKeyNotFound) {
+		t.Fatalf("delete missing error = %v", err)
+	}
+	reloadedAgain, err := NewWithOptions(nil, 20, time.Minute, usagePath, keysPath)
+	if err != nil {
+		t.Fatalf("reload again: %v", err)
+	}
+	if _, ok := reloadedAgain.Authenticate(secret); ok {
+		t.Fatal("deleted key restored after reload")
+	}
+}
+
+func TestDeleteEnvironmentKeyRejected(t *testing.T) {
+	keys, _ := ParseKeys("env-key-12345:envkey")
+	r, err := NewWithOptions(keys, 10, time.Minute, "", filepath.Join(t.TempDir(), "api-keys.json"))
+	if err != nil {
+		t.Fatalf("NewWithOptions: %v", err)
+	}
+	if err := r.DeleteKey("envkey"); !errors.Is(err, ErrEnvironmentKey) {
+		t.Fatalf("delete env key error = %v", err)
+	}
+	memory := New(keys, 10, time.Minute)
+	if _, _, err := memory.CreateKey("new", 10); !errors.Is(err, ErrManagedKeysOff) {
+		t.Fatalf("create without keys file error = %v", err)
 	}
 }

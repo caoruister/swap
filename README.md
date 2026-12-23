@@ -270,6 +270,9 @@ The HTTP backend exposes a chain-aware API that is the foundation for the Web UI
 - `GET /v1/config` — public non-secret platform configuration (providers, fee settings, limits).
 - `GET /v1/providers/health` — configured v2 cross-chain/same-chain providers with observed operation counts, error counts and latency summaries.
 - `GET /v1/usage` — per-API-key usage (requests, errors, quotes, builds, last used, monthly breakdown). Supports `?month=YYYY-MM` for monthly billing snapshots. Requires a valid API key (`X-API-Key` / `Authorization: Bearer`) or `X-Admin-Token: <SWAP_ADMIN_TOKEN>` for all keys.
+- `GET /v1/admin/api-keys` — list configured environment and managed keys (labels, fingerprints, quotas; no secrets). Requires `X-Admin-Token`.
+- `POST /v1/admin/api-keys` — create a managed key (`{ "label": "partner", "rate_limit_rpm": 60 }`); the plaintext `key` is returned once and only its SHA-256 hash is persisted.
+- `DELETE /v1/admin/api-keys?label=partner` — revoke a managed key (environment keys cannot be deleted); historical usage is retained.
 - `GET /metrics` — Prometheus text metrics for monitoring (disable with `SWAP_METRICS_ENABLED=0`).
 - `SWAP_CORS_ORIGINS=http://localhost:3000,https://app.example.com` — optional browser CORS allowlist (comma-separated, or `*`). Not required when the frontend proxies `/api/*` to the Go API.
 
@@ -468,7 +471,8 @@ Chain ids accepted by the API include CAIP-2 (`eip155:1`, `eip155:42161`, `solan
 - `SWAP_RATE_LIMIT_RPM=120` — per-client requests per minute for `/v1/*` endpoints (default `120`, set `0` to disable). Denied requests return `429` with `Retry-After` and `X-RateLimit-Limit` / `X-RateLimit-Remaining` headers.
 - `SWAP_API_KEYS=<key>[:<label>[:<rpm>]]` — comma-separated API keys for external/white-label clients. Clients send `X-API-Key: <key>` or `Authorization: Bearer <key>`. Valid keys get their own rate-limit bucket (`rpm` overrides `SWAP_RATE_LIMIT_RPM`) and usage accounting; an invalid supplied key returns `401`. Anonymous traffic remains allowed by default so the bundled Web UI works unchanged.
 - `SWAP_API_KEY_REQUIRED=1` — reject `/v1/*` requests without a valid API key (useful for API-only or white-label deployments). Leave `0` for the public web UI.
-- `SWAP_ADMIN_TOKEN=<token>` — optional admin token for `GET /v1/usage` via `X-Admin-Token` to inspect usage for all keys. Key usage is also rendered in `/metrics` as `swap_api_key_requests_total`, `swap_api_key_quotes_total` and `swap_api_key_builds_total` (labels only; secret key values are never logged or returned).
+- `SWAP_ADMIN_TOKEN=<token>` — optional admin token for `GET /v1/usage` and `/v1/admin/api-keys` via `X-Admin-Token`. Admin endpoints are disabled when empty. Key usage is also rendered in `/metrics` as `swap_api_key_requests_total`, `swap_api_key_quotes_total` and `swap_api_key_builds_total` (labels only; secret key values are never logged or returned).
+- `SWAP_API_KEYS_FILE=/path/to/api-keys.json` — optional atomic JSON store for keys created via `POST /v1/admin/api-keys`; only SHA-256 hashes are stored, never plaintext keys. Compose defaults to `/var/lib/swap/api-keys.json` on the `swap-tracking` volume. Environment keys from `SWAP_API_KEYS` remain immutable and take precedence in the key list.
 - `SWAP_USAGE_FILE=/path/to/usage.json` — persist per-key usage counters across restarts (atomic JSON file, mode `0600`, no secret key values). Compose defaults to `/var/lib/swap/usage.json` on the `swap-tracking` volume; leave empty for in-memory counters. `GET /v1/usage?month=YYYY-MM` returns monthly billing snapshots.
 - `SWAP_TRUST_PROXY=0` — set to `1` only when running behind a trusted reverse proxy that overwrites `X-Forwarded-For`; otherwise the limiter uses the socket peer address.
 - JSON request bodies are capped at 64 KiB; chains, tokens, addresses, amounts, slippage and fee percentages are validated before providers are called.

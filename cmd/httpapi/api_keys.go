@@ -24,25 +24,36 @@ func newAPIKeyRegistryFromEnv(defaultRPM int) (*apikeys.Registry, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(keys) == 0 {
+	usagePath := strings.TrimSpace(os.Getenv("SWAP_USAGE_FILE"))
+	keysPath := strings.TrimSpace(os.Getenv("SWAP_API_KEYS_FILE"))
+	if len(keys) == 0 && keysPath == "" {
 		if apiKeyAuthRequired() {
 			log.Printf("SWAP_API_KEY_REQUIRED is set but SWAP_API_KEYS is empty; API key auth disabled")
 		}
 		return nil, nil
 	}
-	path := strings.TrimSpace(os.Getenv("SWAP_USAGE_FILE"))
-	if path != "" {
-		registry, err := apikeys.NewWithPath(keys, defaultRPM, time.Minute, path)
-		if err != nil {
-			log.Printf("API key usage store %q unavailable (%v); using in-memory usage", path, err)
-			registry = apikeys.New(keys, defaultRPM, time.Minute)
-		} else {
-			log.Printf("API key usage store: %s", path)
+	registry, err := apikeys.NewWithOptions(keys, defaultRPM, time.Minute, usagePath, keysPath)
+	if err != nil {
+		log.Printf("API key store unavailable (%v); using environment keys only", err)
+		if len(keys) == 0 {
+			return nil, nil
 		}
-		log.Printf("API key auth enabled: %d keys", registry.Keys())
-		return registry, nil
+		registry, err = apikeys.NewWithPath(keys, defaultRPM, time.Minute, usagePath)
+		if err != nil {
+			log.Printf("API key usage store %q unavailable (%v); using in-memory usage", usagePath, err)
+			registry = apikeys.New(keys, defaultRPM, time.Minute)
+		}
+		if keysPath != "" {
+			log.Printf("API key management disabled until SWAP_API_KEYS_FILE is fixed")
+		}
+	} else {
+		if keysPath != "" {
+			log.Printf("API key store: %s", keysPath)
+		}
+		if usagePath != "" {
+			log.Printf("API key usage store: %s", usagePath)
+		}
 	}
-	registry := apikeys.New(keys, defaultRPM, time.Minute)
 	log.Printf("API key auth enabled: %d keys", registry.Keys())
 	return registry, nil
 }
@@ -65,6 +76,14 @@ func requestAPIKey(r *http.Request) string {
 		return strings.TrimSpace(auth[7:])
 	}
 	return ""
+}
+
+func adminAuthConfigured() bool {
+	return strings.TrimSpace(os.Getenv("SWAP_ADMIN_TOKEN")) != ""
+}
+
+func isAdminPath(path string) bool {
+	return path == "/v1/usage" || strings.HasPrefix(path, "/v1/admin/")
 }
 
 func isAdminRequest(r *http.Request) bool {
@@ -117,7 +136,7 @@ func withAPIKeyAuth(next http.HandlerFunc) http.HandlerFunc {
 			next(w, r)
 			return
 		}
-		if r.URL.Path == "/v1/usage" && isAdminRequest(r) {
+		if isAdminPath(r.URL.Path) && isAdminRequest(r) {
 			next(w, r)
 			return
 		}

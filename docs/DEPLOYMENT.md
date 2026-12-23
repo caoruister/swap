@@ -9,7 +9,7 @@ This runbook covers the V1.0 single-host deployment using Docker Compose and Cad
 - DNS A/AAAA record for `SWAP_DOMAIN` pointing at the host.
 - Provider credentials: DEX API keys and optional cross-chain keys (LI.FI, Rango, Bungee/Socket, Relay). Jupiter runs on the public lite API by default; set `SWAP_JUPITER_API_KEY` and `SWAP_JUPITER_RPC_URL` for dedicated limits in production. To collect Solana platform fees, configure `SWAP_JUPITER_FEE_BPS` and an initialized token account in `SWAP_JUPITER_FEE_ACCOUNT`.
 - Optional WalletConnect: create a Reown/WalletConnect Cloud project for the public site origin and set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` before building. This value is public and baked into the frontend bundle; without it the UI only offers injected browser wallets.
-- Optional API clients: configure `SWAP_API_KEYS` (comma-separated `key[:label[:rpm]]`) for external/white-label clients. Provide each client `X-API-Key` or `Authorization: Bearer <key>`, optionally set `SWAP_API_KEY_REQUIRED=1` for API-only deployments, and set `SWAP_ADMIN_TOKEN` to inspect usage at `GET /v1/usage` with `X-Admin-Token`.
+- Optional API clients: configure `SWAP_API_KEYS` (comma-separated `key[:label[:rpm]]`) for external/white-label clients, and/or manage hashed keys via `SWAP_API_KEYS_FILE` + admin API. Provide each client `X-API-Key` or `Authorization: Bearer <key>`, optionally set `SWAP_API_KEY_REQUIRED=1` for API-only deployments, and set `SWAP_ADMIN_TOKEN` to inspect usage at `GET /v1/usage` and manage keys at `/v1/admin/api-keys` with `X-Admin-Token`.
 - Optional: an email address for Let's Encrypt if you add it to the Caddy global options.
 
 ## First deploy
@@ -23,7 +23,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 What the production stack does:
 
-- `api`: Go API on the internal network only; `SWAP_TRUST_PROXY=1` trusts the `X-Forwarded-For` set by Caddy; swap history and API key usage are stored at `/var/lib/swap/tracking.json` and `/var/lib/swap/usage.json` on the `swap-tracking` volume; access logs are enabled.
+- `api`: Go API on the internal network only; `SWAP_TRUST_PROXY=1` trusts the `X-Forwarded-For` set by Caddy; swap history, API key usage and admin-created hashed API keys are stored at `/var/lib/swap/tracking.json`, `/var/lib/swap/usage.json` and `/var/lib/swap/api-keys.json` on the `swap-tracking` volume; access logs are enabled.
 - `frontend`: Next.js standalone server on the internal network only, built with `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SOLANA_RPC_URL` and optional `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`.
 - `caddy`: automatic HTTPS for `SWAP_DOMAIN`, HSTS, reverse proxy routing, and a `404` rule for `/metrics`.
 - No API or frontend port is published directly; public traffic enters through Caddy.
@@ -37,6 +37,7 @@ curl -fsS https://$SWAP_DOMAIN/api/v1/config
 curl -fsS https://$SWAP_DOMAIN/api/v1/providers/health
 # with an API key or X-Admin-Token:
 # curl -fsS -H "X-Admin-Token: $SWAP_ADMIN_TOKEN" https://$SWAP_DOMAIN/api/v1/usage
+# curl -fsS -H "X-Admin-Token: $SWAP_ADMIN_TOKEN" https://$SWAP_DOMAIN/api/v1/admin/api-keys
 curl -fsS https://$SWAP_DOMAIN/api/v1/chains
 curl -fsS https://$SWAP_DOMAIN/robots.txt
 curl -fsS https://$SWAP_DOMAIN/sitemap.xml
@@ -138,7 +139,7 @@ The JSON tracking file is additive; back it up before rollbacks that change trac
 - [ ] `/metrics` not publicly reachable; scrape only from a trusted network.
 - [ ] `SWAP_TRUST_PROXY=1` only behind Caddy/trusted proxy.
 - [ ] `SWAP_RATE_LIMIT_RPM` tuned for expected traffic.
-- [ ] If external API clients are enabled: `SWAP_API_KEYS` populated, `SWAP_API_KEY_REQUIRED` set appropriately, `SWAP_USAGE_FILE` backed up, and usage/quotas verified via `/v1/usage?month=YYYY-MM` and `/metrics`.
+- [ ] If external API clients are enabled: `SWAP_API_KEYS` populated or `SWAP_API_KEYS_FILE` backed up, `SWAP_API_KEY_REQUIRED` set appropriately, `SWAP_USAGE_FILE` backed up, and usage/quotas verified via `/v1/usage?month=YYYY-MM`, `/v1/admin/api-keys` and `/metrics`.
 - [ ] Provider API keys and fee settings match the commercial agreement.
 - [ ] Tracking volume backed up and restore tested.
 - [ ] Mainnet small-amount acceptance completed for each enabled cross-chain provider.

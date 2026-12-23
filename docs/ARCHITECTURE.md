@@ -179,6 +179,8 @@ rejected during build. Relay's `requestId` is preserved as
     valid keys receive their own quota bucket and usage counters (optionally
     persisted to `SWAP_USAGE_FILE` with monthly buckets), and
     `GET /v1/usage` returns key or admin-scoped usage with optional `?month=YYYY-MM`.
+    Admin endpoints (`/v1/admin/api-keys`) create/revoke managed keys stored as
+    SHA-256 hashes in `SWAP_API_KEYS_FILE` and require `X-Admin-Token`.
     Provider quote/build/status
     calls are observed (counts, errors, duration) and exposed in `/metrics`;
     `GET /v1/providers/health` returns configured v2 providers with operation

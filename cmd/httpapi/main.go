@@ -49,6 +49,7 @@ func main() {
 	http.HandleFunc("/v1/config", api(configHandler))
 	http.HandleFunc("/v1/providers/health", api(providerHealthV2Handler))
 	http.HandleFunc("/v1/usage", api(usageHandler))
+	http.HandleFunc("/v1/admin/api-keys", api(adminAPIKeysHandler))
 
 	addr := ":8081"
 	srv := &http.Server{

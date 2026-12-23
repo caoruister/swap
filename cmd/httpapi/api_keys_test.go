@@ -217,6 +217,23 @@ func TestParseAPIKeysEnv(t *testing.T) {
 	if _, err := newAPIKeyRegistryFromEnv(120); err == nil || !strings.Contains(err.Error(), "at least 8") {
 		t.Fatalf("short key error = %v", err)
 	}
+
+	t.Setenv("SWAP_API_KEYS", "")
+	keysPath := filepath.Join(t.TempDir(), "api-keys.json")
+	t.Setenv("SWAP_API_KEYS_FILE", keysPath)
+	managedReg, err := newAPIKeyRegistryFromEnv(120)
+	if err != nil {
+		t.Fatalf("newAPIKeyRegistryFromEnv managed: %v", err)
+	}
+	if managedReg == nil || !managedReg.CanManageKeys() {
+		t.Fatalf("managed registry = %+v", managedReg)
+	}
+	if _, _, err := managedReg.CreateKey("managed", 10); err != nil {
+		t.Fatalf("CreateKey: %v", err)
+	}
+	if _, err := os.Stat(keysPath); err != nil {
+		t.Fatalf("managed key file not created: %v", err)
+	}
 }
 
 func TestMetricsIncludesAPIKeyUsage(t *testing.T) {
@@ -245,5 +262,110 @@ func TestMetricsIncludesAPIKeyUsage(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("metrics missing %q\n%s", want, body)
 		}
+	}
+}
+
+func TestAdminAPIKeysLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	envKeys, _ := apikeys.ParseKeys("env-key-12345:envkey:10")
+	registry, err := apikeys.NewWithOptions(envKeys, 20, time.Minute, filepath.Join(dir, "usage.json"), filepath.Join(dir, "api-keys.json"))
+	if err != nil {
+		t.Fatalf("NewWithOptions: %v", err)
+	}
+	withAPIKeyRegistry(t, registry)
+	t.Setenv("SWAP_ADMIN_TOKEN", "admin-secret-token")
+
+	call := func(method, path, body, token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		if token != "" {
+			req.Header.Set("X-Admin-Token", token)
+		}
+		w := httptest.NewRecorder()
+		adminAPIKeysHandler(w, req)
+		return w
+	}
+
+	if w := call(http.MethodGet, "/v1/admin/api-keys", "", ""); w.Code != http.StatusUnauthorized {
+		t.Fatalf("missing admin token status=%d body=%s", w.Code, w.Body.String())
+	}
+	w := call(http.MethodGet, "/v1/admin/api-keys", "", "admin-secret-token")
+	if w.Code != http.StatusOK {
+		t.Fatalf("list status=%d body=%s", w.Code, w.Body.String())
+	}
+	var list adminAPIKeysResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || len(list.Keys) != 1 || list.Keys[0].Label != "envkey" || list.Keys[0].Source != "env" {
+		t.Fatalf("list = %+v err=%v", list, err)
+	}
+
+	w = call(http.MethodPost, "/v1/admin/api-keys", `{"label":"partner","rate_limit_rpm":15}`, "admin-secret-token")
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create status=%d body=%s", w.Code, w.Body.String())
+	}
+	var created adminCreateAPIKeyResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatalf("decode create: %v", err)
+	}
+	if !strings.HasPrefix(created.Key, "swp_") || created.APIKey.Label != "partner" || created.APIKey.RateLimitRPM != 15 || created.APIKey.Source != "managed" {
+		t.Fatalf("created = %+v", created)
+	}
+	if w := call(http.MethodPost, "/v1/admin/api-keys", `{"label":"partner"}`, "admin-secret-token"); w.Code != http.StatusConflict {
+		t.Fatalf("duplicate status=%d body=%s", w.Code, w.Body.String())
+	}
+	if w := call(http.MethodPost, "/v1/admin/api-keys", `{"label":"bad label"}`, "admin-secret-token"); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad label status=%d body=%s", w.Code, w.Body.String())
+	}
+	if w := call(http.MethodPost, "/v1/admin/api-keys", `{"label":"x","rate_limit_rpm":-1}`, "admin-secret-token"); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad rpm status=%d body=%s", w.Code, w.Body.String())
+	}
+	if w := call(http.MethodPost, "/v1/admin/api-keys", `{`, "admin-secret-token"); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad json status=%d", w.Code)
+	}
+
+	// The created key authenticates through the normal API middleware.
+	h := withAPIKeyAuth(withRateLimit(func(w http.ResponseWriter, r *http.Request) {
+		key, _ := apiKeyFromRequest(r)
+		w.Header().Set("X-Test-Key-Label", key.Label)
+		w.WriteHeader(http.StatusOK)
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/v1/quotes", nil)
+	req.Header.Set("X-API-Key", created.Key)
+	w = httptest.NewRecorder()
+	h(w, req)
+	if w.Code != http.StatusOK || w.Header().Get("X-Test-Key-Label") != "partner" {
+		t.Fatalf("created key auth status=%d label=%q", w.Code, w.Header().Get("X-Test-Key-Label"))
+	}
+
+	if w := call(http.MethodDelete, "/v1/admin/api-keys", "", "admin-secret-token"); w.Code != http.StatusBadRequest {
+		t.Fatalf("delete missing label status=%d", w.Code)
+	}
+	if w := call(http.MethodDelete, "/v1/admin/api-keys?label=envkey", "", "admin-secret-token"); w.Code != http.StatusForbidden {
+		t.Fatalf("delete env key status=%d body=%s", w.Code, w.Body.String())
+	}
+	w = call(http.MethodDelete, "/v1/admin/api-keys?label=partner", "", "admin-secret-token")
+	if w.Code != http.StatusOK {
+		t.Fatalf("delete managed status=%d body=%s", w.Code, w.Body.String())
+	}
+	if w := call(http.MethodDelete, "/v1/admin/api-keys?label=partner", "", "admin-secret-token"); w.Code != http.StatusNotFound {
+		t.Fatalf("delete again status=%d", w.Code)
+	}
+	if w := call(http.MethodPut, "/v1/admin/api-keys", "", "admin-secret-token"); w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("PUT status=%d", w.Code)
+	}
+
+	t.Setenv("SWAP_ADMIN_TOKEN", "")
+	if w := call(http.MethodGet, "/v1/admin/api-keys", "", "admin-secret-token"); w.Code != http.StatusForbidden {
+		t.Fatalf("admin disabled status=%d", w.Code)
+	}
+}
+
+func TestAdminAPIKeysRegistryUnavailable(t *testing.T) {
+	withAPIKeyRegistry(t, nil)
+	t.Setenv("SWAP_ADMIN_TOKEN", "admin-secret-token")
+	req := httptest.NewRequest(http.MethodGet, "/v1/admin/api-keys", nil)
+	req.Header.Set("X-Admin-Token", "admin-secret-token")
+	w := httptest.NewRecorder()
+	adminAPIKeysHandler(w, req)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
 }

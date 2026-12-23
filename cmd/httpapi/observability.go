@@ -71,7 +71,7 @@ func metricPath(path string) string {
 		"/v1/coins", "/v1/swaprate", "/v1/swaptrade", "/v1/swapstatus/stream",
 		"/v1/healthz/providers", "/v1/chains", "/v1/tokens", "/v1/quotes",
 		"/v1/swap/build", "/v1/swap/track", "/v1/swap/status", "/v1/swap/history",
-		"/v1/providers/health", "/v1/usage":
+		"/v1/providers/health", "/v1/usage", "/v1/admin/api-keys":
 		return path
 	default:
 		return "other"
