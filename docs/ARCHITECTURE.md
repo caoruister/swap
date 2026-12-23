@@ -41,7 +41,7 @@ internal/
   transaction/               EVM transaction/approval normalization + validation
   risk/                      quote/build risk flag evaluation
   ratelimit/                 in-memory fixed-window rate limiter
-  apikeys/                   API key registry, per-key quotas and usage accounting
+  apikeys/                   API key registry, per-key quotas, monthly usage and JSON persistence
   metrics/                   Prometheus-style counters/duration summaries
   tracking/                  swap record store (memory/JSON file) + status service
   providers/crosschain/lifi/   LI.FI quote, transaction and status adapter
@@ -176,8 +176,10 @@ rejected during build. Relay's `requestId` is preserved as
 10. `/v1/*` requests pass through security headers, CORS, request metrics and
     per-client rate limiting (`SWAP_RATE_LIMIT_RPM`). Optional API keys
     (`SWAP_API_KEYS`) are validated via `X-API-Key` or `Authorization: Bearer`;
-    valid keys receive their own quota bucket and usage counters, and
-    `GET /v1/usage` returns key or admin-scoped usage. Provider quote/build/status
+    valid keys receive their own quota bucket and usage counters (optionally
+    persisted to `SWAP_USAGE_FILE` with monthly buckets), and
+    `GET /v1/usage` returns key or admin-scoped usage with optional `?month=YYYY-MM`.
+    Provider quote/build/status
     calls are observed (counts, errors, duration) and exposed in `/metrics`;
     `GET /v1/providers/health` returns configured v2 providers with operation
     statistics, and `GET /v1/config` exposes non-secret platform configuration.

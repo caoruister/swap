@@ -26,6 +26,7 @@ type publicConfigResponse struct {
 	MaxRequestSlippagePercent   float64  `json:"max_request_slippage_percent"`
 	APIKeysEnabled              bool     `json:"api_keys_enabled"`
 	APIKeyRequired              bool     `json:"api_key_required"`
+	APIUsagePersistenceEnabled  bool     `json:"api_usage_persistence_enabled"`
 }
 
 func configHandler(w http.ResponseWriter, r *http.Request) {
@@ -70,5 +71,6 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 		MaxRequestSlippagePercent:   50,
 		APIKeysEnabled:              apiKeyRegistry != nil,
 		APIKeyRequired:              apiKeyRegistry != nil && apiKeyAuthRequired(),
+		APIUsagePersistenceEnabled:  apiKeyRegistry != nil && apiKeyRegistry.Persistent(),
 	})
 }

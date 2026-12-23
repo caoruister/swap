@@ -30,6 +30,18 @@ func newAPIKeyRegistryFromEnv(defaultRPM int) (*apikeys.Registry, error) {
 		}
 		return nil, nil
 	}
+	path := strings.TrimSpace(os.Getenv("SWAP_USAGE_FILE"))
+	if path != "" {
+		registry, err := apikeys.NewWithPath(keys, defaultRPM, time.Minute, path)
+		if err != nil {
+			log.Printf("API key usage store %q unavailable (%v); using in-memory usage", path, err)
+			registry = apikeys.New(keys, defaultRPM, time.Minute)
+		} else {
+			log.Printf("API key usage store: %s", path)
+		}
+		log.Printf("API key auth enabled: %d keys", registry.Keys())
+		return registry, nil
+	}
 	registry := apikeys.New(keys, defaultRPM, time.Minute)
 	log.Printf("API key auth enabled: %d keys", registry.Keys())
 	return registry, nil
@@ -137,12 +149,15 @@ func withAPIKeyAuth(next http.HandlerFunc) http.HandlerFunc {
 		if status == 0 {
 			status = http.StatusOK
 		}
-		registry.Record(key.Label, r.URL.Path, status)
+		if err := registry.Record(key.Label, r.URL.Path, status); err != nil {
+			log.Printf("api key usage persist failed: %v", err)
+		}
 	}
 }
 
 type apiKeyUsageResponse struct {
 	Scope string          `json:"scope"`
+	Month string          `json:"month,omitempty"`
 	Keys  []apikeys.Usage `json:"keys"`
 }
 
@@ -155,10 +170,22 @@ func usageHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "API key usage requires SWAP_API_KEYS to be configured")
 		return
 	}
+	month := strings.TrimSpace(r.URL.Query().Get("month"))
+	if month != "" {
+		if _, err := time.Parse("2006-01", month); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "month must use YYYY-MM format")
+			return
+		}
+	}
 	if isAdminRequest(r) {
+		keys := apiKeyRegistry.Usage()
+		if month != "" {
+			keys = apiKeyRegistry.UsageForMonth(month)
+		}
 		writeJSON(w, http.StatusOK, apiKeyUsageResponse{
 			Scope: "admin",
-			Keys:  apiKeyRegistry.Usage(),
+			Month: month,
+			Keys:  keys,
 		})
 		return
 	}
@@ -167,7 +194,12 @@ func usageHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "valid API key or admin token required")
 		return
 	}
-	usage, ok := apiKeyRegistry.UsageForKey(key.Label)
+	var usage apikeys.Usage
+	if month != "" {
+		usage, ok = apiKeyRegistry.UsageForKeyMonth(key.Label, month)
+	} else {
+		usage, ok = apiKeyRegistry.UsageForKey(key.Label)
+	}
 	if !ok {
 		writeJSONError(w, http.StatusNotFound, "usage not found for API key")
 		return

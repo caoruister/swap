@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -122,6 +124,30 @@ func TestAPIKeyAuthRequiredQuotaAndUsage(t *testing.T) {
 		t.Fatalf("admin usage = %+v", adminResp)
 	}
 
+	// Monthly usage query validates the month and filters counters.
+	badMonth := httptest.NewRequest(http.MethodGet, "/v1/usage?month=2026", nil)
+	badMonth.Header.Set("X-Admin-Token", "admin-secret-token")
+	bmw := httptest.NewRecorder()
+	usageAPI(bmw, badMonth)
+	if bmw.Code != http.StatusBadRequest {
+		t.Fatalf("bad month status=%d body=%s", bmw.Code, bmw.Body.String())
+	}
+	month := time.Now().UTC().Format("2006-01")
+	monthReq := httptest.NewRequest(http.MethodGet, "/v1/usage?month="+month, nil)
+	monthReq.Header.Set("X-Admin-Token", "admin-secret-token")
+	mw := httptest.NewRecorder()
+	usageAPI(mw, monthReq)
+	if mw.Code != http.StatusOK {
+		t.Fatalf("month usage status=%d body=%s", mw.Code, mw.Body.String())
+	}
+	var monthResp apiKeyUsageResponse
+	if err := json.Unmarshal(mw.Body.Bytes(), &monthResp); err != nil {
+		t.Fatalf("decode month usage: %v", err)
+	}
+	if monthResp.Month != month || len(monthResp.Keys) != 2 || monthResp.Keys[1].Label != "partner" || monthResp.Keys[1].Quotes == 0 {
+		t.Fatalf("month usage response = %+v", monthResp)
+	}
+
 	// Anonymous requests remain allowed when the key is optional.
 	t.Setenv("SWAP_API_KEY_REQUIRED", "0")
 	h2 := withAPIKeyAuth(withRateLimit(func(w http.ResponseWriter, r *http.Request) {
@@ -165,19 +191,27 @@ func TestUsageHandlerErrorsAndConfig(t *testing.T) {
 	if err := json.Unmarshal(configW.Body.Bytes(), &cfg); err != nil {
 		t.Fatalf("decode config: %v", err)
 	}
-	if !cfg.APIKeysEnabled || !cfg.APIKeyRequired {
+	if !cfg.APIKeysEnabled || !cfg.APIKeyRequired || cfg.APIUsagePersistenceEnabled {
 		t.Fatalf("config API key flags = %+v", cfg)
 	}
 }
 
 func TestParseAPIKeysEnv(t *testing.T) {
 	t.Setenv("SWAP_API_KEYS", "partner-key-123:partner:30")
+	usagePath := filepath.Join(t.TempDir(), "usage.json")
+	t.Setenv("SWAP_USAGE_FILE", usagePath)
 	reg, err := newAPIKeyRegistryFromEnv(120)
 	if err != nil {
 		t.Fatalf("newAPIKeyRegistryFromEnv: %v", err)
 	}
-	if reg == nil || reg.Keys() != 1 {
-		t.Fatalf("registry = %+v", reg)
+	if reg == nil || reg.Keys() != 1 || !reg.Persistent() {
+		t.Fatalf("registry = %+v persistent=%v", reg, reg != nil && reg.Persistent())
+	}
+	if err := reg.Record("partner", "/v1/quotes", 200); err != nil {
+		t.Fatalf("Record: %v", err)
+	}
+	if _, err := os.Stat(usagePath); err != nil {
+		t.Fatalf("usage file not created: %v", err)
 	}
 	t.Setenv("SWAP_API_KEYS", "bad")
 	if _, err := newAPIKeyRegistryFromEnv(120); err == nil || !strings.Contains(err.Error(), "at least 8") {

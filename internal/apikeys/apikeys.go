@@ -4,7 +4,11 @@ package apikeys
 
 import (
 	"crypto/subtle"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,15 +25,24 @@ type Key struct {
 	RateLimitRPM int
 }
 
+// UsageCounts is one set of API usage counters.
+type UsageCounts struct {
+	Requests uint64 `json:"requests"`
+	Errors   uint64 `json:"errors"`
+	Quotes   uint64 `json:"quotes"`
+	Builds   uint64 `json:"builds"`
+}
+
 // Usage summarizes requests made with one API key.
 type Usage struct {
-	Label        string     `json:"label"`
-	Requests     uint64     `json:"requests"`
-	Errors       uint64     `json:"errors"`
-	Quotes       uint64     `json:"quotes"`
-	Builds       uint64     `json:"builds"`
-	RateLimitRPM int        `json:"rate_limit_rpm"`
-	LastUsedAt   *time.Time `json:"last_used_at,omitempty"`
+	Label        string                 `json:"label"`
+	Requests     uint64                 `json:"requests"`
+	Errors       uint64                 `json:"errors"`
+	Quotes       uint64                 `json:"quotes"`
+	Builds       uint64                 `json:"builds"`
+	RateLimitRPM int                    `json:"rate_limit_rpm"`
+	LastUsedAt   *time.Time             `json:"last_used_at,omitempty"`
+	Months       map[string]UsageCounts `json:"months,omitempty"`
 }
 
 type usageCounter struct {
@@ -38,6 +51,19 @@ type usageCounter struct {
 	quotes     uint64
 	builds     uint64
 	lastUsedAt *time.Time
+	months     map[string]UsageCounts
+}
+
+func (c *usageCounter) counts() UsageCounts {
+	if c == nil {
+		return UsageCounts{}
+	}
+	return UsageCounts{
+		Requests: c.requests,
+		Errors:   c.errors,
+		Quotes:   c.quotes,
+		Builds:   c.builds,
+	}
 }
 
 // Registry authenticates API keys and tracks per-key quotas and usage.
@@ -46,6 +72,7 @@ type Registry struct {
 	defaultRPM int
 	window     time.Duration
 	now        func() time.Time
+	path       string
 
 	mu       sync.Mutex
 	limiters map[string]*ratelimit.Limiter
@@ -100,9 +127,8 @@ func ParseKeys(raw string) ([]Key, error) {
 	return keys, nil
 }
 
-// New creates a registry for the configured keys. defaultRPM applies to keys
-// without an explicit per-key limit; a non-positive value disables the default
-// limit.
+// New creates a memory-only registry. defaultRPM applies to keys without an
+// explicit per-key limit; a non-positive value disables the default limit.
 func New(keys []Key, defaultRPM int, window time.Duration) *Registry {
 	if window <= 0 {
 		window = time.Minute
@@ -122,6 +148,66 @@ func New(keys []Key, defaultRPM int, window time.Duration) *Registry {
 		r.usage[key.Label] = &usageCounter{}
 	}
 	return r
+}
+
+// NewWithPath creates a registry that persists usage counters to a JSON file.
+func NewWithPath(keys []Key, defaultRPM int, window time.Duration, path string) (*Registry, error) {
+	r := New(keys, defaultRPM, window)
+	r.path = strings.TrimSpace(path)
+	if r.path != "" {
+		if err := r.load(); err != nil {
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+func (r *Registry) load() error {
+	data, err := os.ReadFile(r.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read usage store %s: %w", r.path, err)
+	}
+	if strings.TrimSpace(string(data)) == "" {
+		return nil
+	}
+	var items []Usage
+	if err := json.Unmarshal(data, &items); err != nil {
+		return fmt.Errorf("decode usage store %s: %w", r.path, err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, item := range items {
+		label := strings.TrimSpace(item.Label)
+		if label == "" {
+			continue
+		}
+		counter := &usageCounter{
+			requests: item.Requests,
+			errors:   item.Errors,
+			quotes:   item.Quotes,
+			builds:   item.Builds,
+		}
+		if item.LastUsedAt != nil {
+			last := *item.LastUsedAt
+			counter.lastUsedAt = &last
+		}
+		if len(item.Months) > 0 {
+			counter.months = make(map[string]UsageCounts, len(item.Months))
+			for month, counts := range item.Months {
+				counter.months[month] = counts
+			}
+		}
+		r.usage[label] = counter
+	}
+	return nil
+}
+
+// Persistent reports whether usage counters are backed by a file.
+func (r *Registry) Persistent() bool {
+	return r != nil && r.path != ""
 }
 
 // Keys returns the configured key count.
@@ -187,10 +273,11 @@ func (r *Registry) Allow(key Key) (allowed bool, remaining int, retryAfter time.
 	return limiter.Allow(key.Label)
 }
 
-// Record records one completed request for the key.
-func (r *Registry) Record(label, path string, status int) {
+// Record records one completed request for the key and persists counters when
+// a usage file is configured.
+func (r *Registry) Record(label, path string, status int) error {
 	if r == nil {
-		return
+		return nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -199,6 +286,8 @@ func (r *Registry) Record(label, path string, status int) {
 		counter = &usageCounter{}
 		r.usage[label] = counter
 	}
+	now := r.now().UTC()
+	month := now.Format("2006-01")
 	counter.requests++
 	if status >= 400 {
 		counter.errors++
@@ -209,42 +298,106 @@ func (r *Registry) Record(label, path string, status int) {
 	case "/v1/swap/build":
 		counter.builds++
 	}
-	now := r.now().UTC()
 	counter.lastUsedAt = &now
+	if counter.months == nil {
+		counter.months = make(map[string]UsageCounts)
+	}
+	counts := counter.months[month]
+	counts.Requests++
+	if status >= 400 {
+		counts.Errors++
+	}
+	switch path {
+	case "/v1/quotes":
+		counts.Quotes++
+	case "/v1/swap/build":
+		counts.Builds++
+	}
+	counter.months[month] = counts
+	if r.path == "" {
+		return nil
+	}
+	return r.saveLocked()
 }
 
-// Usage returns a sorted snapshot of all configured key usage.
+func (r *Registry) labelsLocked() []string {
+	labelSet := make(map[string]struct{}, len(r.keys)+len(r.usage))
+	for _, key := range r.keys {
+		labelSet[key.Label] = struct{}{}
+	}
+	for label := range r.usage {
+		labelSet[label] = struct{}{}
+	}
+	labels := make([]string, 0, len(labelSet))
+	for label := range labelSet {
+		labels = append(labels, label)
+	}
+	sort.Strings(labels)
+	return labels
+}
+
+func (r *Registry) usageLocked(month string) []Usage {
+	rateLimits := make(map[string]int, len(r.keys))
+	for _, key := range r.keys {
+		rateLimits[key.Label] = r.Limit(key)
+	}
+	labels := r.labelsLocked()
+	out := make([]Usage, 0, len(labels))
+	for _, label := range labels {
+		counter := r.usage[label]
+		item := Usage{
+			Label:        label,
+			RateLimitRPM: rateLimits[label],
+		}
+		if month == "" {
+			counts := counter.counts()
+			item.Requests = counts.Requests
+			item.Errors = counts.Errors
+			item.Quotes = counts.Quotes
+			item.Builds = counts.Builds
+			if counter != nil && counter.lastUsedAt != nil {
+				last := *counter.lastUsedAt
+				item.LastUsedAt = &last
+			}
+			if counter != nil && len(counter.months) > 0 {
+				item.Months = make(map[string]UsageCounts, len(counter.months))
+				for key, counts := range counter.months {
+					item.Months[key] = counts
+				}
+			}
+		} else if counter != nil {
+			counts := counter.months[month]
+			item.Requests = counts.Requests
+			item.Errors = counts.Errors
+			item.Quotes = counts.Quotes
+			item.Builds = counts.Builds
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+// Usage returns a sorted snapshot of all API key usage.
 func (r *Registry) Usage() []Usage {
 	if r == nil {
 		return []Usage{}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := make([]Usage, 0, len(r.keys))
-	for _, key := range r.keys {
-		counter := r.usage[key.Label]
-		if counter == nil {
-			counter = &usageCounter{}
-		}
-		item := Usage{
-			Label:        key.Label,
-			Requests:     counter.requests,
-			Errors:       counter.errors,
-			Quotes:       counter.quotes,
-			Builds:       counter.builds,
-			RateLimitRPM: r.Limit(key),
-		}
-		if counter.lastUsedAt != nil {
-			last := *counter.lastUsedAt
-			item.LastUsedAt = &last
-		}
-		out = append(out, item)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
-	return out
+	return r.usageLocked("")
 }
 
-// UsageForKey returns usage for a single configured label.
+// UsageForMonth returns usage counters filtered to a YYYY-MM month.
+func (r *Registry) UsageForMonth(month string) []Usage {
+	if r == nil {
+		return []Usage{}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.usageLocked(strings.TrimSpace(month))
+}
+
+// UsageForKey returns usage for a single label.
 func (r *Registry) UsageForKey(label string) (Usage, bool) {
 	for _, item := range r.Usage() {
 		if item.Label == label {
@@ -252,6 +405,56 @@ func (r *Registry) UsageForKey(label string) (Usage, bool) {
 		}
 	}
 	return Usage{}, false
+}
+
+// UsageForKeyMonth returns monthly usage for a single label.
+func (r *Registry) UsageForKeyMonth(label, month string) (Usage, bool) {
+	for _, item := range r.UsageForMonth(month) {
+		if item.Label == label {
+			return item, true
+		}
+	}
+	return Usage{}, false
+}
+
+func (r *Registry) saveLocked() error {
+	dir := filepath.Dir(r.path)
+	if dir != "." && dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("create usage directory: %w", err)
+		}
+	}
+	items := r.usageLocked("")
+	data, err := json.MarshalIndent(items, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode usage store: %w", err)
+	}
+	tmp, err := os.CreateTemp(dir, ".swap-usage-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create usage temp file: %w", err)
+	}
+	tmpName := tmp.Name()
+	cleanup := func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+	}
+	if _, err := tmp.Write(data); err != nil {
+		cleanup()
+		return fmt.Errorf("write usage store: %w", err)
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		cleanup()
+		return fmt.Errorf("chmod usage store: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("close usage store: %w", err)
+	}
+	if err := os.Rename(tmpName, r.path); err != nil {
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("replace usage store: %w", err)
+	}
+	return nil
 }
 
 // PrometheusMetrics renders per-key usage counters in Prometheus format.

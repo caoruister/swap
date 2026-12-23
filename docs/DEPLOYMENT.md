@@ -23,7 +23,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 What the production stack does:
 
-- `api`: Go API on the internal network only; `SWAP_TRUST_PROXY=1` trusts the `X-Forwarded-For` set by Caddy; history is stored at `/var/lib/swap/tracking.json` on the `swap-tracking` volume; access logs are enabled.
+- `api`: Go API on the internal network only; `SWAP_TRUST_PROXY=1` trusts the `X-Forwarded-For` set by Caddy; swap history and API key usage are stored at `/var/lib/swap/tracking.json` and `/var/lib/swap/usage.json` on the `swap-tracking` volume; access logs are enabled.
 - `frontend`: Next.js standalone server on the internal network only, built with `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SOLANA_RPC_URL` and optional `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`.
 - `caddy`: automatic HTTPS for `SWAP_DOMAIN`, HSTS, reverse proxy routing, and a `404` rule for `/metrics`.
 - No API or frontend port is published directly; public traffic enters through Caddy.
@@ -138,7 +138,7 @@ The JSON tracking file is additive; back it up before rollbacks that change trac
 - [ ] `/metrics` not publicly reachable; scrape only from a trusted network.
 - [ ] `SWAP_TRUST_PROXY=1` only behind Caddy/trusted proxy.
 - [ ] `SWAP_RATE_LIMIT_RPM` tuned for expected traffic.
-- [ ] If external API clients are enabled: `SWAP_API_KEYS` populated, `SWAP_API_KEY_REQUIRED` set appropriately, and usage/quotas verified via `/v1/usage` and `/metrics`.
+- [ ] If external API clients are enabled: `SWAP_API_KEYS` populated, `SWAP_API_KEY_REQUIRED` set appropriately, `SWAP_USAGE_FILE` backed up, and usage/quotas verified via `/v1/usage?month=YYYY-MM` and `/metrics`.
 - [ ] Provider API keys and fee settings match the commercial agreement.
 - [ ] Tracking volume backed up and restore tested.
 - [ ] Mainnet small-amount acceptance completed for each enabled cross-chain provider.

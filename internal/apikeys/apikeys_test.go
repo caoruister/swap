@@ -1,6 +1,8 @@
 package apikeys
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -103,5 +105,87 @@ func TestRegistryPerKeyRateLimit(t *testing.T) {
 	}
 	if allowed, _, _ := r.Allow(backup); !allowed {
 		t.Fatal("backup key should have its own quota")
+	}
+}
+
+func TestRegistryPersistsUsageAndMonthlyBreakdown(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nested", "usage.json")
+	keys, _ := ParseKeys("partner-key-123:partner:2,backup-key-456:backup")
+	r, err := NewWithPath(keys, 10, time.Minute, path)
+	if err != nil {
+		t.Fatalf("NewWithPath: %v", err)
+	}
+	if !r.Persistent() {
+		t.Fatal("expected persistent registry")
+	}
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	r.now = func() time.Time { return now }
+	if err := r.Record("partner", "/v1/quotes", 200); err != nil {
+		t.Fatalf("Record: %v", err)
+	}
+	now = time.Date(2027, 1, 2, 10, 0, 0, 0, time.UTC)
+	if err := r.Record("partner", "/v1/swap/build", 500); err != nil {
+		t.Fatalf("Record: %v", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("usage file not created: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat: %v", err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("usage file mode = %o want 600", info.Mode().Perm())
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read usage file: %v", err)
+	}
+	if strings.Contains(string(raw), "partner-key-123") {
+		t.Fatal("usage file must not contain secret key values")
+	}
+
+	reloaded, err := NewWithPath(keys, 10, time.Minute, path)
+	if err != nil {
+		t.Fatalf("reload NewWithPath: %v", err)
+	}
+	usage, ok := reloaded.UsageForKey("partner")
+	if !ok {
+		t.Fatal("missing partner usage")
+	}
+	if usage.Requests != 2 || usage.Errors != 1 || usage.Quotes != 1 || usage.Builds != 1 {
+		t.Fatalf("reloaded usage = %+v", usage)
+	}
+	if usage.Months["2026-12"].Quotes != 1 || usage.Months["2027-01"].Builds != 1 || usage.Months["2027-01"].Errors != 1 {
+		t.Fatalf("monthly totals = %+v", usage.Months)
+	}
+	december, ok := reloaded.UsageForKeyMonth("partner", "2026-12")
+	if !ok || december.Requests != 1 || december.Quotes != 1 || december.Builds != 0 {
+		t.Fatalf("december usage = %+v ok=%v", december, ok)
+	}
+	january, ok := reloaded.UsageForKeyMonth("partner", "2027-01")
+	if !ok || january.Requests != 1 || january.Errors != 1 || january.Builds != 1 {
+		t.Fatalf("january usage = %+v ok=%v", january, ok)
+	}
+
+	// Historical usage for a removed key remains visible to admin queries.
+	onlyBackup, _ := ParseKeys("backup-key-456:backup")
+	reloaded, err = NewWithPath(onlyBackup, 10, time.Minute, path)
+	if err != nil {
+		t.Fatalf("reload with removed key: %v", err)
+	}
+	all := reloaded.Usage()
+	if len(all) != 2 || all[0].Label != "backup" || all[1].Label != "partner" {
+		t.Fatalf("historical usage labels = %+v", all)
+	}
+}
+
+func TestNewWithPathDecodeError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "usage.json")
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if _, err := NewWithPath(nil, 10, time.Minute, path); err == nil || !strings.Contains(err.Error(), "decode usage store") {
+		t.Fatalf("error = %v", err)
 	}
 }
