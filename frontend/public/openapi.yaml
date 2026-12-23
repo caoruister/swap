@@ -199,6 +199,126 @@ paths:
         "502":
           $ref: "#/components/responses/BadGateway"
 
+  /v1/quotes/history:
+    get:
+      tags: [Quotes]
+      summary: List recent quote comparison snapshots
+      operationId: listQuoteHistory
+      description: |
+        Returns sanitized multi-provider quote snapshots recorded by
+        `POST /v1/quotes`, newest first. Snapshots never include sender,
+        recipient or refund addresses and omit raw provider payloads.
+      parameters:
+        - name: from_chain_id
+          in: query
+          schema:
+            type: string
+          description: Source chain id, short name, EVM chain id or alias.
+        - name: to_chain_id
+          in: query
+          schema:
+            type: string
+          description: Destination chain id, short name, EVM chain id or alias.
+        - name: from_token
+          in: query
+          schema:
+            type: string
+          description: Source token symbol or contract address.
+        - name: to_token
+          in: query
+          schema:
+            type: string
+          description: Destination token symbol or contract address.
+        - name: provider
+          in: query
+          schema:
+            type: string
+          description: Only snapshots that include this provider.
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+          description: Only snapshots recorded at or after this RFC3339 time.
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Recent quote snapshots
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, snapshots]
+                properties:
+                  count:
+                    type: integer
+                  snapshots:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/QuoteSnapshot"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/quotes/stats:
+    get:
+      tags: [Quotes]
+      summary: Get historical provider comparison stats
+      operationId: getQuoteStats
+      description: |
+        Aggregates recorded quote snapshots for a route into output/spread
+        summary metrics and per-provider win rates, average output, average ETA
+        and executable rates. Only executable quotes contribute to win, output
+        and spread metrics.
+      parameters:
+        - name: from_chain_id
+          in: query
+          schema:
+            type: string
+        - name: to_chain_id
+          in: query
+          schema:
+            type: string
+        - name: from_token
+          in: query
+          schema:
+            type: string
+        - name: to_token
+          in: query
+          schema:
+            type: string
+        - name: provider
+          in: query
+          schema:
+            type: string
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Provider comparison statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuoteStats"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/swap/build:
     post:
       tags: [Swaps]
@@ -950,6 +1070,138 @@ components:
         best_quote_id:
           type: string
           description: ID of the best executable quote, when available.
+
+    QuoteObservation:
+      type: object
+      properties:
+        provider:
+          type: string
+        provider_type:
+          type: string
+        executable:
+          type: boolean
+        fixed:
+          type: boolean
+        kyc_rating:
+          type: string
+        amount_out:
+          type: string
+        amount_out_usd:
+          type: string
+        net_amount_out_usd:
+          type: string
+        amount_out_min:
+          type: string
+        fees:
+          $ref: "#/components/schemas/FeeBreakdown"
+        eta_seconds:
+          type: integer
+        price_impact:
+          type: string
+        risk_level:
+          type: string
+        risk_flags:
+          type: array
+          items:
+            type: string
+        route_steps:
+          type: integer
+
+    QuoteSnapshot:
+      type: object
+      properties:
+        id:
+          type: string
+        recorded_at:
+          type: string
+          format: date-time
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          $ref: "#/components/schemas/TokenRef"
+        to_token:
+          $ref: "#/components/schemas/TokenRef"
+        amount_in:
+          type: string
+        side:
+          $ref: "#/components/schemas/QuoteSide"
+        best_provider:
+          type: string
+        best_amount_out:
+          type: string
+        worst_amount_out:
+          type: string
+        spread:
+          type: string
+        spread_percent:
+          type: string
+        quotes:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuoteObservation"
+
+    QuoteStatsSummary:
+      type: object
+      properties:
+        samples:
+          type: integer
+        first_recorded_at:
+          type: string
+          format: date-time
+        last_recorded_at:
+          type: string
+          format: date-time
+        best_amount_out:
+          type: string
+        average_best_amount_out:
+          type: string
+        lowest_best_amount_out:
+          type: string
+        average_spread:
+          type: string
+        max_spread:
+          type: string
+        average_spread_percent:
+          type: string
+        best_provider:
+          type: string
+
+    ProviderQuoteStats:
+      type: object
+      properties:
+        provider:
+          type: string
+        observations:
+          type: integer
+        quotes:
+          type: integer
+        wins:
+          type: integer
+        win_rate:
+          type: string
+        best_amount_out:
+          type: string
+        average_amount_out:
+          type: string
+        average_eta_seconds:
+          type: integer
+        executable_rate:
+          type: string
+        last_quoted_at:
+          type: string
+          format: date-time
+
+    QuoteStats:
+      type: object
+      properties:
+        summary:
+          $ref: "#/components/schemas/QuoteStatsSummary"
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderQuoteStats"
 
     SolanaInstructionKey:
       type: object

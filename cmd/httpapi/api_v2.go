@@ -236,6 +236,7 @@ func handleSameChainQuotes(ctx context.Context, w http.ResponseWriter, req model
 	quoteCacheStore.Store(resp.Quotes)
 	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
 	resp.BestQuoteID = bestExecutableQuoteID(converted)
+	recordQuoteSnapshot(req, &resp)
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -269,6 +270,7 @@ func handleSolanaSameChainQuotes(ctx context.Context, w http.ResponseWriter, req
 	quoteCacheStore.Store(resp.Quotes)
 	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
 	resp.BestQuoteID = bestExecutableQuoteID(resp.Quotes)
+	recordQuoteSnapshot(req, &resp)
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -300,6 +302,7 @@ func handleCrossChainQuotes(ctx context.Context, w http.ResponseWriter, req mode
 	quoteCacheStore.Store(resp.Quotes)
 	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
 	resp.BestQuoteID = bestExecutableQuoteID(resp.Quotes)
+	recordQuoteSnapshot(req, &resp)
 	writeJSON(w, http.StatusOK, resp)
 }
 

@@ -129,3 +129,6 @@ jobs:
 
       - name: Validate preflight script syntax
         run: bash -n scripts/preflight.sh
+
+      - name: Validate backup script syntax
+        run: bash -n scripts/backup.sh

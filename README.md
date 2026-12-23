@@ -263,6 +263,8 @@ The HTTP backend exposes a chain-aware API that is the foundation for the Web UI
 - `GET /v1/chains` — canonical chain registry (CAIP-2 ids, EVM chain ids, families, explorers).
 - `GET /v1/tokens?chain_id=eip155:42161&q=usdc` — curated token registry (`chain_id`/`chain`, `q`/`search`, `symbol` filters).
 - `POST /v1/quotes` — unified quote request and normalized quote response.
+- `GET /v1/quotes/history` — recent sanitized multi-provider quote snapshots (newest first). Filters: `from_chain_id`, `to_chain_id`, `from_token`, `to_token`, `provider`, `since`, `limit` (default 50, max 200).
+- `GET /v1/quotes/stats` — historical provider comparison for a pair: output/spread summary plus per-provider wins, win rate, average output, average ETA and executable rate.
 - `POST /v1/swap/build` — build an executable transaction (and optional ERC20 approval) for a selected quote provider. Supports EVM cross-chain providers, Solana-source LI.FI/Bungee cross-chain routes and Jupiter Solana same-chain swaps.
 - `POST /v1/swap/track` — register a broadcast swap for status tracking and wallet history.
 - `GET /v1/swap/status` — normalized status from the selected provider (LI.FI, Rango, Bungee, Relay or Jupiter).
@@ -464,6 +466,28 @@ curl -s 'http://127.0.0.1:8081/v1/swap/history?address=0xYourEvmAddress'
 Status queries are stateless when `id` is omitted (provide `provider` + `tx_hash`, plus `provider_request_id` for Rango). The frontend shows recent swaps, polls active transfers with bounded retries, and displays failure details and recovery links when available.
 
 Chain ids accepted by the API include CAIP-2 (`eip155:1`, `eip155:42161`, `solana:...`, `bip122:...`), numeric EVM ids (`1`, `42161`, `8453`, ...), and common aliases (`ethereum`, `arbitrum`, `base`, `bsc`, `polygon`, `optimism`, `solana`, `bitcoin`).
+
+### Quote history, provider stats and benchmarking
+
+Every successful `POST /v1/quotes` fan-out is recorded as a sanitized snapshot for historical comparison. Snapshots contain normalized quote metrics only (chain/token references, amounts, fees, ETA, risk flags, provider names); sender/recipient/refund addresses and raw provider payloads are never stored.
+
+- `GET /v1/quotes/history` — recent snapshots, newest first. Optional filters: `from_chain_id`, `to_chain_id`, `from_token`, `to_token` (symbol or address), `provider`, `since` (RFC3339) and `limit` (default 50, max 200).
+- `GET /v1/quotes/stats` — per-provider comparison for the same filters: `summary` (sample count, best/average/lowest best output, average/max spread and spread percent) and `providers[]` (executable quote count, wins, win rate, best/average output, average ETA, executable rate, last quoted time). Only executable quotes contribute to win and output metrics.
+
+Persistence and retention:
+
+- `SWAP_QUOTE_HISTORY_FILE=/path/to/quote-history.jsonl` — optional newline-delimited JSON store; leave empty for in-memory history. Docker Compose defaults to `/var/lib/swap/quote-history.jsonl` on the `swap-tracking` named volume.
+- `SWAP_QUOTE_HISTORY_MAX=<n>` — maximum retained snapshots (default `5000`, newest kept).
+- `SWAP_QUOTE_HISTORY_TTL_HOURS=<n>` — drop snapshots older than n hours (default `168`; `0` disables age pruning).
+
+Benchmark tooling:
+
+```bash
+BASE_URL=https://swapmesh.best/api ./scripts/quote-benchmark.sh
+BASE_URL=https://swapmesh.best/api ITERATIONS=3 OUTPUT=bench.jsonl SHOW_STATS=1 ./scripts/quote-benchmark.sh
+```
+
+The script quotes a fixed route matrix (BTC, ETH, SOL, USDC, USDT across Bitcoin, Ethereum, Solana and Arbitrum) with the same amount at the same time, then prints the best provider, per-provider outputs and quote spread. Override the matrix with `ROUTES='from_chain|from_token|to_chain|to_token|amount;...'`, use `OUTPUT` to append normalized JSONL lines for trend analysis, and `SHOW_STATS=1` to print recorded provider win rates for each route. Use it to compare wallet quotes against SwapMesh on the same pair and amount.
 
 ## Security, operations and commercialization (V0.5)
 

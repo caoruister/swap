@@ -106,6 +106,41 @@ risk assessment and a stable `id`. Quotes are sorted by executable output;
 marked `executable: false` and are never chosen as best. Pass the selected
 `quote.id` as `quote_id` to `/v1/swap/build` to bind execution to the quote.
 
+### Quote history and provider stats
+
+Each successful quote response is stored as a sanitized snapshot for historical
+comparison. Sender, recipient and refund addresses and raw provider payloads
+are never stored; only normalized amounts, fees, ETA, risk flags, chain/token
+references and provider names are kept. Retention is controlled by
+`SWAP_QUOTE_HISTORY_FILE`, `SWAP_QUOTE_HISTORY_MAX` (default 5000) and
+`SWAP_QUOTE_HISTORY_TTL_HOURS` (default 168; `0` disables age pruning).
+
+```bash
+# Recent snapshots for a pair (newest first)
+curl -sS "$API/v1/quotes/history?from_chain_id=bitcoin&to_chain_id=eip155:1&from_token=BTC&to_token=USDT&limit=20"
+
+# Provider comparison over recorded snapshots
+curl -sS "$API/v1/quotes/stats?from_chain_id=eip155:1&to_chain_id=eip155:1&from_token=ETH&to_token=USDC"
+```
+
+`GET /v1/quotes/history` filters: `from_chain_id`, `to_chain_id` (CAIP-2 id,
+short name, EVM chain id or alias), `from_token`, `to_token` (symbol or
+address), `provider`, `since` (RFC3339) and `limit` (default 50, max 200).
+
+`GET /v1/quotes/stats` accepts the same filters and returns:
+
+- `summary`: `samples`, `first_recorded_at`, `last_recorded_at`,
+  `best_amount_out`, `average_best_amount_out`, `lowest_best_amount_out`,
+  `average_spread`, `max_spread`, `average_spread_percent`, `best_provider`.
+- `providers[]`: `provider`, `observations`, `quotes` (executable quotes),
+  `wins`, `win_rate`, `best_amount_out`, `average_amount_out`,
+  `average_eta_seconds`, `executable_rate`, `last_quoted_at`.
+
+Only executable quotes contribute to win, output and spread metrics; ties count
+as wins for each tied provider. A snapshot is counted in `summary.samples` when
+it has at least one executable quote. For a same-pair, same-amount benchmark
+against a live deployment, use `scripts/quote-benchmark.sh` (see the README).
+
 ### Build transaction
 
 ```bash

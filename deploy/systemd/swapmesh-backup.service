@@ -1,0 +1,13 @@
+[Unit]
+Description=SwapMesh production data backup and restore drill
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=SWAPMESH_PROJECT_DIR=/opt/swapmesh
+Environment=SWAPMESH_BACKUP_DIR=/var/backups/swapmesh
+Environment=SWAPMESH_RETENTION_DAYS=14
+ExecStart=/opt/swapmesh/scripts/backup.sh
+StandardOutput=journal
+StandardError=journal

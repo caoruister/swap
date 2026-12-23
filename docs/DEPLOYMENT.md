@@ -115,19 +115,38 @@ With `SWAP_ACCESS_LOG=1`, API logs contain one structured `access` line per requ
 
 ### Backup and restore swap history
 
-```bash
-# backup
-docker run --rm -v swap_swap-tracking:/data -v "$PWD":/backup alpine \
-  tar czf /backup/swap-tracking-$(date +%Y%m%d-%H%M%S).tgz -C /data .
+`scripts/backup.sh` archives the tracking/usage/API-key volume, verifies the archive can be extracted, and prunes archives older than the retention window. By default it uses the Compose project directory basename (`/opt/swapmesh` → `swapmesh_swap-tracking`), stores archives in `/var/backups/swapmesh` with mode `600`, and keeps 14 days.
 
-# restore (service stopped)
+Run a manual backup and restore drill:
+
+```bash
+cd /opt/swapmesh
+./scripts/backup.sh
+```
+
+Install the included systemd units for a daily backup at 03:43 UTC with a randomized delay:
+
+```bash
+sudo cp deploy/systemd/swapmesh-backup.service /etc/systemd/system/
+sudo cp deploy/systemd/swapmesh-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now swapmesh-backup.timer
+sudo systemctl start swapmesh-backup.service
+sudo journalctl -u swapmesh-backup.service -n 20 --no-pager
+```
+
+The script accepts `SWAPMESH_PROJECT_DIR`, `SWAPMESH_PROJECT_NAME`, `SWAPMESH_TRACKING_VOLUME`, `SWAPMESH_BACKUP_DIR`, `SWAPMESH_RETENTION_DAYS` and `SWAPMESH_BACKUP_PREFIX` overrides.
+
+Restore an archive after stopping the API:
+
+```bash
 docker compose --env-file .env.production -f docker-compose.prod.yml stop api
-docker run --rm -v swap_swap-tracking:/data -v "$PWD":/backup alpine \
-  tar xzf /backup/<archive>.tgz -C /data
+docker run --rm -v swapmesh_swap-tracking:/data -v /var/backups/swapmesh:/backup:ro alpine:3.21 \
+  sh -c 'tar xzf "/backup/<archive>.tgz" -C /data'
 docker compose --env-file .env.production -f docker-compose.prod.yml start api
 ```
 
-The volume name may include the Compose project prefix; confirm with `docker volume ls`.
+Confirm the volume name with `docker volume ls`; it may include the Compose project prefix.
 
 ### Upgrades
 

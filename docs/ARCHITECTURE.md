@@ -9,6 +9,7 @@ foundation and the planned modules for the Web UI and cross-chain providers.
 cmd/httpapi/                 HTTP API (package main)
   main.go                    route registration + server entry
   api_v2.go                  /v1/chains, /v1/tokens, /v1/quotes
+  quote_history.go           /v1/quotes/history, /v1/quotes/stats + snapshot recording
   swap_build.go              /v1/swap/build transaction construction
   swap_status.go             /v1/swap/track, /v1/swap/status, /v1/swap/history
   observability.go           security headers, rate limit, metrics middleware/handler
@@ -38,6 +39,7 @@ internal/
   models/                    unified QuoteRequest / Quote / QuoteResponse
   pricing/                   exact big.Int decimal <-> base-unit helpers
   aggregator/                cross-chain aggregator fan-out + build/status dispatch
+  quotehistory/              sanitized quote snapshot store + provider comparison stats
   transaction/               EVM transaction/approval normalization + validation
   risk/                      quote/build risk flag evaluation
   ratelimit/                 in-memory fixed-window rate limiter
@@ -217,6 +219,15 @@ rejected during build. Relay's `requestId` is preserved as
     `swap:ready`/`swap:quote`/`swap:tracked` callbacks after checking message
     origin and source.
 13. Responses include `X-Request-Id` for correlation with backend logs.
+14. After a successful quote response, the API appends a sanitized snapshot to
+    `internal/quotehistory` (retention via `SWAP_QUOTE_HISTORY_FILE`,
+    `SWAP_QUOTE_HISTORY_MAX` and `SWAP_QUOTE_HISTORY_TTL_HOURS`). Snapshots
+    exclude sender/recipient/refund addresses and raw provider payloads.
+    `GET /v1/quotes/history` returns recent snapshots and `GET /v1/quotes/stats`
+    aggregates per-provider wins, win rates, average output/ETA and output
+    spread for a filtered pair. `scripts/quote-benchmark.sh` quotes a fixed
+    route matrix and prints the same comparison for wallet-vs-SwapMesh
+    benchmarking.
 
 ## Models
 

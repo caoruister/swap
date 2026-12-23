@@ -18,6 +18,7 @@ func main() {
 	crossChainAggregator.SetObserver(appMetrics.ObserveProvider)
 	jupiterProvider = newJupiterProviderFromEnv()
 	trackingService = newTrackingServiceFromEnv()
+	quoteHistoryStore = newQuoteHistoryStoreFromEnv()
 	apiRateLimiter = newRateLimiterFromEnv()
 	defaultRPM := 0
 	if apiRateLimiter != nil {
@@ -44,6 +45,8 @@ func main() {
 	http.HandleFunc("/v1/chains", api(chainsV2Handler))
 	http.HandleFunc("/v1/tokens", api(tokensV2Handler))
 	http.HandleFunc("/v1/quotes", api(quotesV2Handler))
+	http.HandleFunc("/v1/quotes/history", api(quoteHistoryHandler))
+	http.HandleFunc("/v1/quotes/stats", api(quoteStatsHandler))
 	http.HandleFunc("/v1/swap/build", api(swapBuildHandler))
 	http.HandleFunc("/v1/swap/track", api(swapTrackHandler))
 	http.HandleFunc("/v1/swap/status", api(swapStatusHandler))
