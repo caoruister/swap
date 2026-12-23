@@ -55,6 +55,7 @@ frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind
   components/                SwapWidget, EmbedWidget, BrandMark, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
   hooks/                     useChains, useTokens, useQuotes (debounce + abort), useSwapHistory (polling)
   lib/                       typed API client, brand/theme helpers, EIP-1193/Solana wallet helpers, WalletConnect EVM/Solana adapters, formatting
+  public/                    embed.js zero-dependency partner SDK (iframe creation, auto-resize, callbacks)
   types/                     API models
 ```
 
@@ -195,7 +196,11 @@ rejected during build. Relay's `requestId` is preserved as
     frame and uses `EMBED_FRAME_ANCESTORS` for
     `Content-Security-Policy: frame-ancestors`; the main site keeps
     `X-Frame-Options: DENY`. Main site and embed share `--brand-*` CSS theme
-    variables from `lib/brand.ts`.
+    variables from `lib/brand.ts`. `public/embed.js` wraps `/embed` for
+    partners: `SwapEmbed.mount`/`data-swap-embed` create the iframe, default
+    `parent_origin` to the host origin, auto-resize on `swap:resize` and forward
+    `swap:ready`/`swap:quote`/`swap:tracked` callbacks after checking message
+    origin and source.
 13. Responses include `X-Request-Id` for correlation with backend logs.
 
 ## Models

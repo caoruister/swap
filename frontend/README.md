@@ -95,6 +95,40 @@ Build-time branding for the main site and default embed theme is configured with
 `lib/brand.ts`; `accent` is constrained to hex colors and logos to `https://` or
 same-origin paths so partner parameters cannot inject markup or scripts.
 
+### Embed SDK
+
+`public/embed.js` (served at `/embed.js`) mounts the widget in an iframe, applies
+`swap:resize` heights and forwards callbacks:
+
+```html
+<div id="swap-widget"></div>
+<script src="/embed.js"></script>
+<script>
+  const swap = SwapEmbed.mount("#swap-widget", {
+    fromChain: "ethereum",
+    toChain: "solana",
+    fromToken: "ETH",
+    toToken: "USDC",
+    amount: "1",
+    brandName: "Partner",
+    accent: "#f97316",
+    onReady: () => {},
+    onResize: (height) => {},
+    onQuote: (quote) => {},
+    onTracked: (record) => {},
+  });
+</script>
+```
+
+`baseUrl` defaults to the directory of the loaded `embed.js`, and `parentOrigin`
+defaults to `window.location.origin`. Declarative containers marked with
+`data-swap-embed` plus option attributes (`data-from-chain`,
+`data-brand-name`, `data-accent`, `data-disclaimer="0"`, `data-height`, ...)
+auto-mount on script load; call `SwapEmbed.autoMount(root?)` for dynamic markup.
+The SDK validates `event.origin` and `event.source`, and `mount()` returns
+`{ iframe, element, destroy() }`. `Dockerfile` copies `public/` into the
+standalone runtime so `/embed.js` is available in production.
+
 ## Scripts
 
 - `npm run dev` — development server
@@ -110,6 +144,7 @@ app/             App Router page, /embed page, layout, robots and global styles
 components/      SwapWidget, EmbedWidget, BrandMark, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable), useSwapHistory (polling)
 lib/             typed API client, brand/theme helpers, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
+public/          embed.js partner SDK served at /embed.js
 types/           backend API models
 ```
 

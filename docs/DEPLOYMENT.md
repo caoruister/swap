@@ -44,6 +44,7 @@ curl -fsS https://$SWAP_DOMAIN/robots.txt
 curl -fsS https://$SWAP_DOMAIN/sitemap.xml
 curl -sSI https://$SWAP_DOMAIN/ | grep -Ei 'strict-transport|x-content-type|x-frame-options|referrer-policy|x-powered-by'
 curl -sSI https://$SWAP_DOMAIN/embed | grep -Ei 'strict-transport|x-content-type|content-security-policy|x-frame-options|referrer-policy'
+curl -fsS https://$SWAP_DOMAIN/embed.js | head -n 1   # embed SDK asset served
 curl -sSI https://$SWAP_DOMAIN/metrics | head -n 1   # expect 404
 ```
 
@@ -74,7 +75,7 @@ Before announcing the deployment, run a small real-value swap through the UI:
 7. Repeat for a second provider/route if enabled (LI.FI, Rango, Bungee or Relay) and verify Rango/Bungee/Relay records include `provider_request_id`.
 8. Connect a funded Solana wallet, run a small Jupiter same-chain swap (for example SOL → USDC) and a small LI.FI Solana-source cross-chain swap (for example SOL → Arbitrum USDC); verify the wallet signs the versioned transaction, the Solana RPC confirms it, and Recent swaps shows source/destination tracking with a Solscan link.
 9. If WalletConnect is enabled, repeat a small EVM swap and a small Solana same-chain swap from a mobile wallet via WalletConnect; verify the QR/copy-URI modal, session restore after refresh, and Disconnect.
-10. If white-label embedding is enabled, load `/embed` from an allowed partner origin, confirm only that parent can frame it, and verify `swap:ready`, `swap:quote`, `swap:resize` messages, query presets (`from_chain`, `to_chain`, `from_token`, `to_token`, `amount`) and optional brand/theme params (`brand_name`, `brand_logo`, `accent`, `accent2`, `disclaimer=0`).
+10. If white-label embedding is enabled, test both `/embed` directly from an allowed partner origin and via `/embed.js` (`SwapEmbed.mount` or `data-swap-embed` auto-mount): confirm only that parent can frame it, verify `swap:ready`, `swap:quote`, `swap:resize` messages/callbacks, auto-height resizing, query presets (`from_chain`, `to_chain`, `from_token`, `to_token`, `amount`) and optional brand/theme params (`brand_name`, `brand_logo`, `accent`, `accent2`, `disclaimer=0`).
 11. Verify rate limiting returns `429` with `Retry-After` after the configured threshold from a test client.
 12. Check `/metrics` internally for request counts, 5xx responses, rate-limit count and tracking record count.
 

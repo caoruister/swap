@@ -537,6 +537,58 @@ Supported query parameters (all optional):
 
 Build-time branding for the main site and default embed theme uses `NEXT_PUBLIC_BRAND_NAME`, `NEXT_PUBLIC_BRAND_LOGO`, `NEXT_PUBLIC_BRAND_ACCENT` and `NEXT_PUBLIC_BRAND_ACCENT_2`. Main site pages and `/embed` share the same CSS theme variables (`--brand-accent`, `--brand-accent-2`, accent soft/border/glow variants), so a single brand palette applies consistently.
 
+#### Embed SDK (`embed.js`)
+
+The frontend serves a small zero-dependency script at `/embed.js` that creates the iframe, applies automatic height resizing and forwards widget events:
+
+```html
+<div id="swap-widget"></div>
+<script src="https://swap.example.com/embed.js"></script>
+<script>
+  const swap = SwapEmbed.mount("#swap-widget", {
+    fromChain: "ethereum",
+    toChain: "solana",
+    fromToken: "ETH",
+    toToken: "USDC",
+    amount: "1",
+    title: "Partner Swap",
+    brandName: "Partner",
+    brandLogo: "https://cdn.partner.example/logo.svg",
+    accent: "#f97316",
+    history: false,
+    disclaimer: false,
+    height: 640,
+    onReady: () => console.log("swap widget ready"),
+    onResize: (height) => console.log("widget height", height),
+    onQuote: (quote) => console.log("selected quote", quote),
+    onTracked: (record) => console.log("submitted swap", record),
+  });
+  // swap.destroy() removes the iframe and listeners.
+</script>
+```
+
+The default origin is taken from the `embed.js` script URL (`baseUrl` can override it for CDN/proxy setups). `parentOrigin` defaults to the host page's origin so widget messages are targeted back to the embedding site; the SDK additionally checks both `event.origin` and `event.source` before acting on messages.
+
+For declarative auto-mounting, add `data-swap-embed` and option attributes to a container; the script scans for containers on load and resizes them automatically:
+
+```html
+<div
+  data-swap-embed
+  data-from-chain="ethereum"
+  data-to-chain="solana"
+  data-from-token="ETH"
+  data-to-token="USDC"
+  data-amount="1"
+  data-brand-name="Partner"
+  data-accent="#f97316"
+  data-disclaimer="0"
+  data-height="640"
+></div>
+<script src="https://swap.example.com/embed.js" async></script>
+```
+
+Option names map to the query parameters in camelCase (`fromChain` → `from_chain`, `brandLogo` → `brand_logo`, `brandName` → `brand_name`, `accent2` → `accent2`, `disclaimer` → `disclaimer`, etc.). `SwapEmbed.autoMount(root?)` can be called manually for dynamically inserted containers. The controller returned by `mount` exposes `{ iframe, element, destroy() }`.
+
 The embed posts JSON messages to `window.parent`: `swap:ready` once mounted, `swap:quote` when the selected route changes (the quote summary or `null`), `swap:tracked` after a swap is submitted to tracking, and `swap:resize` with the content height in pixels. The route sends `robots noindex, nofollow` and `robots.txt` disallows `/embed`. Main pages keep `X-Frame-Options: DENY`; `/embed` sets `Content-Security-Policy: frame-ancestors` from the build-time `EMBED_FRAME_ANCESTORS` variable (space-separated origins or `*`; restrict it to trusted partner domains in production).
 
 Local run:
