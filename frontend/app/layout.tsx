@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import "./globals.css";
 import { WalletProvider } from "@/components/WalletProvider";
 import { DEFAULT_BRAND_NAME, DEFAULT_BRAND_STYLE } from "@/lib/brand";
@@ -51,7 +52,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className="dark">
       <body className="antialiased" style={DEFAULT_BRAND_STYLE}>
