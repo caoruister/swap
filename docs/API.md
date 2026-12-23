@@ -279,6 +279,13 @@ Endpoints:
   known status, set `last_error` and add a warning. Orders still awaiting a
   deposit past `expires_at` become `expired`. Unknown ids return `404`.
 
+Built-in SideShift provider (`SWAP_DIRECT_PROVIDERS=sideshift`):
+
+- `SWAP_SIDESHIFT_AFFILIATE_ID` — SideShift account ID used as `affiliateId`.
+- `SWAP_SIDESHIFT_SECRET_KEY` — Ed25519 secret key hex (32-byte seed or 64-byte private key); every request is signed with `x-sideshift-key`, `x-sideshift-timestamp` and `x-sideshift-signature` and forwards the end-user IP in `x-user-ip`.
+- `SWAP_SIDESHIFT_BASE_URL` — defaults to `https://sideshift.ai`; calls `/api/v2/quotes`, `/api/v2/shifts/fixed` and `/api/v2/shifts/{id}`.
+- Fixed-rate quotes/shifts are supported for assets/networks exposed by SideShift (Bitcoin, Ethereum, Arbitrum, Base, Optimism, Polygon, BSC, Avalanche, Solana, Tron and major tokens such as USDT/USDC/DAI/WBTC). Variable-only pairs return the provider error in `warnings` instead of an executable quote.
+
 Provider gateway contract (generic HTTP adapter configured with
 `SWAP_DIRECT_PROVIDERS` and `SWAP_DIRECT_URL_<NAME>` /
 `SWAP_DIRECT_API_KEY_<NAME>`):

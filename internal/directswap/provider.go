@@ -84,6 +84,25 @@ type ProviderOrder struct {
 	Warnings            []string   `json:"warnings,omitempty"`
 }
 
+type userIPContextKey struct{}
+
+// WithUserIP attaches the end-user IP to a request context for providers that
+// require forwarding it upstream (for example SideShift's x-user-ip header).
+func WithUserIP(ctx context.Context, ip string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, userIPContextKey{}, strings.TrimSpace(ip))
+}
+
+func userIPFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	ip, _ := ctx.Value(userIPContextKey{}).(string)
+	return strings.TrimSpace(ip)
+}
+
 // Provider is a direct-transfer exchange provider with a deposit address flow.
 type Provider interface {
 	// Name returns the stable provider identifier.

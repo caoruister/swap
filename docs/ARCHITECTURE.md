@@ -53,7 +53,7 @@ internal/
   alerts/                    anonymous price alert store, condition validation and evaluation
   quotehistory/              sanitized quote snapshot store, provider stats and trend buckets
   routeplan/                 non-atomic route planning (split legs, multi-hop hubs, totals, comparison)
-  directswap/                direct transfer provider adapter, quote normalization and deposit order store
+  directswap/                direct transfer provider adapters (generic HTTP + SideShift), quote normalization and deposit order store
   routing/                   quote ranking strategies (output, speed, risk, steps, fixed rate)
   providerscore/             evidence-based provider credit rating (quote, tracking, ops inputs)
   transaction/               EVM transaction/approval normalization + validation
@@ -318,8 +318,10 @@ rejected during build. Relay's `requestId` is preserved as
 
 19. `POST /v1/direct/quotes`, `POST /v1/direct/orders` and
     `GET /v1/direct/orders?id=...` implement Direct Swap deposit-address orders
-    via `internal/directswap` and the generic HTTP provider adapter configured by
-    `SWAP_DIRECT_PROVIDERS` / `SWAP_DIRECT_URL_<NAME>`. Quotes are fanned out
+    via `internal/directswap`, the generic HTTP provider adapter configured by
+    `SWAP_DIRECT_PROVIDERS` / `SWAP_DIRECT_URL_<NAME>`, and the built-in
+    SideShift fixed-rate provider (`SWAP_SIDESHIFT_AFFILIATE_ID` /
+    `SWAP_SIDESHIFT_SECRET_KEY`, Ed25519 signed requests with `x-user-ip`). Quotes are fanned out
     concurrently, normalized with `custodial: true` and risk flags
     (`third_party_custody`, `non_atomic`, KYC/floating-rate flags) and sorted by
     output. Order creation re-quotes, validates min/max limits, calls the

@@ -96,6 +96,20 @@ func newDirectSwapRegistryFromEnv() *directswap.Registry {
 	timeout := directProviderTimeoutFromEnv()
 	providers := make([]directswap.Provider, 0, len(names))
 	for _, name := range names {
+		if name == "sideshift" {
+			provider, err := directswap.NewSideShiftProvider(directswap.SideShiftConfig{
+				BaseURL:     strings.TrimSpace(os.Getenv("SWAP_SIDESHIFT_BASE_URL")),
+				AffiliateID: strings.TrimSpace(os.Getenv("SWAP_SIDESHIFT_AFFILIATE_ID")),
+				SecretKey:   strings.TrimSpace(os.Getenv("SWAP_SIDESHIFT_SECRET_KEY")),
+				Timeout:     timeout,
+			})
+			if err != nil {
+				log.Printf("direct provider %s skipped: %v", name, err)
+				continue
+			}
+			providers = append(providers, provider)
+			continue
+		}
 		key := directEnvKey(name)
 		baseURL := strings.TrimSpace(os.Getenv("SWAP_DIRECT_URL_" + key))
 		if baseURL == "" {
@@ -313,7 +327,7 @@ func directAllowedProviders() ([]directswap.Provider, []string) {
 func directQuotesHandler(w http.ResponseWriter, r *http.Request) {
 	reqID := newRequestID()
 	w.Header().Set("X-Request-Id", reqID)
-	ctx := withRequestID(r.Context(), reqID)
+	ctx := directswap.WithUserIP(withRequestID(r.Context(), reqID), clientIP(r))
 
 	if r.Method != http.MethodPost {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -363,7 +377,7 @@ func directQuotesHandler(w http.ResponseWriter, r *http.Request) {
 func directOrdersHandler(w http.ResponseWriter, r *http.Request) {
 	reqID := newRequestID()
 	w.Header().Set("X-Request-Id", reqID)
-	ctx := withRequestID(r.Context(), reqID)
+	ctx := directswap.WithUserIP(withRequestID(r.Context(), reqID), clientIP(r))
 
 	switch r.Method {
 	case http.MethodPost:
@@ -495,6 +509,7 @@ func directOrderCreateHandler(w http.ResponseWriter, r *http.Request, ctx contex
 }
 
 func directOrderGetHandler(w http.ResponseWriter, r *http.Request, ctx context.Context, reqID string) {
+	ctx = directswap.WithUserIP(ctx, clientIP(r))
 	id := strings.TrimSpace(r.URL.Query().Get("id"))
 	if id == "" {
 		writeJSONError(w, http.StatusBadRequest, "id query parameter is required")

@@ -13,7 +13,7 @@
 
 	handle_path /api/* {
 		reverse_proxy api:8081 {
-			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
 			header_up X-Real-IP {remote_host}
 		}
 	}

@@ -513,3 +513,26 @@ func TestParseDirectProviderNamesAndRegistryFromEnv(t *testing.T) {
 		t.Fatalf("config direct providers = %+v", cfg)
 	}
 }
+
+func TestNewDirectSwapRegistryFromEnvRegistersSideShift(t *testing.T) {
+	t.Setenv("SWAP_DIRECT_PROVIDERS", "sideshift")
+	t.Setenv("SWAP_SIDESHIFT_AFFILIATE_ID", "aff-test")
+	t.Setenv("SWAP_SIDESHIFT_SECRET_KEY", strings.Repeat("0", 64))
+	registry := newDirectSwapRegistryFromEnv()
+	if !registry.HasProviders() {
+		t.Fatal("expected sideshift provider to be registered")
+	}
+	names := registry.Names()
+	if len(names) != 1 || names[0] != "sideshift" {
+		t.Fatalf("names = %v", names)
+	}
+	if _, ok := registry.Get("sideshift"); !ok {
+		t.Fatal("missing sideshift provider")
+	}
+
+	t.Setenv("SWAP_SIDESHIFT_SECRET_KEY", "")
+	registry = newDirectSwapRegistryFromEnv()
+	if registry.HasProviders() {
+		t.Fatalf("provider without secret should be skipped, names=%v", registry.Names())
+	}
+}
