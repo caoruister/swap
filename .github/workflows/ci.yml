@@ -132,3 +132,6 @@ jobs:
 
       - name: Validate backup script syntax
         run: bash -n scripts/backup.sh
+
+      - name: Validate healthcheck script syntax
+        run: bash -n scripts/healthcheck.sh

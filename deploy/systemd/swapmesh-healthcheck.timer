@@ -1,0 +1,10 @@
+[Unit]
+Description=SwapMesh health check every 2 minutes
+
+[Timer]
+OnCalendar=*:0/2
+AccuracySec=15s
+RandomizedDelaySec=15
+
+[Install]
+WantedBy=timers.target
