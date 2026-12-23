@@ -165,6 +165,7 @@ export default function ExecuteSwap({
         recipient: trimmedRecipient,
       });
       setBuildRisk(built.risk ?? null);
+      let approvalTxHash = "";
       let swapTxHash = "";
 
       if (isSolanaSource) {
@@ -212,7 +213,7 @@ export default function ExecuteSwap({
 
         if (built.approval?.transaction) {
           setStep("approving");
-          const approvalTxHash = await wallet.sendTransaction(
+          approvalTxHash = await wallet.sendTransaction(
             toWalletTx(built.approval.transaction, sourceAddress),
           );
           setApprovalHash(approvalTxHash);
@@ -240,7 +241,7 @@ export default function ExecuteSwap({
         const record = await trackSwap({
           provider: built.provider || quote.provider,
           tx_hash: swapTxHash,
-          approval_tx_hash: approvalHash || undefined,
+          approval_tx_hash: approvalTxHash || undefined,
           provider_request_id: built.provider_request_id,
           bridge: built.bridge,
           sender: sourceAddress,

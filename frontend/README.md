@@ -162,8 +162,10 @@ read-only.
 ## E2E tests
 
 `e2e/` contains Playwright tests for the home quote comparison, `/embed`
-presets/branding, cross-origin `embed.js` SDK mounting/callbacks and `/admin`
-API key management. Tests use a deterministic local quote stub
+presets/branding, cross-origin `embed.js` SDK mounting/callbacks, `/admin` API
+key management, and EVM wallet execution (ERC20 approval, chain switch,
+transaction submission and history tracking using an injected mock wallet plus
+LI.FI quote/build/status stubs). Tests use a deterministic local stub
 (`e2e/support/quote-stub.mjs`), start the Go API with test keys/admin token and
 serve the built Next.js app on port `3100` (Playwright reuses existing servers
 outside CI).

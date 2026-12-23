@@ -106,6 +106,121 @@ function quoteResponse(body) {
   };
 }
 
+
+const ETH_USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
+const ARB_USDC = "0xaf88d065e77c8cC2239327C5EDb3A432268e5831";
+const NATIVE_EVM = "0x0000000000000000000000000000000000000000";
+const MOCK_SWAP_TO = "0x3333333333333333333333333333333333333333";
+const MOCK_APPROVAL_SPENDER = "0x2222222222222222222222222222222222222222";
+
+function lifiToken(address, symbol, decimals, chainId, name) {
+  return { address, symbol, decimals, chainId, name, coinKey: symbol };
+}
+
+function lifiQuote(url) {
+  const fromChain = Number(url.searchParams.get("fromChain") || "1");
+  const toChain = Number(url.searchParams.get("toChain") || "42161");
+  const fromToken = url.searchParams.get("fromToken") || NATIVE_EVM;
+  const toToken = url.searchParams.get("toToken") || ARB_USDC;
+  const fromAmount = url.searchParams.get("fromAmount") || "100000000";
+  const fromAddress = url.searchParams.get("fromAddress") || "0x1111111111111111111111111111111111111111";
+  const toAddress = url.searchParams.get("toAddress") || fromAddress;
+  const native = fromToken.toLowerCase() === NATIVE_EVM;
+  const toAmount = fromAmount;
+  const toAmountMin = ((BigInt(toAmount) * 995n) / 1000n).toString();
+  const numericAmount = Number(fromAmount);
+  const usd = Number.isFinite(numericAmount) ? (numericAmount / 1e6).toFixed(2) : "0.00";
+  const quoteId = `e2e-quote-${fromChain}-${toChain}-${fromAmount}`;
+  return {
+    id: quoteId,
+    type: "lifi",
+    tool: "e2e-bridge",
+    toolDetails: { key: "e2e-bridge", name: "E2E Bridge", logoURI: "" },
+    action: {
+      fromChainId: fromChain,
+      toChainId: toChain,
+      fromToken: lifiToken(fromToken, "USDC", 6, fromChain, "USD Coin"),
+      toToken: lifiToken(toToken, "USDC", 6, toChain, "USD Coin"),
+      fromAmount,
+      fromAddress,
+      toAddress,
+      slippage: 0.005,
+    },
+    estimate: {
+      tool: "e2e-bridge",
+      fromAmount,
+      fromAmountUSD: usd,
+      toAmount,
+      toAmountMin,
+      toAmountUSD: usd,
+      approvalAddress: native ? "" : MOCK_APPROVAL_SPENDER,
+      executionDuration: 30,
+      feeCosts: [
+        {
+          name: "Bridge fee",
+          amount: "0",
+          amountUSD: "0.10",
+          included: true,
+          token: lifiToken(toToken, "USDC", 6, toChain, "USD Coin"),
+        },
+      ],
+      gasCosts: [
+        {
+          type: "SEND",
+          estimate: "21000",
+          amount: "0",
+          amountUSD: "0.05",
+          token: lifiToken(NATIVE_EVM, "ETH", 18, fromChain, "Ether"),
+        },
+      ],
+    },
+    includedSteps: [],
+    transactionRequest: {
+      from: fromAddress,
+      to: MOCK_SWAP_TO,
+      data: "0x12345678",
+      value: native ? `0x${BigInt(fromAmount).toString(16)}` : "0x0",
+      chainId: fromChain,
+      gasLimit: "0x5208",
+      gasPrice: "0x3b9aca00",
+      maxFeePerGas: "0x77359400",
+      maxPriorityFeePerGas: "0x3b9aca00",
+    },
+    transactionId: quoteId,
+  };
+}
+
+function lifiStatus(url) {
+  const txHash = url.searchParams.get("txHash") || `0x${"1".repeat(64)}`;
+  const receivingHash = `0x${"2".repeat(64)}`;
+  return {
+    status: "DONE",
+    substatus: "COMPLETED",
+    substatusMessage: "E2E bridge transfer completed",
+    tool: "e2e-bridge",
+    transactionId: "e2e-tx-1",
+    fromAddress: "0x1111111111111111111111111111111111111111",
+    toAddress: "0x1111111111111111111111111111111111111111",
+    lifiExplorerLink: `https://scan.li.fi/tx/${txHash}`,
+    sending: {
+      txHash,
+      txLink: `https://etherscan.io/tx/${txHash}`,
+      amount: "100000000",
+      token: lifiToken(ETH_USDC, "USDC", 6, 1, "USD Coin"),
+      chainId: 1,
+      timestamp: 1700000000,
+    },
+    receiving: {
+      txHash: receivingHash,
+      txLink: `https://arbiscan.io/tx/${receivingHash}`,
+      amount: "99500000",
+      token: lifiToken(ARB_USDC, "USDC", 6, 42161, "USD Coin"),
+      chainId: 42161,
+      timestamp: 1700000030,
+    },
+  };
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url ?? "/", hostOrigin);
   if (req.method === "GET" && url.pathname === "/health") {
@@ -115,6 +230,14 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/host.html") {
     sendHtml(res, hostPage());
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/lifi/v1/quote") {
+    sendJson(res, 200, lifiQuote(url));
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/lifi/v1/status") {
+    sendJson(res, 200, lifiStatus(url));
     return;
   }
   if (req.method === "POST" && url.pathname === "/quote") {

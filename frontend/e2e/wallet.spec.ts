@@ -1,0 +1,162 @@
+import { expect, test } from "@playwright/test";
+import type { Eip1193Provider } from "../lib/wallet";
+
+interface MockSentTx extends Record<string, string> {
+  hash: string;
+}
+
+declare global {
+  interface Window {
+    __mockWallet: {
+      sentTxs: MockSentTx[];
+      switchCalls: string[];
+      getChainId: () => string;
+    };
+  }
+}
+
+const MOCK_ADDRESS = "0x1111111111111111111111111111111111111111";
+
+function installMockWallet(address: string) {
+  let chainId = "0x2105";
+  let nonce = 0;
+  const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+
+  const emit = (event: string, ...args: unknown[]) => {
+    for (const handler of listeners.get(event) ?? []) {
+      handler(...args);
+    }
+  };
+
+  window.__mockWallet = {
+    sentTxs: [],
+    switchCalls: [],
+    getChainId: () => chainId,
+  };
+
+  const provider: Eip1193Provider = {
+    request: async ({ method, params }) => {
+      if (method === "eth_requestAccounts" || method === "eth_accounts") {
+        return [address];
+      }
+      if (method === "eth_chainId") {
+        return chainId;
+      }
+      if (method === "wallet_switchEthereumChain") {
+        const first = Array.isArray(params) ? params[0] : undefined;
+        const requested =
+          typeof first === "object" && first !== null && "chainId" in first
+            ? String((first as { chainId?: unknown }).chainId ?? "")
+            : "";
+        window.__mockWallet.switchCalls.push(requested);
+        chainId = requested;
+        emit("chainChanged", requested);
+        return null;
+      }
+      if (method === "eth_sendTransaction") {
+        const first = Array.isArray(params) ? params[0] : undefined;
+        const tx =
+          typeof first === "object" && first !== null
+            ? (first as Record<string, string>)
+            : {};
+        nonce += 1;
+        const hash = `0x${nonce.toString(16).padStart(64, "0")}`;
+        window.__mockWallet.sentTxs.push({ hash, ...tx });
+        return hash;
+      }
+      if (method === "eth_getTransactionReceipt") {
+        const hash = Array.isArray(params) ? String(params[0] ?? "") : "";
+        return {
+          status: "0x1",
+          transactionHash: hash,
+          blockNumber: "0x1",
+        };
+      }
+      throw new Error(`Unsupported mock wallet method: ${method}`);
+    },
+    on: (event, handler) => {
+      const handlers = listeners.get(event) ?? new Set<(...args: unknown[]) => void>();
+      handlers.add(handler);
+      listeners.set(event, handlers);
+    },
+    removeListener: (event, handler) => {
+      listeners.get(event)?.delete(handler);
+    },
+  };
+
+  window.ethereum = provider;
+}
+
+test("wallet execution approves, switches network, submits and tracks history", async ({
+  page,
+  request,
+}) => {
+  await page.addInitScript(installMockWallet, MOCK_ADDRESS);
+  const response = await page.goto("/");
+  expect(response?.status()).toBe(200);
+
+  await page.getByRole("button", { name: "You receive network" }).click();
+  await page.getByRole("option", { name: /Arbitrum/ }).click();
+  await expect(page.getByRole("button", { name: "You receive network" })).toContainText(
+    "Arbitrum",
+  );
+
+  await page.getByRole("button", { name: "You send token" }).click();
+  await page.getByRole("option", { name: /^USDC\b/ }).click();
+  await expect(page.getByRole("button", { name: "You send token" })).toContainText("USDC");
+  await expect(page.getByRole("button", { name: "You receive token" })).toContainText("USDC");
+
+  await page.getByLabel("You send amount").fill("100");
+  await expect(page.getByText("1 route", { exact: true })).toBeVisible({ timeout: 15_000 });
+
+  const routeButton = page.getByRole("button", { name: /LI\.FI/ });
+  await expect(routeButton).toBeVisible();
+  await expect(routeButton).toContainText("100");
+
+  await page.getByRole("button", { name: "Connect Wallet to Execute" }).click();
+  await expect(page.getByText("Wallet connected")).toBeVisible();
+  const executeButton = page.getByRole("button", { name: "Execute Swap" });
+  await expect(executeButton).toBeEnabled();
+  await executeButton.click();
+
+  await expect(page.getByText(/Source transaction confirmed/)).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible({
+    timeout: 10_000,
+  });
+
+  const wallet = await page.evaluate(() => ({
+    sentTxs: window.__mockWallet.sentTxs,
+    switchCalls: window.__mockWallet.switchCalls,
+    chainId: window.__mockWallet.getChainId(),
+  }));
+  expect(wallet.chainId).toBe("0x1");
+  expect(wallet.switchCalls).toContain("0x1");
+  expect(wallet.sentTxs).toHaveLength(2);
+
+  const [approvalTx, swapTx] = wallet.sentTxs;
+  expect(approvalTx.to.toLowerCase()).toBe("0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48");
+  expect(approvalTx.data?.startsWith("0x095ea7b3")).toBe(true);
+  expect(swapTx.to.toLowerCase()).toBe("0x3333333333333333333333333333333333333333");
+  expect(swapTx.data).toBe("0x12345678");
+  expect(swapTx.value).toBe("0x0");
+
+  const historyResponse = await request.get(
+    `/api/v1/swap/history?address=${MOCK_ADDRESS}&limit=5`,
+  );
+  expect(historyResponse.status()).toBe(200);
+  const history = (await historyResponse.json()) as {
+    swaps: Array<{
+      tx_hash: string;
+      approval_tx_hash?: string;
+      status: string;
+      provider: string;
+    }>;
+  };
+  const record = history.swaps.find((swap) => swap.tx_hash === swapTx.hash);
+  expect(record).toBeTruthy();
+  expect(record?.provider).toBe("lifi");
+  expect(record?.status).toBe("done");
+  expect(record?.approval_tx_hash).toBe(approvalTx.hash);
+});
