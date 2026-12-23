@@ -3,6 +3,7 @@
 import type { Chain, Quote, QuoteResponse } from "@/types/api";
 import {
   formatAmount,
+  formatCountdown,
   formatEta,
   formatUsd,
   providerLabel,
@@ -10,6 +11,7 @@ import {
   riskLabel,
   stepTypeLabel,
 } from "@/lib/format";
+import { useQuoteExpiry } from "@/hooks/useQuoteExpiry";
 import { ArrowRightIcon, RouteIcon } from "@/components/icons";
 import TokenIcon from "@/components/TokenIcon";
 
@@ -155,6 +157,7 @@ export default function QuotePanel({
   const selectedQuoteWarnings = (selectedQuote?.warnings ?? []).filter(
     (warning) => !responseWarnings.includes(warning),
   );
+  const quoteExpiry = useQuoteExpiry(selectedQuote?.expires_at);
 
   return (
     <section className="min-w-0 rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
@@ -282,6 +285,16 @@ export default function QuotePanel({
             ) : null}
             <DetailRow label="Total fees" value={totalFeeLabel(selectedQuote)} />
             <DetailRow label="Estimated time" value={formatEta(selectedQuote.eta_seconds)} />
+            {quoteExpiry.secondsRemaining !== null ? (
+              <DetailRow
+                label="Quote expires"
+                value={
+                  quoteExpiry.expired
+                    ? "Expired"
+                    : `in ${formatCountdown(quoteExpiry.secondsRemaining)}`
+                }
+              />
+            ) : null}
             {selectedQuote.price_impact ? (
               <DetailRow label="Price impact" value={selectedQuote.price_impact} />
             ) : null}

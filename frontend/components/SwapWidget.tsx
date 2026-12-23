@@ -480,6 +480,7 @@ export default function SwapWidget({
               fromChain={fromChain}
               toChain={toChain}
               recipient={quoteRecipient}
+              onRefresh={refresh}
               onTracked={(record) => {
                 history.addRecord(record);
                 onTracked?.(record);

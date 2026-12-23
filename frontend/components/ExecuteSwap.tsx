@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useQuoteExpiry } from "@/hooks/useQuoteExpiry";
 import { useWallet } from "@/components/WalletProvider";
 import { buildSwap, trackSwap } from "@/lib/api";
 import { formatAmount, riskLabel } from "@/lib/format";
@@ -69,6 +70,7 @@ interface ExecuteSwapProps {
   fromChain: Chain;
   toChain: Chain;
   recipient: string;
+  onRefresh?: () => void;
   onTracked?: (record: SwapRecord) => void;
 }
 
@@ -78,9 +80,11 @@ export default function ExecuteSwap({
   fromChain,
   toChain,
   recipient,
+  onRefresh,
   onTracked,
 }: ExecuteSwapProps) {
   const wallet = useWallet();
+  const quoteExpiry = useQuoteExpiry(quote.expires_at);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<BuildStep>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -131,6 +135,10 @@ export default function ExecuteSwap({
           ? "Jupiter execution requires a Solana same-chain route"
           : "Wallet execution currently supports EVM and Solana source chains",
       );
+      return;
+    }
+    if (quoteExpiry.expired) {
+      setError("This quote has expired. Refresh quotes before executing.");
       return;
     }
     const trimmedRecipient =
@@ -305,7 +313,13 @@ export default function ExecuteSwap({
       <button
         type="button"
         onClick={handleClick}
-        disabled={busy || !quote.executable || !providerSupported || !sourceSupported}
+        disabled={
+          busy ||
+          (quoteExpiry.expired && Boolean(sourceAddress)) ||
+          !quote.executable ||
+          !providerSupported ||
+          !sourceSupported
+        }
         className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-4 py-3 text-sm font-semibold text-[var(--brand-accent)] transition hover:bg-[var(--brand-accent-soft-strong)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] disabled:cursor-not-allowed disabled:opacity-50"
       >
         {busy ? (
@@ -337,9 +351,26 @@ export default function ExecuteSwap({
           {isJupiterSwap
             ? "Jupiter execution requires a Solana same-chain route."
             : isSolanaSource
-              ? "Solana cross-chain execution is currently available through LI.FI only."
+              ? "Solana cross-chain execution is currently available through LI.FI and Bungee."
               : "Wallet execution currently supports EVM and Solana source chains."}
         </p>
+      ) : null}
+      {quoteExpiry.expired && !busy && step !== "success" ? (
+        <div
+          role="alert"
+          className="mt-3 flex items-start justify-between gap-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.08] px-3 py-2 text-xs leading-relaxed text-amber-200"
+        >
+          <span>This quote has expired. Refresh quotes for updated rates before executing.</span>
+          {onRefresh ? (
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="shrink-0 rounded-lg border border-amber-300/30 px-2 py-1 text-[11px] font-medium text-amber-100 transition hover:bg-amber-400/10"
+            >
+              Refresh quotes
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {providerSupported && sourceSupported && !recipient.trim() ? (
         <p className="mt-2 text-[11px] text-amber-300/80">

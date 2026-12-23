@@ -493,7 +493,7 @@ Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIF
 
 ## Web Frontend (Next.js)
 
-The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), optional WalletConnect v2 / mobile wallet connection for EVM and Solana, non-custodial transaction execution for cross-chain quotes (LI.FI, Rango, Bungee and Relay, including Solana-source LI.FI/Bungee routes) and Jupiter Solana same-chain swaps, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
+The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, quote expiry countdowns that block execution until quotes are refreshed, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), optional WalletConnect v2 / mobile wallet connection for EVM and Solana, non-custodial transaction execution for cross-chain quotes (LI.FI, Rango, Bungee and Relay, including Solana-source LI.FI/Bungee routes) and Jupiter Solana same-chain swaps, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
 
 An admin console is available at `/admin` for deployments with `SWAP_ADMIN_TOKEN` configured: enter the token (kept only in the tab's memory) to list environment and managed API keys, create keys with one-time plaintext reveal, revoke managed keys, and inspect all-time or `YYYY-MM` usage counters.
 
@@ -649,7 +649,7 @@ See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for DNS/TLS setup, mainnet small-
 
 - Go: `gofmt` check for `cmd/httpapi` and `internal`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`
 - Frontend: `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build`
-- E2E: Playwright tests against deterministic quote/LI.FI/Bungee/Jupiter/RPC stubs, mock API/admin token, injected EVM/Phantom wallets and built Next.js app (home quote comparison, `/embed` presets/branding, cross-origin `embed.js` SDK, `/admin` key lifecycle/usage, EVM approval + network switch + swap submission, and Solana Jupiter same-chain, LI.FI cross-chain and Bungee `svm_instructions` compilation/signing/confirmation/tracking)
+- E2E: Playwright tests against deterministic quote/LI.FI/Bungee/Jupiter/RPC stubs, mock API/admin token, injected EVM/Phantom wallets and built Next.js app (home quote comparison, `/embed` presets/branding, cross-origin `embed.js` SDK, `/admin` key lifecycle/usage, EVM approval + network switch + swap submission, expired-quote blocking and refresh, and Solana Jupiter same-chain, LI.FI cross-chain and Bungee `svm_instructions` compilation/signing/confirmation/tracking)
 - Docker: `docker compose config -q`
 
 ## Storage

@@ -145,10 +145,12 @@ rejected during build. Relay's `requestId` is preserved as
    Solana chain/addresses, base64 payload size and block-height integer) and
    attaches a merged risk assessment (slippage, price impact, missing min output,
    long ETA, placeholder/mock flags). Malformed provider transactions return 502.
-7. In the Web UI, the active EVM provider (injected EIP-1193 or WalletConnect
-   v2) switches to the source chain, sends and confirms the approval transaction
-   when present, then sends the swap transaction. For Solana-source routes
-   (Jupiter same-chain and LI.FI cross-chain), an injected Solana wallet
+7. In the Web UI, selected quotes display a live expiry countdown and block
+   execution once expired until quotes are refreshed. The active EVM provider
+   (injected EIP-1193 or WalletConnect v2) switches to the source chain, sends
+   and confirms the approval transaction when present, then sends the swap
+   transaction. For Solana-source routes (Jupiter same-chain, LI.FI/Bungee
+   cross-chain), an injected Solana wallet
    (`window.phantom.solana`/`window.solana`) or a WalletConnect v2 Solana
    session deserializes the versioned transaction, signs and broadcasts it
    (`solana_signAndSendTransaction`, falling back to `solana_signTransaction` +
@@ -253,9 +255,10 @@ rejected during build. Relay's `requestId` is preserved as
 - `.github/workflows/ci.yml` runs Go formatting/vet/tests/build, frontend
   typecheck/lint/build, Playwright E2E tests against deterministic quote/LI.FI/
   Bungee/Jupiter/RPC stubs and injected EVM/Phantom wallets (home, `/embed`, SDK,
-  `/admin`, EVM approval + network switch + swap submission + tracking, Solana
-  Jupiter same-chain, LI.FI cross-chain and Bungee `svm_instructions`
-  compilation/signing/confirmation/tracking) and `docker compose config -q`.
+  `/admin`, EVM approval + network switch + swap submission + tracking,
+  expired-quote blocking/refresh, Solana Jupiter same-chain, LI.FI cross-chain
+  and Bungee `svm_instructions` compilation/signing/confirmation/tracking) and
+  `docker compose config -q`.
 - API documentation: `frontend/public/openapi.yaml` is the OpenAPI 3.1 contract
   served at `/openapi.yaml`; `docs/API.md` is the integrator guide covering auth,
   quotes, builds, tracking, usage and admin key lifecycle.

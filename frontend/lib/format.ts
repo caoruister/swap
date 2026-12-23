@@ -35,6 +35,14 @@ export function formatUsd(value: string | number | null | undefined): string {
   });
 }
 
+export function formatCountdown(seconds: number): string {
+  if (seconds <= 0) return "0s";
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest > 0 ? `${minutes}m ${rest}s` : `${minutes}m`;
+}
+
 export function formatEta(seconds: number | null | undefined): string {
   if (!seconds || seconds <= 0) {
     return "—";

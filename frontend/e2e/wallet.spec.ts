@@ -160,3 +160,55 @@ test("wallet execution approves, switches network, submits and tracks history", 
   expect(record?.status).toBe("done");
   expect(record?.approval_tx_hash).toBe(approvalTx.hash);
 });
+
+test("expired quote blocks execution until quotes are refreshed", async ({ page }) => {
+  let quoteExpired = true;
+  await page.route("**/api/v1/quotes", async (route) => {
+    const response = await route.fetch();
+    const payload = (await response.json()) as {
+      quotes?: Array<Record<string, unknown>>;
+    };
+    if (quoteExpired && payload.quotes) {
+      payload.quotes = payload.quotes.map((quote) => ({
+        ...quote,
+        expires_at: new Date(Date.now() - 5_000).toISOString(),
+      }));
+    }
+    await route.fulfill({ response, json: payload });
+  });
+
+  await page.addInitScript(installMockWallet, MOCK_ADDRESS);
+  await page.goto("/");
+  await page.getByRole("button", { name: "You receive network" }).click();
+  await page.getByRole("option", { name: /Arbitrum/ }).click();
+  await expect(page.getByRole("button", { name: "You receive network" })).toContainText(
+    "Arbitrum",
+  );
+
+  await page.getByRole("button", { name: "You send token" }).click();
+  await page.getByRole("option", { name: /^USDC\b/ }).click();
+  await expect(page.getByRole("button", { name: "You send token" })).toContainText("USDC");
+
+  await page.getByLabel("You send amount").fill("100");
+  await expect(page.getByText("1 route", { exact: true })).toBeVisible({ timeout: 15_000 });
+  const routeButton = page.getByRole("button", { name: /LI\.FI/ });
+  await expect(routeButton).toBeVisible();
+  await routeButton.click();
+
+  await page.getByRole("button", { name: "Connect Wallet to Execute" }).click();
+  await expect(page.getByText("Wallet connected")).toBeVisible();
+
+  const executeButton = page.getByRole("button", { name: "Execute Swap" });
+  await expect(executeButton).toBeDisabled();
+  await expect(page.getByText(/This quote has expired/)).toBeVisible();
+  await expect(page.getByText("Expired", { exact: true })).toBeVisible();
+
+  quoteExpired = false;
+  await page.getByRole("button", { name: "Refresh quotes" }).click();
+  await expect(executeButton).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByText("Quote expires")).toBeVisible();
+  await expect(page.getByText(/This quote has expired/)).toHaveCount(0);
+
+  const sentTxs = await page.evaluate(() => window.__mockWallet.sentTxs);
+  expect(sentTxs).toHaveLength(0);
+});
