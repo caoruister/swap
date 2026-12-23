@@ -155,7 +155,7 @@ func TestSideShiftProviderValidationAndErrors(t *testing.T) {
 	server := testSideShiftServer(t, pub, func(w http.ResponseWriter, r *http.Request, _ []byte) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"error":{"message":"Only variable orders can be created for this settle method","code":"BAD_USER_INPUT"}}`))
+		_, _ = w.Write([]byte(`{"error":{"message":"Invalid coin","code":"BAD_USER_INPUT"}}`))
 	})
 	defer server.Close()
 	provider, err := NewSideShiftProvider(SideShiftConfig{BaseURL: server.URL, AffiliateID: "aff", SecretKey: hex.EncodeToString(priv.Seed())})
@@ -167,7 +167,7 @@ func TestSideShiftProviderValidationAndErrors(t *testing.T) {
 		FromToken: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t", ToToken: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
 		FromSymbol: "USDT", ToSymbol: "USDC", Amount: "100",
 	})
-	if err == nil || !strings.Contains(err.Error(), "Only variable orders") || !strings.Contains(err.Error(), "BAD_USER_INPUT") {
+	if err == nil || !strings.Contains(err.Error(), "Invalid coin") || !strings.Contains(err.Error(), "BAD_USER_INPUT") {
 		t.Fatalf("error = %v", err)
 	}
 	if _, err := provider.Quote(context.Background(), QuoteRequest{FromChainID: "unknown", FromSymbol: "BTC", Amount: "1"}); err == nil {
@@ -193,6 +193,101 @@ func TestSideShiftStatusMapping(t *testing.T) {
 	for raw, want := range cases {
 		if got := sideShiftOrderStatus(raw); got != want {
 			t.Errorf("sideShiftOrderStatus(%q) = %q want %q", raw, got, want)
+		}
+	}
+}
+
+func TestSideShiftProviderVariableFallback(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	var variableBody sideShiftVariableOrderRequest
+	server := testSideShiftServer(t, pub, func(w http.ResponseWriter, r *http.Request, body []byte) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/quotes":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"Only variable orders can be created for this settle method","code":"BAD_USER_INPUT"}}`))
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v2/pair/"):
+			if r.URL.RawQuery != "amount=100" {
+				t.Fatalf("pair query = %q", r.URL.RawQuery)
+			}
+			_, _ = w.Write([]byte(`{"min":"10","max":"10000","rate":"0.98","depositCoin":"USDT","settleCoin":"USDC","depositNetwork":"tron","settleNetwork":"solana"}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/shifts/variable":
+			if err := json.Unmarshal(body, &variableBody); err != nil {
+				t.Fatalf("decode variable order: %v", err)
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"var-shift-1","createdAt":"2026-12-23T18:00:05Z","type":"variable","depositCoin":"USDT","settleCoin":"USDC","depositNetwork":"tron","settleNetwork":"solana","depositAddress":"TDeposit","settleAddress":"11111111111111111111111111111111","status":"waiting","averageShiftSeconds":"45.8","expiresAt":"2026-12-30T18:00:05Z"}`))
+		default:
+			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+	})
+	defer server.Close()
+
+	provider, err := NewSideShiftProvider(SideShiftConfig{BaseURL: server.URL, AffiliateID: "aff-1", SecretKey: hex.EncodeToString(priv.Seed())})
+	if err != nil {
+		t.Fatalf("NewSideShiftProvider: %v", err)
+	}
+	req := QuoteRequest{
+		FromChainID: "tron:728126428", ToChainID: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+		FromToken: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t", ToToken: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+		FromSymbol: "USDT", ToSymbol: "USDC", Amount: "100",
+		Recipient: "11111111111111111111111111111111", RefundTo: "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
+	}
+	quote, err := provider.Quote(context.Background(), req)
+	if err != nil {
+		t.Fatalf("variable Quote: %v", err)
+	}
+	if quote.Fixed || quote.QuoteID != "" || quote.AmountOut != "98" || quote.MinAmount != "10" || quote.MaxAmount != "10000" || len(quote.Warnings) == 0 {
+		t.Fatalf("variable quote = %+v", quote)
+	}
+	if !strings.Contains(quote.Warnings[0], "variable-rate") {
+		t.Fatalf("variable warnings = %v", quote.Warnings)
+	}
+
+	order, err := provider.CreateOrder(context.Background(), ProviderOrderRequest{
+		QuoteID:     quote.QuoteID,
+		FromChainID: req.FromChainID, ToChainID: req.ToChainID,
+		FromToken: req.FromToken, ToToken: req.ToToken,
+		FromSymbol: req.FromSymbol, ToSymbol: req.ToSymbol,
+		Amount: req.Amount, Recipient: req.Recipient, RefundTo: req.RefundTo,
+	})
+	if err != nil {
+		t.Fatalf("variable CreateOrder: %v", err)
+	}
+	if variableBody.AffiliateID != "aff-1" || variableBody.DepositNetwork != "tron" || variableBody.SettleNetwork != "solana" || variableBody.SettleAddress != "11111111111111111111111111111111" || variableBody.RefundAddress != "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb" {
+		t.Fatalf("variable order request = %+v", variableBody)
+	}
+	if variableBody.DepositCoin != "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t" || variableBody.SettleCoin != "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" {
+		t.Fatalf("variable order coins = %+v", variableBody)
+	}
+	if order.ProviderOrderID != "var-shift-1" || order.Status != StatusAwaitingDeposit || order.DepositAddress != "TDeposit" || order.ETA != 46 {
+		t.Fatalf("variable order = %+v", order)
+	}
+	if len(order.Warnings) == 0 || !strings.Contains(order.Warnings[0], "variable-rate shift") {
+		t.Fatalf("variable order warnings = %v", order.Warnings)
+	}
+}
+
+func TestMultiplyDecimalStrings(t *testing.T) {
+	cases := []struct {
+		a, b, want string
+	}{
+		{"0.1", "0.98", "0.098"},
+		{"100", "0.0000204287", "0.00204287"},
+		{"1", "1", "1"},
+	}
+	for _, tc := range cases {
+		got, err := multiplyDecimalStrings(tc.a, tc.b)
+		if err != nil || got != tc.want {
+			t.Errorf("multiplyDecimalStrings(%q, %q) = (%q, %v) want %q", tc.a, tc.b, got, err, tc.want)
+		}
+	}
+	for _, pair := range [][2]string{{"0", "1"}, {"-1", "2"}, {"abc", "1"}} {
+		if _, err := multiplyDecimalStrings(pair[0], pair[1]); err == nil {
+			t.Errorf("multiplyDecimalStrings(%q, %q) expected error", pair[0], pair[1])
 		}
 	}
 }

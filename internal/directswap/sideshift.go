@@ -6,9 +6,11 @@ import (
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -146,6 +148,26 @@ type sideShiftQuoteResponse struct {
 	AffiliateID    string `json:"affiliateId"`
 }
 
+type sideShiftPairResponse struct {
+	Min            string `json:"min"`
+	Max            string `json:"max"`
+	Rate           string `json:"rate"`
+	DepositCoin    string `json:"depositCoin"`
+	SettleCoin     string `json:"settleCoin"`
+	DepositNetwork string `json:"depositNetwork"`
+	SettleNetwork  string `json:"settleNetwork"`
+}
+
+type sideShiftVariableOrderRequest struct {
+	AffiliateID    string `json:"affiliateId"`
+	DepositCoin    string `json:"depositCoin"`
+	DepositNetwork string `json:"depositNetwork"`
+	SettleCoin     string `json:"settleCoin"`
+	SettleNetwork  string `json:"settleNetwork"`
+	SettleAddress  string `json:"settleAddress"`
+	RefundAddress  string `json:"refundAddress,omitempty"`
+}
+
 type sideShiftOrderRequest struct {
 	AffiliateID   string `json:"affiliateId"`
 	QuoteID       string `json:"quoteId"`
@@ -154,33 +176,35 @@ type sideShiftOrderRequest struct {
 }
 
 type sideShiftShift struct {
-	ID                  string `json:"id"`
-	CreatedAt           string `json:"createdAt"`
-	DepositCoin         string `json:"depositCoin"`
-	SettleCoin          string `json:"settleCoin"`
-	DepositNetwork      string `json:"depositNetwork"`
-	SettleNetwork       string `json:"settleNetwork"`
-	DepositAddress      string `json:"depositAddress"`
-	DepositMemo         string `json:"depositMemo"`
-	SettleAddress       string `json:"settleAddress"`
-	SettleMemo          string `json:"settleMemo"`
-	RefundAddress       string `json:"refundAddress"`
-	RefundMemo          string `json:"refundMemo"`
-	Type                string `json:"type"`
-	QuoteID             string `json:"quoteId"`
-	DepositAmount       string `json:"depositAmount"`
-	SettleAmount        string `json:"settleAmount"`
-	DepositMin          string `json:"depositMin"`
-	DepositMax          string `json:"depositMax"`
-	ExpiresAt           string `json:"expiresAt"`
-	Status              string `json:"status"`
-	AverageShiftSeconds string `json:"averageShiftSeconds"`
-	Rate                string `json:"rate"`
-	UpdatedAt           string `json:"updatedAt"`
-	DepositHash         string `json:"depositHash"`
-	SettleHash          string `json:"settleHash"`
-	RefundHash          string `json:"refundHash"`
-	Issue               string `json:"issue"`
+	ID                   string `json:"id"`
+	CreatedAt            string `json:"createdAt"`
+	DepositCoin          string `json:"depositCoin"`
+	SettleCoin           string `json:"settleCoin"`
+	DepositNetwork       string `json:"depositNetwork"`
+	SettleNetwork        string `json:"settleNetwork"`
+	DepositAddress       string `json:"depositAddress"`
+	DepositMemo          string `json:"depositMemo"`
+	SettleAddress        string `json:"settleAddress"`
+	SettleMemo           string `json:"settleMemo"`
+	RefundAddress        string `json:"refundAddress"`
+	RefundMemo           string `json:"refundMemo"`
+	Type                 string `json:"type"`
+	QuoteID              string `json:"quoteId"`
+	DepositAmount        string `json:"depositAmount"`
+	SettleAmount         string `json:"settleAmount"`
+	DepositMin           string `json:"depositMin"`
+	DepositMax           string `json:"depositMax"`
+	ExpiresAt            string `json:"expiresAt"`
+	Status               string `json:"status"`
+	AverageShiftSeconds  string `json:"averageShiftSeconds"`
+	Rate                 string `json:"rate"`
+	SettleCoinNetworkFee string `json:"settleCoinNetworkFee"`
+	NetworkFeeUSD        string `json:"networkFeeUsd"`
+	UpdatedAt            string `json:"updatedAt"`
+	DepositHash          string `json:"depositHash"`
+	SettleHash           string `json:"settleHash"`
+	RefundHash           string `json:"refundHash"`
+	Issue                string `json:"issue"`
 }
 
 // Quote requests a fixed-rate quote from POST /api/v2/quotes.
@@ -203,6 +227,10 @@ func (p *SideShiftProvider) Quote(ctx context.Context, req QuoteRequest) (Provid
 	}
 	var resp sideShiftQuoteResponse
 	if err := p.doJSON(ctx, http.MethodPost, "/api/v2/quotes", payload, &resp); err != nil {
+		var apiErr *sideShiftAPIError
+		if errors.As(err, &apiErr) && sideShiftRequiresVariable(apiErr) {
+			return p.variableQuote(ctx, req, fromCoin, fromNetwork, toCoin, toNetwork)
+		}
 		return ProviderQuote{}, err
 	}
 	if strings.TrimSpace(resp.ID) == "" {
@@ -229,24 +257,77 @@ func (p *SideShiftProvider) Quote(ctx context.Context, req QuoteRequest) (Provid
 	}, nil
 }
 
-// CreateOrder creates a fixed-rate shift via POST /api/v2/shifts/fixed.
-func (p *SideShiftProvider) CreateOrder(ctx context.Context, req ProviderOrderRequest) (ProviderOrder, error) {
-	quoteID := strings.TrimSpace(req.QuoteID)
-	if quoteID == "" {
-		return ProviderOrder{}, fmt.Errorf("sideshift: quote id is required")
+func (p *SideShiftProvider) variableQuote(ctx context.Context, req QuoteRequest, fromCoin, fromNetwork, toCoin, toNetwork string) (ProviderQuote, error) {
+	amount := strings.TrimSpace(req.Amount)
+	if amount == "" {
+		return ProviderQuote{}, fmt.Errorf("sideshift: amount is required")
 	}
+	path := "/api/v2/pair/" +
+		url.PathEscape(fromCoin+"-"+fromNetwork) + "/" +
+		url.PathEscape(toCoin+"-"+toNetwork) + "?amount=" + url.QueryEscape(amount)
+	var resp sideShiftPairResponse
+	if err := p.doJSON(ctx, http.MethodGet, path, nil, &resp); err != nil {
+		return ProviderQuote{}, err
+	}
+	amountOut, err := multiplyDecimalStrings(amount, resp.Rate)
+	if err != nil {
+		return ProviderQuote{}, fmt.Errorf("sideshift: invalid pair rate %q: %w", resp.Rate, err)
+	}
+	return ProviderQuote{
+		AmountIn:     amount,
+		AmountOut:    amountOut,
+		Rate:         strings.TrimSpace(resp.Rate),
+		MinAmount:    strings.TrimSpace(resp.Min),
+		MaxAmount:    strings.TrimSpace(resp.Max),
+		Fixed:        false,
+		KycRating:    "medium",
+		RefundPolicy: sideShiftRefundPolicy,
+		TermsURL:     sideShiftTermsURL,
+		Warnings:     []string{"SideShift variable-rate route: the final rate is locked when your deposit is confirmed."},
+	}, nil
+}
+
+// CreateOrder creates a fixed-rate shift via POST /api/v2/shifts/fixed, or a
+// variable-rate shift via POST /api/v2/shifts/variable when the quote had no
+// fixed quote id.
+func (p *SideShiftProvider) CreateOrder(ctx context.Context, req ProviderOrderRequest) (ProviderOrder, error) {
 	recipient := strings.TrimSpace(req.Recipient)
 	if recipient == "" {
 		return ProviderOrder{}, fmt.Errorf("sideshift: settle address is required")
 	}
-	payload := sideShiftOrderRequest{
-		AffiliateID:   p.affiliateID,
-		QuoteID:       quoteID,
-		SettleAddress: recipient,
-		RefundAddress: strings.TrimSpace(req.RefundTo),
+	quoteID := strings.TrimSpace(req.QuoteID)
+	if quoteID != "" {
+		payload := sideShiftOrderRequest{
+			AffiliateID:   p.affiliateID,
+			QuoteID:       quoteID,
+			SettleAddress: recipient,
+			RefundAddress: strings.TrimSpace(req.RefundTo),
+		}
+		var resp sideShiftShift
+		if err := p.doJSON(ctx, http.MethodPost, "/api/v2/shifts/fixed", payload, &resp); err != nil {
+			return ProviderOrder{}, err
+		}
+		return p.orderFromShift(resp)
+	}
+	fromCoin, fromNetwork, err := sideShiftAsset(req.FromChainID, req.FromToken, req.FromSymbol)
+	if err != nil {
+		return ProviderOrder{}, err
+	}
+	toCoin, toNetwork, err := sideShiftAsset(req.ToChainID, req.ToToken, req.ToSymbol)
+	if err != nil {
+		return ProviderOrder{}, err
+	}
+	payload := sideShiftVariableOrderRequest{
+		AffiliateID:    p.affiliateID,
+		DepositCoin:    fromCoin,
+		DepositNetwork: fromNetwork,
+		SettleCoin:     toCoin,
+		SettleNetwork:  toNetwork,
+		SettleAddress:  recipient,
+		RefundAddress:  strings.TrimSpace(req.RefundTo),
 	}
 	var resp sideShiftShift
-	if err := p.doJSON(ctx, http.MethodPost, "/api/v2/shifts/fixed", payload, &resp); err != nil {
+	if err := p.doJSON(ctx, http.MethodPost, "/api/v2/shifts/variable", payload, &resp); err != nil {
 		return ProviderOrder{}, err
 	}
 	return p.orderFromShift(resp)
@@ -273,6 +354,9 @@ func (p *SideShiftProvider) orderFromShift(resp sideShiftShift) (ProviderOrder, 
 	rawStatus := strings.ToLower(strings.TrimSpace(resp.Status))
 	status := sideShiftOrderStatus(rawStatus)
 	warnings := []string{}
+	if strings.EqualFold(strings.TrimSpace(resp.Type), "variable") {
+		warnings = append(warnings, "SideShift variable-rate shift: final output is determined when your deposit is confirmed.")
+	}
 	switch rawStatus {
 	case "review":
 		warnings = append(warnings, "SideShift flagged this order for human review; it may be settled or refunded.")
@@ -338,6 +422,56 @@ func parseSideShiftETA(raw string) int {
 		return 0
 	}
 	return int(math.Round(seconds))
+}
+
+type sideShiftAPIError struct {
+	StatusCode int
+	Code       string
+	Message    string
+}
+
+func (e *sideShiftAPIError) Error() string {
+	if e.Code != "" && e.Message != "" {
+		return fmt.Sprintf("sideshift: %s (%s)", e.Message, e.Code)
+	}
+	if e.Code != "" {
+		return fmt.Sprintf("sideshift: provider error %d (%s)", e.StatusCode, e.Code)
+	}
+	if e.Message != "" {
+		return fmt.Sprintf("sideshift: provider error %d: %s", e.StatusCode, e.Message)
+	}
+	return fmt.Sprintf("sideshift: provider error %d", e.StatusCode)
+}
+
+func sideShiftRequiresVariable(err *sideShiftAPIError) bool {
+	if err == nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(strings.TrimSpace(err.Message)), "variable")
+}
+
+func multiplyDecimalStrings(a, b string) (string, error) {
+	left, ok := new(big.Rat).SetString(strings.TrimSpace(a))
+	if !ok {
+		return "", fmt.Errorf("invalid decimal amount %q", a)
+	}
+	right, ok := new(big.Rat).SetString(strings.TrimSpace(b))
+	if !ok {
+		return "", fmt.Errorf("invalid decimal rate %q", b)
+	}
+	if left.Sign() <= 0 || right.Sign() <= 0 {
+		return "", fmt.Errorf("amount and rate must be positive")
+	}
+	product := new(big.Rat).Mul(left, right)
+	out := product.FloatString(18)
+	if strings.Contains(out, ".") {
+		out = strings.TrimRight(out, "0")
+		out = strings.TrimRight(out, ".")
+	}
+	if out == "" || out == "0" {
+		return "", fmt.Errorf("computed amount is zero")
+	}
+	return out, nil
 }
 
 func (p *SideShiftProvider) doJSON(ctx context.Context, method, path string, payload any, out any) error {
@@ -406,10 +540,7 @@ func (p *SideShiftProvider) doJSON(ctx context.Context, method, path string, pay
 		if len(message) > 200 {
 			message = message[:200] + "..."
 		}
-		if code != "" {
-			return fmt.Errorf("sideshift: %s (%s)", message, code)
-		}
-		return fmt.Errorf("sideshift: provider error %d: %s", response.StatusCode, message)
+		return &sideShiftAPIError{StatusCode: response.StatusCode, Code: code, Message: message}
 	}
 	if out == nil {
 		return nil

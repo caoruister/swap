@@ -283,8 +283,8 @@ Built-in SideShift provider (`SWAP_DIRECT_PROVIDERS=sideshift`):
 
 - `SWAP_SIDESHIFT_AFFILIATE_ID` — SideShift account ID used as `affiliateId`.
 - `SWAP_SIDESHIFT_SECRET_KEY` — Ed25519 secret key hex (32-byte seed or 64-byte private key); every request is signed with `x-sideshift-key`, `x-sideshift-timestamp` and `x-sideshift-signature` and forwards the end-user IP in `x-user-ip`.
-- `SWAP_SIDESHIFT_BASE_URL` — defaults to `https://sideshift.ai`; calls `/api/v2/quotes`, `/api/v2/shifts/fixed` and `/api/v2/shifts/{id}`.
-- Fixed-rate quotes/shifts are supported for assets/networks exposed by SideShift (Bitcoin, Ethereum, Arbitrum, Base, Optimism, Polygon, BSC, Avalanche, Solana, Tron and major tokens such as USDT/USDC/DAI/WBTC). Variable-only pairs return the provider error in `warnings` instead of an executable quote.
+- `SWAP_SIDESHIFT_BASE_URL` — defaults to `https://sideshift.ai`; calls `/api/v2/quotes`, `/api/v2/pair/...`, `/api/v2/shifts/fixed`, `/api/v2/shifts/variable` and `/api/v2/shifts/{id}`.
+- Fixed-rate quotes are requested first. When SideShift marks a route variable-only, the provider falls back to a signed `GET /api/v2/pair/:from-:network/:to-:network?amount=...` estimate, returns `fixed: false` with min/max/rate and a rate-lock warning, and creates a variable shift through `/api/v2/shifts/variable` (the final output is determined when the deposit is confirmed). Fixed-rate quotes and orders use `/api/v2/quotes` and `/api/v2/shifts/fixed`.
 
 Provider gateway contract (generic HTTP adapter configured with
 `SWAP_DIRECT_PROVIDERS` and `SWAP_DIRECT_URL_<NAME>` /

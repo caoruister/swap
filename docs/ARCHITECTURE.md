@@ -320,8 +320,8 @@ rejected during build. Relay's `requestId` is preserved as
     `GET /v1/direct/orders?id=...` implement Direct Swap deposit-address orders
     via `internal/directswap`, the generic HTTP provider adapter configured by
     `SWAP_DIRECT_PROVIDERS` / `SWAP_DIRECT_URL_<NAME>`, and the built-in
-    SideShift fixed-rate provider (`SWAP_SIDESHIFT_AFFILIATE_ID` /
-    `SWAP_SIDESHIFT_SECRET_KEY`, Ed25519 signed requests with `x-user-ip`). Quotes are fanned out
+    SideShift fixed/variable-rate provider (`SWAP_SIDESHIFT_AFFILIATE_ID` /
+    `SWAP_SIDESHIFT_SECRET_KEY`, Ed25519 signed requests with `x-user-ip`; fixed quotes fall back to `/v2/pair` + `/v2/shifts/variable` when required). Quotes are fanned out
     concurrently, normalized with `custodial: true` and risk flags
     (`third_party_custody`, `non_atomic`, KYC/floating-rate flags) and sorted by
     output. Order creation re-quotes, validates min/max limits, calls the
