@@ -46,6 +46,9 @@
 !deploy
 !deploy/**
 
+!scripts
+!scripts/**
+
 !docs
 !docs/**
 

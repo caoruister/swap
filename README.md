@@ -641,7 +641,7 @@ Production uses Caddy for automatic TLS and edge routing (`/api/*` goes directly
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 ```
 
-See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for DNS/TLS setup, mainnet small-amount acceptance, backups, monitoring, upgrades, rollback and security checklist.
+See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for DNS/TLS setup, mainnet small-amount acceptance, backups, monitoring, upgrades, rollback and security checklist. After deployment, run `BASE_URL=https://$SWAP_DOMAIN ADMIN_TOKEN=$SWAP_ADMIN_TOKEN ./scripts/preflight.sh` to verify API health/config/providers, security headers, embed/OpenAPI/SEO endpoints, external `/metrics` blocking and admin endpoints in one pass.
 
 ## Continuous Integration
 
@@ -650,7 +650,7 @@ See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for DNS/TLS setup, mainnet small-
 - Go: `gofmt` check for `cmd/httpapi` and `internal`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`
 - Frontend: `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build`
 - E2E: Playwright tests against deterministic quote/LI.FI/Rango/Relay/Bungee/Jupiter/RPC stubs, mock API/admin token, injected EVM/Phantom wallets and built Next.js app (home quote comparison, `/embed` presets/branding, cross-origin `embed.js` SDK, `/admin` key lifecycle/usage/provider health, EVM approval + network switch + swap submission, expired-quote blocking and refresh, idempotent tracking retry, EVM/Solana rejection and reverted-transaction handling, failed cross-chain status polling, Rango and Relay cross-chain quote/build/sign/track flows, and Solana Jupiter same-chain, LI.FI cross-chain and Bungee `svm_instructions` compilation/signing/confirmation/tracking)
-- Docker: `docker compose config -q`
+- Docker: `docker compose config -q` and `bash -n scripts/preflight.sh`
 
 ## Storage
 

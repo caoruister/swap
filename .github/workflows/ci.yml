@@ -126,3 +126,6 @@ jobs:
 
       - name: Validate production compose configuration
         run: docker compose -f docker-compose.prod.yml config -q
+
+      - name: Validate preflight script syntax
+        run: bash -n scripts/preflight.sh

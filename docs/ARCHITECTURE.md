@@ -59,6 +59,9 @@ frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind
   lib/                       typed API client, brand/theme helpers, EIP-1193/Solana wallet helpers, WalletConnect EVM/Solana adapters, formatting
   public/                    embed.js partner SDK and openapi.yaml machine-readable API contract
   types/                     API models
+
+scripts/
+  preflight.sh               post-deploy API/header/SEO/embed/admin verification checks
 ```
 
 The cross-chain providers are registered by `cmd/httpapi/crosschain_hub.go` at
@@ -274,6 +277,9 @@ rejected during build. Relay's `requestId` is preserved as
 - API documentation: `frontend/public/openapi.yaml` is the OpenAPI 3.1 contract
   served at `/openapi.yaml`; `docs/API.md` is the integrator guide covering auth,
   quotes, builds, tracking, usage and admin key lifecycle.
+- Deployment verification: `scripts/preflight.sh` checks the deployed API,
+  security headers, embed/OpenAPI/SEO endpoints, external metrics blocking and
+  optional admin endpoints; CI validates its shell syntax.
 
 ## Planned modules (not yet implemented)
 

@@ -31,6 +31,24 @@ What the production stack does:
 
 ## Post-deploy verification
 
+Run the preflight script first; it checks API health/config/chains/provider
+health, security headers, `/embed` CSP, `/embed.js`, `/openapi.yaml`,
+`robots.txt`, `sitemap.xml`, external `/metrics` blocking and, when
+`ADMIN_TOKEN` is provided, `/api/v1/usage` and `/api/v1/admin/api-keys`:
+
+```bash
+# from the repository root; source .env.production or provide the values inline
+BASE_URL=https://$SWAP_DOMAIN \
+EXPECTED_SITE_URL=https://$SWAP_DOMAIN \
+ADMIN_TOKEN=$SWAP_ADMIN_TOKEN \
+./scripts/preflight.sh
+```
+
+Set `EXPECT_EMBED_FRAME_ANCESTORS="$EMBED_FRAME_ANCESTORS"` to assert the exact
+embed CSP allowlist, or `EXPECT_HSTS=0` only for local/HTTP checks.
+
+Manual spot checks:
+
 ```bash
 docker compose --env-file .env.production -f docker-compose.prod.yml ps
 docker compose --env-file .env.production -f docker-compose.prod.yml logs --tail=100 api
