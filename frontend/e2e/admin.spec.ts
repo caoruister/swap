@@ -14,6 +14,17 @@ test("admin console authenticates, manages keys and shows usage", async ({ page,
   });
   expect(quoteResponse.status()).toBe(200);
 
+  const crossChainQuote = await request.post("/api/v1/quotes", {
+    data: {
+      from_chain_id: "eip155:1",
+      to_chain_id: "eip155:42161",
+      from_token: "ETH",
+      to_token: "USDC",
+      amount: "0.1",
+    },
+  });
+  expect(crossChainQuote.status()).toBe(200);
+
   const response = await page.goto("/admin");
   expect(response?.status()).toBe(200);
   expect(response?.headers()["x-frame-options"]).toBe("DENY");
@@ -33,6 +44,23 @@ test("admin console authenticates, manages keys and shows usage", async ({ page,
   await expect(page.getByText(E2E_ENV_LABEL, { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Set via")).toBeVisible();
   await expect(page.getByText("Fingerprint").first()).toBeVisible();
+
+  const providerSection = page.locator("section").filter({ hasText: "Provider health" });
+  await expect(providerSection).toBeVisible();
+  await expect(providerSection).toContainText("Cross-chain: lifi, bungee, rango, relay");
+  await expect(providerSection).toContainText("Same-chain: jupiter");
+  const lifiCard = providerSection.locator("article").filter({ hasText: "lifi" });
+  await expect(lifiCard).toContainText("Cross-chain");
+  await expect(lifiCard).toContainText("Configured");
+  const lifiQuoteRow = lifiCard.locator("tr").filter({ hasText: "quote" });
+  await expect(lifiQuoteRow).toBeVisible();
+  const lifiQuoteCells = await lifiQuoteRow.locator("td").allTextContents();
+  expect(Number(lifiQuoteCells[1])).toBeGreaterThanOrEqual(1);
+  const jupiterCard = providerSection.locator("article").filter({ hasText: "jupiter" });
+  await expect(jupiterCard).toContainText("Same-chain");
+  await expect(jupiterCard).toContainText("No observed calls yet.");
+  await page.getByRole("button", { name: "Refresh providers" }).click();
+  await expect(page.getByRole("button", { name: "Refresh providers" })).toBeEnabled();
 
   const envUsageRow = page.locator("table tbody tr").filter({ hasText: E2E_ENV_LABEL });
   await expect(envUsageRow).toBeVisible();

@@ -7,11 +7,13 @@ import {
   deleteAdminAPIKey,
   getAdminAPIKeys,
   getAdminUsage,
+  getProviderHealth,
 } from "@/lib/api";
 import type {
   APIKeyInfo,
   APIUsage,
   CreateAPIKeyResponse,
+  ProviderHealthResponse,
 } from "@/types/api";
 
 function adminErrorMessage(error: unknown): string {
@@ -40,6 +42,15 @@ function formatTimestamp(value?: string): string {
 
 function limitLabel(rpm: number): string {
   return rpm > 0 ? `${rpm} req/min` : "Unlimited";
+}
+
+function formatLatency(seconds: number, count: number): string {
+  if (!Number.isFinite(seconds) || !Number.isFinite(count) || count <= 0) {
+    return "—";
+  }
+  const ms = (seconds / count) * 1000;
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  return `${(ms / 1000).toFixed(2)} s`;
 }
 
 const PRIMARY_BUTTON =
@@ -78,6 +89,12 @@ export default function AdminConsole() {
   const [usageError, setUsageError] = useState<string | null>(null);
   const [usageScope, setUsageScope] = useState("");
   const [monthInput, setMonthInput] = useState("");
+
+  const [providerHealth, setProviderHealth] = useState<ProviderHealthResponse | null>(
+    null,
+  );
+  const [providersLoading, setProvidersLoading] = useState(false);
+  const [providersError, setProvidersError] = useState<string | null>(null);
 
   const activeLabels = useMemo(
     () => new Set(keys.map((item) => item.label)),
@@ -124,6 +141,18 @@ export default function AdminConsole() {
     }
   };
 
+  const refreshProviders = async () => {
+    setProvidersLoading(true);
+    setProvidersError(null);
+    try {
+      setProviderHealth(await getProviderHealth());
+    } catch (error) {
+      setProvidersError(adminErrorMessage(error));
+    } finally {
+      setProvidersLoading(false);
+    }
+  };
+
   const handleUnlock = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const candidate = tokenInput.trim();
@@ -139,7 +168,7 @@ export default function AdminConsole() {
       setToken(candidate);
       setKeys(loadedKeys);
       setMonthInput("");
-      await refreshUsage(candidate, "");
+      await Promise.all([refreshUsage(candidate, ""), refreshProviders()]);
     } catch (error) {
       setAuthError(adminErrorMessage(error));
     } finally {
@@ -154,6 +183,8 @@ export default function AdminConsole() {
     setUsage([]);
     setUsageScope("");
     setMonthInput("");
+    setProviderHealth(null);
+    setProvidersError(null);
     setCreatedKey(null);
     setCopied(false);
     setCreateError(null);
@@ -474,6 +505,141 @@ export default function AdminConsole() {
                 ))
               )}
             </div>
+          </section>
+
+          <section className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Provider health</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Configured v2 providers and observed quote, build and status calls.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshProviders()}
+                disabled={providersLoading}
+                className={SECONDARY_BUTTON}
+              >
+                {providersLoading ? "Refreshing…" : "Refresh providers"}
+              </button>
+            </div>
+
+            {providersError ? (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+              >
+                {providersError}
+              </p>
+            ) : null}
+
+            {providerHealth ? (
+              <>
+                <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-400">
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
+                    Cross-chain:{" "}
+                    {providerHealth.cross_chain_providers.length > 0
+                      ? providerHealth.cross_chain_providers.join(", ")
+                      : "none"}
+                  </span>
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
+                    Same-chain:{" "}
+                    {providerHealth.same_chain_providers.length > 0
+                      ? providerHealth.same_chain_providers.join(", ")
+                      : "none"}
+                  </span>
+                </div>
+
+                {providerHealth.providers.length === 0 ? (
+                  <p className="mt-4 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-4 py-5 text-center text-xs text-slate-500">
+                    No v2 providers configured.
+                  </p>
+                ) : (
+                  <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                    {providerHealth.providers.map((provider) => {
+                      const operations = Object.entries(provider.operations ?? {});
+                      return (
+                        <article
+                          key={`${provider.kind}:${provider.name}`}
+                          className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-sm font-semibold text-white">
+                              {provider.name}
+                            </span>
+                            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                              {provider.kind === "crosschain"
+                                ? "Cross-chain"
+                                : provider.kind === "same_chain"
+                                  ? "Same-chain"
+                                  : provider.kind}
+                            </span>
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                                provider.configured
+                                  ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300"
+                                  : "border-white/10 bg-white/[0.04] text-slate-400"
+                              }`}
+                            >
+                              {provider.configured ? "Configured" : "Not configured"}
+                            </span>
+                          </div>
+
+                          {operations.length === 0 ? (
+                            <p className="mt-2 text-[11px] text-slate-500">
+                              No observed calls yet.
+                            </p>
+                          ) : (
+                            <div className="mt-3 overflow-x-auto rounded-xl border border-white/[0.06]">
+                              <table className="w-full min-w-[22rem] text-left text-xs">
+                                <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
+                                  <tr>
+                                    <th className="px-3 py-2 font-medium">Operation</th>
+                                    <th className="px-3 py-2 font-medium">Requests</th>
+                                    <th className="px-3 py-2 font-medium">Errors</th>
+                                    <th className="px-3 py-2 font-medium">Avg latency</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-white/[0.05]">
+                                  {operations.map(([operation, stats]) => (
+                                    <tr key={operation} className="text-slate-300">
+                                      <td className="px-3 py-2 font-mono text-white">
+                                        {operation}
+                                      </td>
+                                      <td className="px-3 py-2">{stats.requests}</td>
+                                      <td
+                                        className={
+                                          stats.errors > 0
+                                            ? "px-3 py-2 text-rose-300"
+                                            : "px-3 py-2"
+                                        }
+                                      >
+                                        {stats.errors}
+                                      </td>
+                                      <td className="px-3 py-2 text-slate-400">
+                                        {formatLatency(
+                                          stats.duration_sum_seconds,
+                                          stats.duration_count,
+                                        )}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            ) : providersLoading ? (
+              <p className="mt-4 text-center text-xs text-slate-500">
+                Loading provider health…
+              </p>
+            ) : null}
           </section>
 
           <section className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">

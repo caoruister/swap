@@ -3,6 +3,7 @@ import type {
   APIKeyListResponse,
   APIUsage,
   APIUsageResponse,
+  ProviderHealthResponse,
   Chain,
   CreateAPIKeyRequest,
   CreateAPIKeyResponse,
@@ -131,6 +132,12 @@ export async function getSwapStatus(
     }
   }
   return request<SwapRecord>(`/v1/swap/status?${params.toString()}`, { signal });
+}
+
+export async function getProviderHealth(
+  signal?: AbortSignal,
+): Promise<ProviderHealthResponse> {
+  return request<ProviderHealthResponse>("/v1/providers/health", { signal });
 }
 
 export async function getSwapHistory(

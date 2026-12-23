@@ -331,3 +331,23 @@ export interface APIUsageResponse {
   month?: string;
   keys: APIUsage[];
 }
+
+export interface ProviderOperationStats {
+  requests: number;
+  errors: number;
+  duration_sum_seconds: number;
+  duration_count: number;
+}
+
+export interface ProviderHealthItem {
+  name: string;
+  kind: string;
+  configured: boolean;
+  operations?: Record<string, ProviderOperationStats>;
+}
+
+export interface ProviderHealthResponse {
+  providers: ProviderHealthItem[];
+  cross_chain_providers: string[];
+  same_chain_providers: string[];
+}

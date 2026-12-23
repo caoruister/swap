@@ -198,7 +198,9 @@ rejected during build. Relay's `requestId` is preserved as
     statistics, and `GET /v1/config` exposes non-secret platform configuration.
 11. The Next.js frontend calls `/api/*`, rewritten to the Go API by
     `frontend/next.config.ts`; same-origin proxy avoids browser CORS and keeps
-    provider keys server-side.
+    provider keys server-side. The token-gated `/admin` console manages API keys,
+    reads usage and renders provider operation stats from
+    `GET /v1/providers/health`.
 12. `/embed` mounts `EmbedWidget`, which configures `SwapWidget` from query
     parameters (including validated `brand_name`/`brand_logo` and hex `accent`
     palette overrides), sends
@@ -261,8 +263,9 @@ rejected during build. Relay's `requestId` is preserved as
 - `.github/workflows/ci.yml` runs Go formatting/vet/tests/build, frontend
   typecheck/lint/build, Playwright E2E tests against deterministic quote/LI.FI/
   Rango/Relay/Bungee/Jupiter/RPC stubs and injected EVM/Phantom wallets (home,
-  `/embed`, SDK, `/admin`, EVM approval + network switch + swap submission +
-  tracking, expired-quote blocking/refresh, idempotent tracking retry,
+  `/embed`, SDK, `/admin` keys/usage/provider health, EVM approval + network
+  switch + swap submission + tracking, expired-quote blocking/refresh,
+  idempotent tracking retry,
   EVM/Solana wallet rejection and reverted-transaction handling, failed
   cross-chain status polling, Rango/Relay cross-chain quote-build-sign-track
   flows, Solana Jupiter same-chain, LI.FI cross-chain and Bungee

@@ -157,13 +157,15 @@ and `GET /v1/usage`; the token is held only in component state and sent as
 `X-Admin-Token`. The page supports creating managed keys (plaintext shown once
 with copy/dismiss), revoking managed keys with inline confirmation, and
 switching usage between all-time and a `YYYY-MM` month. Environment keys are
-read-only.
+read-only. A Provider health panel also loads `GET /v1/providers/health`
+(with a manual refresh) to show configured cross-chain/same-chain providers,
+observed quote/build/status request counts, errors and average latency.
 
 ## E2E tests
 
 `e2e/` contains Playwright tests for the home quote comparison, `/embed`
 presets/branding, cross-origin `embed.js` SDK mounting/callbacks, `/admin` API
-key management, EVM wallet execution (ERC20 approval, chain switch, transaction
+key management, provider health, EVM wallet execution (ERC20 approval, chain switch, transaction
 submission, history tracking, expired-quote blocking and refresh, idempotent
 tracking retry after a transient error, wallet rejection, reverted transactions,
 failed cross-chain status, and Rango/Relay cross-chain quote/build/sign/track
