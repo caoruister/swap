@@ -38,6 +38,7 @@ type Config struct {
 	BaseURL    string
 	APIKey     string
 	RPCURL     string
+	RPCOrigin  string
 	FeeBps     int
 	FeeAccount string
 	Timeout    time.Duration
@@ -49,6 +50,7 @@ func ConfigFromEnv() Config {
 		BaseURL:    strings.TrimSpace(os.Getenv("SWAP_JUPITER_BASE_URL")),
 		APIKey:     strings.TrimSpace(os.Getenv("SWAP_JUPITER_API_KEY")),
 		RPCURL:     strings.TrimSpace(os.Getenv("SWAP_JUPITER_RPC_URL")),
+		RPCOrigin:  strings.TrimSpace(os.Getenv("SWAP_JUPITER_RPC_ORIGIN")),
 		FeeAccount: strings.TrimSpace(os.Getenv("SWAP_JUPITER_FEE_ACCOUNT")),
 	}
 	if raw := strings.TrimSpace(os.Getenv("SWAP_JUPITER_FEE_BPS")); raw != "" {
@@ -70,6 +72,7 @@ type Provider struct {
 	baseURL    string
 	apiKey     string
 	rpcURL     string
+	rpcOrigin  string
 	feeBps     int
 	feeAccount string
 	client     *http.Client
@@ -106,6 +109,7 @@ func New(cfg Config) *Provider {
 		baseURL:    baseURL,
 		apiKey:     strings.TrimSpace(cfg.APIKey),
 		rpcURL:     rpcURL,
+		rpcOrigin:  strings.TrimSpace(cfg.RPCOrigin),
 		feeBps:     feeBps,
 		feeAccount: feeAccount,
 		client:     &http.Client{Timeout: timeout},
@@ -593,6 +597,9 @@ func (p *Provider) postRPC(ctx context.Context, payload []byte) ([]byte, error) 
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
 	httpReq.Header.Set("User-Agent", userAgent)
+	if p.rpcOrigin != "" {
+		httpReq.Header.Set("Origin", p.rpcOrigin)
+	}
 	resp, err := p.client.Do(httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("jupiter: Solana RPC request failed: %w", err)

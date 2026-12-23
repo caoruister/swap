@@ -271,6 +271,33 @@ func TestGetStatusMapsSignatureStatuses(t *testing.T) {
 	}
 }
 
+func TestGetStatusSendsConfiguredRPCOrigin(t *testing.T) {
+	const signature = "5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW"
+	var gotOrigin string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotOrigin = r.Header.Get("Origin")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"value":[{"slot":42,"confirmations":null,"err":null,"confirmationStatus":"confirmed"}]}}`))
+	}))
+	defer srv.Close()
+
+	provider := New(Config{RPCURL: srv.URL, RPCOrigin: "https://swapmesh.best"})
+	status, err := provider.GetStatus(context.Background(), models.SwapStatusRequest{
+		Provider:    "jupiter",
+		TxHash:      signature,
+		FromChainID: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+		ToChainID:   "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+	})
+	if err != nil {
+		t.Fatalf("GetStatus: %v", err)
+	}
+	if gotOrigin != "https://swapmesh.best" {
+		t.Fatalf("Origin header = %q", gotOrigin)
+	}
+	if status.Status != models.SwapStatusDone {
+		t.Fatalf("status = %+v", status)
+	}
+}
+
 func feeQuoteJSON(outAmount, swapUsd, feeAmount string, feeBps int) string {
 	return `{
 		"inputMint":"So11111111111111111111111111111111111111112",

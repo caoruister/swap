@@ -374,6 +374,7 @@ Jupiter aggregates Solana DEX liquidity through `GET /swap/v1/quote` and builds 
 - `SWAP_JUPITER_BASE_URL=https://lite-api.jup.ag` — Jupiter API base URL.
 - `SWAP_JUPITER_API_KEY=<key>` — optional `x-api-key` header for higher rate limits.
 - `SWAP_JUPITER_RPC_URL=https://api.mainnet-beta.solana.com` — Solana JSON-RPC endpoint used for `getSignatureStatuses` status tracking.
+- `SWAP_JUPITER_RPC_ORIGIN=` — optional `Origin` header sent to the RPC endpoint; set to the site origin when using a domain-restricted RPC URL (for example `https://swapmesh.best` with Helius Allowed Domains).
 - `SWAP_JUPITER_FEE_BPS=20` — optional Jupiter platform fee in basis points (20 = 0.2%). Requires `SWAP_JUPITER_FEE_ACCOUNT`.
 - `SWAP_JUPITER_FEE_ACCOUNT=<solana-token-account>` — initialized Solana token account for the input or output mint that receives platform fees. Request `integrator_fee` overrides the configured bps when an account is set.
 - `SWAP_JUPITER_TIMEOUT_MS=20000` — request timeout.

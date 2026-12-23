@@ -54,11 +54,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!response.ok) {
-    const body = (data ?? {}) as { error?: string; warnings?: string[] };
-    const message =
+    const body = (data ?? {}) as {
+      error?: string;
+      warnings?: string[];
+      message?: string;
+      title?: string;
+      detail?: string;
+      cloudflare_error?: boolean;
+    };
+    let message =
       body.error?.trim() ||
+      (body.cloudflare_error ? body.title?.trim() : "") ||
+      body.message?.trim() ||
+      [body.title?.trim(), body.detail?.trim()].filter(Boolean).join(": ") ||
       text.trim() ||
       `Request failed with status ${response.status}`;
+    if (message.length > 300) {
+      message = `${message.slice(0, 300)}…`;
+    }
     throw new ApiError(message, response.status, body.warnings);
   }
 
