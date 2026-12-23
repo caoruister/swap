@@ -47,6 +47,7 @@ curl -sSI https://$SWAP_DOMAIN/admin | grep -Ei 'strict-transport|x-content-type
 curl -sSI https://$SWAP_DOMAIN/embed | grep -Ei 'strict-transport|x-content-type|content-security-policy|x-frame-options|referrer-policy'
 curl -sSI https://$SWAP_DOMAIN/embed.js | grep -Ei 'content-type|cross-origin-resource-policy'
 curl -sSI https://$SWAP_DOMAIN/embed.js | head -n 1   # embed SDK asset served
+curl -fsS https://$SWAP_DOMAIN/openapi.yaml | head -n 3   # OpenAPI contract served
 curl -sSI https://$SWAP_DOMAIN/metrics | head -n 1   # expect 404
 ```
 

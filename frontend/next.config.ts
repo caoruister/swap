@@ -35,7 +35,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/((?!embed(?:/|$)|embed\\.js$).*)",
+        source: "/((?!embed(?:/|$)|embed\\.js$|openapi\\.yaml$).*)",
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Cross-Origin-Resource-Policy", value: "same-site" },
@@ -44,6 +44,13 @@ const nextConfig: NextConfig = {
       {
         source: "/embed.js",
         headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }],
+      },
+      {
+        source: "/openapi.yaml",
+        headers: [
+          { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+          { key: "Access-Control-Allow-Origin", value: "*" },
+        ],
       },
       {
         source: "/embed",

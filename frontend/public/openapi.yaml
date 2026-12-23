@@ -1,0 +1,1529 @@
+openapi: 3.1.0
+info:
+  title: Swap Cross-Chain Aggregator API
+  version: 1.0.0
+  description: |
+    Unified API for cross-chain and same-chain swap quotes, unsigned transaction
+    building, non-custodial status tracking, API-key usage and admin key
+    management.
+
+    The API is non-custodial: the backend never receives private keys, seed
+    phrases or signatures. Transaction payloads returned by `/v1/swap/build`
+    are unsigned and must be reviewed and signed by the user's wallet.
+
+    In the bundled deployment the Next.js frontend proxies `/api/*` to this Go
+    API, so browser clients can use `/api/v1/...` on the same origin. For
+    direct API access use the Go API base URL (default `http://localhost:8081`).
+  contact:
+    name: Swap Aggregator
+servers:
+  - url: http://localhost:8081
+    description: Local Go API
+  - url: /api
+    description: Same-origin frontend proxy (relative to the deployed site)
+tags:
+  - name: System
+    description: Health, configuration and provider status
+  - name: Discovery
+    description: Supported chains and tokens
+  - name: Quotes
+    description: Multi-provider quote aggregation
+  - name: Swaps
+    description: Transaction building, tracking and history
+  - name: Usage
+    description: API key usage and billing counters
+  - name: Admin
+    description: Administered API key lifecycle (requires X-Admin-Token)
+security:
+  - {}
+  - ApiKeyHeader: []
+  - BearerAuth: []
+
+paths:
+  /healthz:
+    get:
+      tags: [System]
+      summary: Health check
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+
+  /v1/config:
+    get:
+      tags: [System]
+      summary: Public runtime configuration
+      operationId: getPublicConfig
+      description: Returns non-secret provider, fee and feature configuration for integrators and white-label clients.
+      responses:
+        "200":
+          description: Public configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicConfig"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/providers/health:
+    get:
+      tags: [System]
+      summary: Observed provider health and operation statistics
+      operationId: getProviderHealth
+      description: Lists configured cross-chain and same-chain providers with in-process quote/build/status counters. Does not make external probes.
+      responses:
+        "200":
+          description: Provider statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderHealthResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/chains:
+    get:
+      tags: [Discovery]
+      summary: List supported chains
+      operationId: listChains
+      responses:
+        "200":
+          description: Supported chains
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [chains]
+                properties:
+                  chains:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Chain"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/tokens:
+    get:
+      tags: [Discovery]
+      summary: Search supported tokens
+      operationId: listTokens
+      parameters:
+        - name: chain_id
+          in: query
+          description: Chain ID, short name, EVM chain ID or alias (e.g. `eip155:1`, `ethereum`, `solana`).
+          schema:
+            type: string
+        - name: chain
+          in: query
+          description: Alias for `chain_id`.
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: Case-insensitive symbol, name or address search query.
+          schema:
+            type: string
+        - name: search
+          in: query
+          description: Alias for `q`.
+          schema:
+            type: string
+        - name: symbol
+          in: query
+          description: Exact symbol lookup; requires `chain_id`/`chain`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Matching tokens
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tokens]
+                properties:
+                  tokens:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Token"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/quotes:
+    post:
+      tags: [Quotes]
+      summary: Get aggregated swap quotes
+      operationId: createQuote
+      description: |
+        Retrieves and normalizes quotes from all configured providers for the
+        requested route. Quotes are sorted by normalized executable output
+        amount; non-executable demo quotes are flagged and never selected as
+        `best_quote_id`. `side` currently supports only `exact_in`.
+
+        Cross-chain requests use configured providers (LI.FI, Rango, Bungee,
+        Relay) and same-chain EVM requests use configured DEX aggregators.
+        Solana same-chain requests use Jupiter. Amounts are decimal strings in
+        human-readable token units.
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuoteRequest"
+      responses:
+        "200":
+          description: Normalized quotes
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuoteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+
+  /v1/swap/build:
+    post:
+      tags: [Swaps]
+      summary: Build unsigned swap transactions
+      operationId: buildSwap
+      description: |
+        Builds the unsigned approval (when required) and swap transaction for a
+        selected provider quote. Sender and recipient addresses must be valid for
+        their respective chains. Passing `quote_id` binds the build to the
+        selected quote: if the fresh provider response is worse than the quoted
+        minimum output, the request fails with `409 Conflict` and the client
+        should refresh quotes. Provider-built EVM/Solana transactions are
+        validated server-side before being returned (`502` on invalid payloads).
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SwapBuildRequest"
+      responses:
+        "200":
+          description: Unsigned transaction payloads ready for wallet signing
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwapBuildResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+
+  /v1/swap/track:
+    post:
+      tags: [Swaps]
+      summary: Register a broadcast swap for tracking
+      operationId: trackSwap
+      description: |
+        Stores a broadcast swap and returns the initial tracking record. For
+        Rango, Bungee and Relay, `provider_request_id` is required. Returns
+        `201 Created` with the stored `SwapRecord`.
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SwapTrackRequest"
+      responses:
+        "201":
+          description: Tracking record created
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwapRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /v1/swap/status:
+    get:
+      tags: [Swaps]
+      summary: Get current swap status
+      operationId: getSwapStatus
+      description: |
+        Returns the latest status for a tracked swap. Supply either the stored
+        `id` (or an existing tracking record lookup) or `provider` + `tx_hash`
+        (plus `provider_request_id` for Rango/Bungee/Relay). Statuses are
+        normalized to `not_found`, `pending`, `done`, `failed` or `unknown`.
+      parameters:
+        - name: id
+          in: query
+          description: Stored tracking record ID.
+          schema:
+            type: string
+        - name: provider
+          in: query
+          description: Provider name (`lifi`, `rango`, `bungee`, `relay`, `jupiter`).
+          schema:
+            type: string
+        - name: tx_hash
+          in: query
+          description: Source chain transaction hash.
+          schema:
+            type: string
+        - name: provider_request_id
+          in: query
+          description: Provider request ID (required for rango/bungee/relay when not using `id`).
+          schema:
+            type: string
+        - name: bridge
+          in: query
+          description: Optional bridge hint supplied by the quote/build.
+          schema:
+            type: string
+        - name: from_chain_id
+          in: query
+          description: Optional source chain hint.
+          schema:
+            type: string
+        - name: to_chain_id
+          in: query
+          description: Optional destination chain hint.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Latest normalized swap status
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwapRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+
+  /v1/swap/history:
+    get:
+      tags: [Swaps]
+      summary: List recent swaps for a wallet address
+      operationId: listSwapHistory
+      parameters:
+        - name: address
+          in: query
+          required: true
+          description: Sender wallet address (EVM or Solana).
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: Maximum number of records (1–100, default 20).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Recent swap records
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwapHistoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/usage:
+    get:
+      tags: [Usage]
+      summary: Get API key usage counters
+      operationId: getUsage
+      description: |
+        With `X-Admin-Token`, returns usage for all labels (including historical
+        deleted keys). With a valid API key (`X-API-Key` or `Authorization:
+        Bearer`), returns usage only for that key. Without `month`, returns
+        all-time counters (including per-month buckets); with `month=YYYY-MM`,
+        returns counters for that month.
+      parameters:
+        - name: month
+          in: query
+          description: Optional `YYYY-MM` month filter.
+          schema:
+            type: string
+            pattern: "^\\d{4}-\\d{2}$"
+            example: "2026-12"
+      security:
+        - AdminToken: []
+        - ApiKeyHeader: []
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Usage snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIUsageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/admin/api-keys:
+    get:
+      tags: [Admin]
+      summary: List configured API keys
+      operationId: listAdminAPIKeys
+      security:
+        - AdminToken: []
+      responses:
+        "200":
+          description: Non-secret key metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIKeyListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    post:
+      tags: [Admin]
+      summary: Create a managed API key
+      operationId: createAdminAPIKey
+      description: |
+        Creates a managed key persisted as a SHA-256 hash (requires
+        `SWAP_API_KEYS_FILE`). The plaintext `key` is returned once in this
+        response and never stored or shown again. Labels are limited to 64
+        characters of letters, digits, `-`, `_` and `.`; an empty label is
+        auto-generated. Duplicate labels (including historical usage labels)
+        return `409 Conflict`.
+      security:
+        - AdminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAPIKeyRequest"
+      responses:
+        "201":
+          description: Managed key created; plaintext key returned once
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateAPIKeyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    delete:
+      tags: [Admin]
+      summary: Revoke a managed API key
+      operationId: deleteAdminAPIKey
+      description: Deletes a managed key while keeping its historical usage counters. Environment keys configured with `SWAP_API_KEYS` cannot be deleted (`403 Forbidden`).
+      security:
+        - AdminToken: []
+      parameters:
+        - name: label
+          in: query
+          required: true
+          description: Label of the managed API key to revoke.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Key revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteAPIKeyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+components:
+  securitySchemes:
+    ApiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API key issued via SWAP_API_KEYS or POST /v1/admin/api-keys.
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: API key supplied as Authorization Bearer token.
+    AdminToken:
+      type: apiKey
+      in: header
+      name: X-Admin-Token
+      description: Admin token configured with SWAP_ADMIN_TOKEN.
+
+  parameters:
+    RequestIdHeader:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: Optional client request correlation ID echoed in the response when provided by the proxy.
+      schema:
+        type: string
+
+  headers:
+    RequestId:
+      description: Request correlation ID.
+      schema:
+        type: string
+    RateLimitLimit:
+      description: Configured per-client requests-per-minute limit.
+      schema:
+        type: integer
+    RateLimitRemaining:
+      description: Remaining requests in the current window.
+      schema:
+        type: integer
+    RetryAfter:
+      description: Seconds to wait before retrying.
+      schema:
+        type: integer
+
+  responses:
+    BadRequest:
+      description: Invalid request parameters or body
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Missing or invalid API key / admin token
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Admin API disabled or operation not permitted
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Resource or record not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: Resource conflict or quote drift
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    RateLimited:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/RateLimitLimit"
+        X-RateLimit-Remaining:
+          $ref: "#/components/headers/RateLimitRemaining"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    BadGateway:
+      description: Provider error or invalid provider transaction payload
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ServiceUnavailable:
+      description: Required service or store not configured
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        warnings:
+          type: array
+          items:
+            type: string
+
+    Chain:
+      type: object
+      required: [id, name, family, native_symbol, native_decimals, confirmations]
+      properties:
+        id:
+          type: string
+          example: eip155:1
+        name:
+          type: string
+          example: Ethereum
+        family:
+          type: string
+          enum: [evm, solana, bitcoin]
+        evm_chain_id:
+          type: string
+          example: "1"
+        short_name:
+          type: string
+          example: ethereum
+        native_symbol:
+          type: string
+          example: ETH
+        native_decimals:
+          type: integer
+          example: 18
+        explorer_url:
+          type: string
+          format: uri
+        confirmations:
+          type: integer
+        logo_uri:
+          type: string
+          format: uri
+
+    Token:
+      type: object
+      required: [chain_id, address, symbol, name, decimals, verified]
+      properties:
+        chain_id:
+          type: string
+        address:
+          type: string
+          description: Contract address or `native`.
+        symbol:
+          type: string
+        name:
+          type: string
+        decimals:
+          type: integer
+        coingecko_id:
+          type: string
+        logo_uri:
+          type: string
+        verified:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+
+    TokenRef:
+      type: object
+      required: [chain_id, address, symbol, decimals]
+      properties:
+        chain_id:
+          type: string
+        address:
+          type: string
+        symbol:
+          type: string
+        name:
+          type: string
+        decimals:
+          type: integer
+
+    QuoteSide:
+      type: string
+      enum: [exact_in]
+      description: Currently only exact input quotes are supported.
+
+    QuoteRequest:
+      type: object
+      required: [from_chain_id, from_token, to_token, amount]
+      properties:
+        from_chain_id:
+          type: string
+          description: Source chain ID, short name, EVM chain ID or alias.
+          example: eip155:1
+        to_chain_id:
+          type: string
+          description: Destination chain ID; defaults to the source chain when omitted.
+          example: solana
+        from_token:
+          type: string
+          description: Token symbol or contract address on the source chain.
+          example: ETH
+        to_token:
+          type: string
+          description: Token symbol or contract address on the destination chain.
+          example: USDC
+        amount:
+          type: string
+          description: Positive human-readable input amount.
+          example: "1.0"
+        side:
+          $ref: "#/components/schemas/QuoteSide"
+        slippage:
+          type: number
+          minimum: 0
+          maximum: 50
+          default: 0.5
+          description: Slippage tolerance percentage.
+        sender:
+          type: string
+          description: Optional source-chain sender address; validated against the source chain family when supplied.
+        recipient:
+          type: string
+          description: Optional destination recipient address; validated against the destination chain family when supplied.
+        refund_to:
+          type: string
+          description: Optional refund address passed to providers that support it.
+        integrator_fee:
+          type: number
+          minimum: 0
+          maximum: 10
+          description: Optional integrator fee percentage override within configured limits.
+        network_from:
+          type: string
+          deprecated: true
+          description: Legacy fallback for `from_chain_id`.
+        network_to:
+          type: string
+          deprecated: true
+          description: Legacy fallback for `to_chain_id`.
+        chain_id:
+          type: string
+          deprecated: true
+          description: Legacy chain ID fallback.
+        ticker_from:
+          type: string
+          deprecated: true
+          description: Legacy fallback for `from_token`.
+        ticker_to:
+          type: string
+          deprecated: true
+          description: Legacy fallback for `to_token`.
+        taker:
+          type: string
+          deprecated: true
+        payment:
+          type: boolean
+          deprecated: true
+
+    FeeBreakdown:
+      type: object
+      properties:
+        gas_raw:
+          type: string
+        gas_usd:
+          type: string
+        bridge_fee_usd:
+          type: string
+        protocol_fee_usd:
+          type: string
+        integrator_fee_usd:
+          type: string
+        total_usd:
+          type: string
+
+    RouteStep:
+      type: object
+      required: [type, from_chain_id, to_chain_id, from_token, to_token]
+      properties:
+        type:
+          type: string
+          example: bridge
+        provider:
+          type: string
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          type: string
+        to_token:
+          type: string
+        amount_in:
+          type: string
+        amount_out:
+          type: string
+        eta_seconds:
+          type: integer
+
+    RiskAssessment:
+      type: object
+      required: [level]
+      properties:
+        level:
+          type: string
+          example: low
+        flags:
+          type: array
+          items:
+            type: string
+
+    Quote:
+      type: object
+      required:
+        - id
+        - provider
+        - provider_type
+        - executable
+        - from_chain_id
+        - to_chain_id
+        - from_token
+        - to_token
+        - amount_in
+        - amount_out
+        - fees
+        - eta_seconds
+        - risk
+      properties:
+        id:
+          type: string
+          description: Stable quote identifier accepted by `/v1/swap/build` as `quote_id`.
+        provider:
+          type: string
+        provider_type:
+          type: string
+          example: crosschain
+        executable:
+          type: boolean
+        fixed:
+          type: boolean
+        kyc_rating:
+          type: string
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          $ref: "#/components/schemas/TokenRef"
+        to_token:
+          $ref: "#/components/schemas/TokenRef"
+        amount_in:
+          type: string
+        amount_in_base_units:
+          type: string
+        amount_out:
+          type: string
+        amount_out_base_units:
+          type: string
+        amount_in_usd:
+          type: string
+        amount_out_usd:
+          type: string
+        amount_out_min:
+          type: string
+        net_amount_out_usd:
+          type: string
+        fees:
+          $ref: "#/components/schemas/FeeBreakdown"
+        eta_seconds:
+          type: integer
+        price_impact:
+          type: string
+        route:
+          type: array
+          items:
+            $ref: "#/components/schemas/RouteStep"
+        approval_address:
+          type: string
+        tx:
+          description: Provider-specific quote transaction preview.
+        risk:
+          $ref: "#/components/schemas/RiskAssessment"
+        warnings:
+          type: array
+          items:
+            type: string
+        expires_at:
+          type: string
+          format: date-time
+        raw:
+          description: Raw provider payload for debugging.
+
+    QuoteResponse:
+      type: object
+      required:
+        - from_chain_id
+        - to_chain_id
+        - from_token
+        - to_token
+        - side
+        - quotes
+      properties:
+        request_id:
+          type: string
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          $ref: "#/components/schemas/TokenRef"
+        to_token:
+          $ref: "#/components/schemas/TokenRef"
+        side:
+          $ref: "#/components/schemas/QuoteSide"
+        quotes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Quote"
+        warnings:
+          type: array
+          items:
+            type: string
+        best_quote_id:
+          type: string
+          description: ID of the best executable quote, when available.
+
+    SolanaInstructionKey:
+      type: object
+      required: [pubkey, is_signer, is_writable]
+      properties:
+        pubkey:
+          type: string
+        is_signer:
+          type: boolean
+        is_writable:
+          type: boolean
+
+    SolanaInstruction:
+      type: object
+      required: [program_id, keys, data]
+      properties:
+        program_id:
+          type: string
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/SolanaInstructionKey"
+        data:
+          type: string
+          format: byte
+          description: Base64-encoded instruction data.
+
+    TransactionPayload:
+      type: object
+      description: |
+        Chain transaction ready for wallet signing. EVM transactions carry
+        `chain_id`, `to`, `value`, `data`, and optional gas fields. Solana
+        transactions use `type: solana` with either a base64 `data` payload or
+        structured `solana_instructions` plus optional lookup tables/signers.
+      properties:
+        type:
+          type: string
+          enum: [evm, solana]
+        chain_id:
+          type: string
+        from:
+          type: string
+        to:
+          type: string
+        value:
+          type: string
+        data:
+          type: string
+        encoding:
+          type: string
+          example: base64
+        last_valid_block_height:
+          type: string
+        gas_limit:
+          type: string
+        gas_price:
+          type: string
+        max_fee_per_gas:
+          type: string
+        max_priority_fee_per_gas:
+          type: string
+        solana_instructions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SolanaInstruction"
+        solana_lookup_tables:
+          type: array
+          items:
+            type: string
+        solana_signers:
+          type: array
+          items:
+            type: string
+            format: byte
+            description: Base64-encoded 64-byte ephemeral signer secret keys.
+        raw:
+          description: Raw provider payload for debugging.
+
+    ApprovalPayload:
+      type: object
+      required: [transaction]
+      properties:
+        token:
+          type: string
+        spender:
+          type: string
+        transaction:
+          $ref: "#/components/schemas/TransactionPayload"
+
+    SwapBuildRequest:
+      allOf:
+        - $ref: "#/components/schemas/QuoteRequest"
+        - type: object
+          required: [provider, sender, recipient]
+          properties:
+            provider:
+              type: string
+              description: Provider name from the selected quote.
+            quote_id:
+              type: string
+              description: Recommended selected quote ID for server-side quote-drift protection.
+            sender:
+              type: string
+              description: Required source wallet address.
+            recipient:
+              type: string
+              description: Required destination recipient address (Jupiter defaults to sender when omitted).
+            side:
+              type: string
+              enum: [exact_in]
+
+    SwapBuildResponse:
+      type: object
+      required:
+        - provider
+        - provider_type
+        - from_chain_id
+        - to_chain_id
+        - from_token
+        - to_token
+        - sender
+        - recipient
+        - amount_in
+        - amount_out
+        - transaction
+        - risk
+      properties:
+        request_id:
+          type: string
+        provider:
+          type: string
+        provider_type:
+          type: string
+        quote_id:
+          type: string
+        provider_request_id:
+          type: string
+        bridge:
+          type: string
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          $ref: "#/components/schemas/TokenRef"
+        to_token:
+          $ref: "#/components/schemas/TokenRef"
+        sender:
+          type: string
+        recipient:
+          type: string
+        amount_in:
+          type: string
+        amount_out:
+          type: string
+        amount_out_min:
+          type: string
+        approval:
+          $ref: "#/components/schemas/ApprovalPayload"
+        transaction:
+          $ref: "#/components/schemas/TransactionPayload"
+        risk:
+          $ref: "#/components/schemas/RiskAssessment"
+        expires_at:
+          type: string
+          format: date-time
+        warnings:
+          type: array
+          items:
+            type: string
+        raw:
+          description: Raw provider payload for debugging.
+
+    SwapTrackRequest:
+      type: object
+      required:
+        - provider
+        - tx_hash
+        - sender
+        - from_chain_id
+        - to_chain_id
+        - from_token
+        - to_token
+      properties:
+        provider:
+          type: string
+        tx_hash:
+          type: string
+        approval_tx_hash:
+          type: string
+        provider_request_id:
+          type: string
+        bridge:
+          type: string
+        sender:
+          type: string
+        recipient:
+          type: string
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          $ref: "#/components/schemas/TokenRef"
+        to_token:
+          $ref: "#/components/schemas/TokenRef"
+        amount_in:
+          type: string
+        amount_out:
+          type: string
+        amount_out_min:
+          type: string
+
+    TransactionStatus:
+      type: object
+      properties:
+        chain_id:
+          type: string
+        tx_hash:
+          type: string
+        tx_link:
+          type: string
+          format: uri
+        amount:
+          type: string
+        amount_base_units:
+          type: string
+        token_address:
+          type: string
+        token_symbol:
+          type: string
+        token_decimals:
+          type: integer
+        timestamp:
+          type: integer
+
+    ExplorerLink:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+        description:
+          type: string
+
+    OutputStatus:
+      type: object
+      properties:
+        amount:
+          type: string
+        amount_base_units:
+          type: string
+        token_address:
+          type: string
+        token_symbol:
+          type: string
+        token_decimals:
+          type: integer
+        chain_id:
+          type: string
+        type:
+          type: string
+
+    SwapStatusResponse:
+      type: object
+      required: [provider, tx_hash, status, updated_at]
+      properties:
+        id:
+          type: string
+        provider:
+          type: string
+        tx_hash:
+          type: string
+        provider_request_id:
+          type: string
+        bridge:
+          type: string
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        status:
+          type: string
+          enum: [not_found, pending, done, failed, unknown]
+        substatus:
+          type: string
+        substatus_message:
+          type: string
+        error:
+          type: string
+        tool:
+          type: string
+        sending:
+          $ref: "#/components/schemas/TransactionStatus"
+        receiving:
+          $ref: "#/components/schemas/TransactionStatus"
+        explorer_urls:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExplorerLink"
+        diagnosis_url:
+          type: string
+          format: uri
+        output:
+          $ref: "#/components/schemas/OutputStatus"
+        updated_at:
+          type: string
+          format: date-time
+        raw:
+          description: Raw provider status payload for debugging.
+
+    SwapRecord:
+      allOf:
+        - $ref: "#/components/schemas/SwapStatusResponse"
+        - type: object
+          properties:
+            approval_tx_hash:
+              type: string
+            sender:
+              type: string
+            recipient:
+              type: string
+            from_token:
+              $ref: "#/components/schemas/TokenRef"
+            to_token:
+              $ref: "#/components/schemas/TokenRef"
+            amount_in:
+              type: string
+            amount_out:
+              type: string
+            amount_out_min:
+              type: string
+            created_at:
+              type: string
+              format: date-time
+
+    SwapHistoryResponse:
+      type: object
+      required: [swaps]
+      properties:
+        swaps:
+          type: array
+          items:
+            $ref: "#/components/schemas/SwapRecord"
+
+    PublicConfig:
+      type: object
+      required:
+        - integrator_fee_percent
+        - cross_chain_providers
+        - same_chain_providers
+        - jupiter_fee_bps
+        - jupiter_fee_account_configured
+        - rate_limit_rpm
+        - tracking_history_enabled
+        - metrics_enabled
+        - metrics_path
+        - default_slippage_percent
+        - evm_execution_enabled
+        - solana_execution_enabled
+        - status_tracking_enabled
+        - max_request_slippage_percent
+        - api_keys_enabled
+        - api_key_required
+        - api_usage_persistence_enabled
+      properties:
+        integrator:
+          type: string
+        integrator_fee_percent:
+          type: number
+        rango_referrer_code:
+          type: string
+        cross_chain_providers:
+          type: array
+          items:
+            type: string
+        same_chain_providers:
+          type: array
+          items:
+            type: string
+        jupiter_fee_bps:
+          type: integer
+        jupiter_fee_account_configured:
+          type: boolean
+        rate_limit_rpm:
+          type: integer
+        tracking_history_enabled:
+          type: boolean
+        metrics_enabled:
+          type: boolean
+        metrics_path:
+          type: string
+        default_slippage_percent:
+          type: number
+        evm_execution_enabled:
+          type: boolean
+        solana_execution_enabled:
+          type: boolean
+        status_tracking_enabled:
+          type: boolean
+        max_request_slippage_percent:
+          type: number
+        api_keys_enabled:
+          type: boolean
+        api_key_required:
+          type: boolean
+        api_usage_persistence_enabled:
+          type: boolean
+
+    ProviderStats:
+      type: object
+      required: [requests, errors, duration_sum_seconds, duration_count]
+      properties:
+        requests:
+          type: integer
+          minimum: 0
+        errors:
+          type: integer
+          minimum: 0
+        duration_sum_seconds:
+          type: number
+        duration_count:
+          type: integer
+          minimum: 0
+
+    ProviderHealthItem:
+      type: object
+      required: [name, kind, configured]
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [crosschain, same_chain]
+        configured:
+          type: boolean
+        operations:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/ProviderStats"
+
+    ProviderHealthResponse:
+      type: object
+      required: [providers, cross_chain_providers, same_chain_providers]
+      properties:
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderHealthItem"
+        cross_chain_providers:
+          type: array
+          items:
+            type: string
+        same_chain_providers:
+          type: array
+          items:
+            type: string
+
+    APIKeyInfo:
+      type: object
+      required: [label, fingerprint, rate_limit_rpm, source]
+      properties:
+        label:
+          type: string
+        fingerprint:
+          type: string
+          description: Non-secret SHA-256 prefix fingerprint.
+        rate_limit_rpm:
+          type: integer
+        source:
+          type: string
+          enum: [env, managed]
+        created_at:
+          type: string
+          format: date-time
+
+    APIKeyListResponse:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/APIKeyInfo"
+
+    CreateAPIKeyRequest:
+      type: object
+      properties:
+        label:
+          type: string
+          maxLength: 64
+          description: Optional unique label (letters, digits, -, _, .). Auto-generated when empty.
+        rate_limit_rpm:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+          description: Per-key requests per minute; 0 uses the server default.
+
+    CreateAPIKeyResponse:
+      type: object
+      required: [api_key, key, warning]
+      properties:
+        api_key:
+          $ref: "#/components/schemas/APIKeyInfo"
+        key:
+          type: string
+          description: One-time plaintext secret. It is not stored and cannot be retrieved again.
+        warning:
+          type: string
+
+    DeleteAPIKeyResponse:
+      type: object
+      required: [deleted]
+      properties:
+        deleted:
+          type: string
+
+    APIUsageCounts:
+      type: object
+      required: [requests, errors, quotes, builds]
+      properties:
+        requests:
+          type: integer
+          minimum: 0
+        errors:
+          type: integer
+          minimum: 0
+        quotes:
+          type: integer
+          minimum: 0
+        builds:
+          type: integer
+          minimum: 0
+
+    APIUsage:
+      type: object
+      required: [label, requests, errors, quotes, builds, rate_limit_rpm]
+      properties:
+        label:
+          type: string
+        requests:
+          type: integer
+          minimum: 0
+        errors:
+          type: integer
+          minimum: 0
+        quotes:
+          type: integer
+          minimum: 0
+        builds:
+          type: integer
+          minimum: 0
+        rate_limit_rpm:
+          type: integer
+        last_used_at:
+          type: string
+          format: date-time
+        months:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/APIUsageCounts"
+          description: Per-month counters included in all-time responses.
+
+    APIUsageResponse:
+      type: object
+      required: [scope, keys]
+      properties:
+        scope:
+          type: string
+          enum: [admin, key]
+        month:
+          type: string
+          pattern: "^\\d{4}-\\d{2}$"
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/APIUsage"

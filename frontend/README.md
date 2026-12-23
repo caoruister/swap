@@ -144,7 +144,7 @@ app/             App Router page, /embed, /admin, layout, robots and global styl
 components/      SwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable), useSwapHistory (polling)
 lib/             typed API client, brand/theme helpers, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
-public/          embed.js partner SDK served at /embed.js
+public/          embed.js partner SDK served at /embed.js; openapi.yaml served at /openapi.yaml
 types/           backend API models
 ```
 
@@ -157,6 +157,14 @@ and `GET /v1/usage`; the token is held only in component state and sent as
 with copy/dismiss), revoking managed keys with inline confirmation, and
 switching usage between all-time and a `YYYY-MM` month. Environment keys are
 read-only.
+
+## API documentation
+
+The canonical OpenAPI 3.1 contract lives at `public/openapi.yaml` and is served
+at `/openapi.yaml`; the human-readable integration guide is
+[`../docs/API.md`](../docs/API.md). It covers chains/tokens, quotes, swap
+building, tracking/history, usage and admin API key endpoints, including
+authentication and error models.
 
 ## Scope
 

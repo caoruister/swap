@@ -258,7 +258,7 @@ SWAP_QUOTE_PROVIDER=0x,paraswap \
 
 ## Unified v2 API (chains / tokens / quotes)
 
-The HTTP backend exposes a chain-aware API that is the foundation for the Web UI and cross-chain aggregators. Legacy `/v1/swaprate` remains available for the terminal client.
+The HTTP backend exposes a chain-aware API that is the foundation for the Web UI and cross-chain aggregators. See [docs/API.md](docs/API.md) for the full integration guide and [frontend/public/openapi.yaml](frontend/public/openapi.yaml) for the machine-readable OpenAPI 3.1 contract (served at `/openapi.yaml`). Legacy `/v1/swaprate` remains available for the terminal client.
 
 - `GET /v1/chains` — canonical chain registry (CAIP-2 ids, EVM chain ids, families, explorers).
 - `GET /v1/tokens?chain_id=eip155:42161&q=usdc` — curated token registry (`chain_id`/`chain`, `q`/`search`, `symbol` filters).

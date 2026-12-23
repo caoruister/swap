@@ -55,7 +55,7 @@ frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind
   components/                SwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
   hooks/                     useChains, useTokens, useQuotes (debounce + abort), useSwapHistory (polling)
   lib/                       typed API client, brand/theme helpers, EIP-1193/Solana wallet helpers, WalletConnect EVM/Solana adapters, formatting
-  public/                    embed.js zero-dependency partner SDK (iframe creation, auto-resize, callbacks)
+  public/                    embed.js partner SDK and openapi.yaml machine-readable API contract
   types/                     API models
 ```
 
@@ -250,6 +250,9 @@ rejected during build. Relay's `requestId` is preserved as
   `depends_on: service_healthy`.
 - `.github/workflows/ci.yml` runs Go formatting/vet/tests/build, frontend
   typecheck/lint/build, and `docker compose config -q`.
+- API documentation: `frontend/public/openapi.yaml` is the OpenAPI 3.1 contract
+  served at `/openapi.yaml`; `docs/API.md` is the integrator guide covering auth,
+  quotes, builds, tracking, usage and admin key lifecycle.
 
 ## Planned modules (not yet implemented)
 
