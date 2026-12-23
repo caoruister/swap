@@ -260,11 +260,12 @@ rejected during build. Relay's `requestId` is preserved as
   `depends_on: service_healthy`.
 - `.github/workflows/ci.yml` runs Go formatting/vet/tests/build, frontend
   typecheck/lint/build, Playwright E2E tests against deterministic quote/LI.FI/
-  Bungee/Jupiter/RPC stubs and injected EVM/Phantom wallets (home, `/embed`, SDK,
-  `/admin`, EVM approval + network switch + swap submission + tracking,
-  expired-quote blocking/refresh, idempotent tracking retry, EVM/Solana wallet
-  rejection and reverted-transaction handling, failed cross-chain status
-  polling, Solana Jupiter same-chain, LI.FI cross-chain and Bungee
+  Rango/Relay/Bungee/Jupiter/RPC stubs and injected EVM/Phantom wallets (home,
+  `/embed`, SDK, `/admin`, EVM approval + network switch + swap submission +
+  tracking, expired-quote blocking/refresh, idempotent tracking retry,
+  EVM/Solana wallet rejection and reverted-transaction handling, failed
+  cross-chain status polling, Rango/Relay cross-chain quote-build-sign-track
+  flows, Solana Jupiter same-chain, LI.FI cross-chain and Bungee
   `svm_instructions` compilation/signing/confirmation/tracking) and
   `docker compose config -q`.
 - API documentation: `frontend/public/openapi.yaml` is the OpenAPI 3.1 contract

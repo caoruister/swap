@@ -118,6 +118,8 @@ function quoteResponse(body) {
 
 const ETH_USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
 const ARB_USDC = "0xaf88d065e77c8cC2239327C5EDb3A432268e5831";
+const POLYGON_USDC = "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359";
+const OPTIMISM_USDC = "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85";
 const NATIVE_EVM = "0x0000000000000000000000000000000000000000";
 const MOCK_SWAP_TO = "0x3333333333333333333333333333333333333333";
 const MOCK_APPROVAL_SPENDER = "0x2222222222222222222222222222222222222222";
@@ -310,6 +312,267 @@ function bungeeStatus(url) {
   };
 }
 
+function rangoQuote(url) {
+  const fromAsset = url.searchParams.get("from") || "";
+  const toAsset = url.searchParams.get("to") || "";
+  const amount = url.searchParams.get("amount") || "100000000";
+  const target =
+    fromAsset.toLowerCase().startsWith("eth--") &&
+    toAsset.toLowerCase().startsWith("polygon--");
+  if (!target) {
+    return { requestId: "e2e-rango-no-route", resultType: "NO_ROUTE" };
+  }
+  const outAmount = ((BigInt(amount) * 101n) / 100n).toString();
+  const minAmount = ((BigInt(outAmount) * 995n) / 1000n).toString();
+  const outputUsd = Number(outAmount) / 1e6;
+  const route = {
+    amountRestriction: { type: "INCLUSIVE", min: "1000000", max: "1000000000000" },
+    estimatedTimeInSeconds: 45,
+    feeUsd: 0.15,
+    fee: [
+      {
+        amount: "1000000000000000",
+        expenseType: "FROM_SOURCE_WALLET",
+        name: "Network Fee",
+        token: { blockchain: "ETH", symbol: "ETH", decimals: 18 },
+      },
+      {
+        amount: "1000000",
+        expenseType: "DECREASE_FROM_OUTPUT",
+        name: "Swapper Fee",
+        token: { blockchain: "POLYGON", symbol: "USDC", decimals: 6 },
+      },
+    ],
+    from: {
+      blockchain: "ETH",
+      symbol: "USDC",
+      address: ETH_USDC,
+      decimals: 6,
+      usdPrice: 1,
+    },
+    to: {
+      blockchain: "POLYGON",
+      symbol: "USDC",
+      address: POLYGON_USDC,
+      decimals: 6,
+      usdPrice: 1,
+    },
+    outputAmount: outAmount,
+    outputAmountMin: minAmount,
+    outputAmountUsd: outputUsd,
+    priceImpactUsd: 0.01,
+    priceImpactUsdPercent: 0.01,
+    swapper: {
+      id: "e2e-rango",
+      title: "E2E Rango Bridge",
+      swapperGroup: "bridge",
+      types: ["BRIDGE"],
+    },
+    path: [
+      {
+        estimatedTimeInSeconds: 40,
+        expectedOutput: outAmount,
+        from: {
+          blockchain: "ETH",
+          symbol: "USDC",
+          address: ETH_USDC,
+          decimals: 6,
+        },
+        inputAmount: amount,
+        swapperType: "BRIDGE",
+        swapper: {
+          id: "e2e-rango",
+          title: "E2E Rango Bridge",
+          swapperGroup: "bridge",
+          types: ["BRIDGE"],
+        },
+        to: {
+          blockchain: "POLYGON",
+          symbol: "USDC",
+          address: POLYGON_USDC,
+          decimals: 6,
+        },
+      },
+    ],
+  };
+  return { requestId: "e2e-rango-quote", resultType: "OK", route };
+}
+
+function rangoSwap(url) {
+  const base = rangoQuote(url);
+  if (base.resultType !== "OK") {
+    return base;
+  }
+  const sender =
+    url.searchParams.get("fromAddress") || "0x1111111111111111111111111111111111111111";
+  return {
+    ...base,
+    tx: {
+      type: "EVM",
+      blockChain: { chainId: "1" },
+      from: sender,
+      txTo: MOCK_SWAP_TO,
+      approveTo: ETH_USDC,
+      approveData: `0x095ea7b3000000000000000000000000${"2".repeat(40)}`,
+      txData: "0x12345678",
+      value: "0x0",
+      gasLimit: "0x5208",
+      gasPrice: null,
+      maxFeePerGas: 1000000000,
+      maxPriorityFeePerGas: 500000000,
+    },
+  };
+}
+
+function rangoStatus(url) {
+  const txId = url.searchParams.get("txId") || `0x${"1".repeat(64)}`;
+  const destHash = `0x${"9".repeat(64)}`;
+  return {
+    status: "success",
+    explorerUrl: [
+      { url: `https://etherscan.io/tx/${txId}`, description: "Inbound" },
+      { url: `https://polygonscan.com/tx/${destHash}`, description: "Outbound" },
+    ],
+    output: {
+      amount: "101000000",
+      receivedToken: {
+        blockchain: "POLYGON",
+        symbol: "USDC",
+        address: POLYGON_USDC,
+        decimals: 6,
+      },
+      type: "DESIRED_OUTPUT",
+    },
+    bridgeData: {
+      srcChainId: 1,
+      destChainId: 137,
+      srcToken: ETH_USDC,
+      destToken: POLYGON_USDC,
+      srcTokenAmt: "100000000",
+      destTokenAmt: "101000000",
+      srcTokenDecimals: 6,
+      destTokenDecimals: 6,
+      srcTxHash: txId,
+      destTxHash: destHash,
+    },
+  };
+}
+
+function relayQuote(body) {
+  if (Number(body.destinationChainId) !== 10) {
+    return {
+      status: 404,
+      payload: {
+        errorCode: "NO_ROUTE",
+        message: "E2E Relay stub only supports Optimism",
+      },
+    };
+  }
+  const amount = String(body.amount || "100000000");
+  const output = ((BigInt(amount) * 1015n) / 1000n).toString();
+  const minimum = ((BigInt(output) * 995n) / 1000n).toString();
+  const sender = body.user || "0x1111111111111111111111111111111111111111";
+  const recipient = body.recipient || sender;
+  const spender = "0x4444444444444444444444444444444444444444";
+  const approveData = `0x095ea7b3${"0".repeat(24)}${spender.slice(2)}${"0".repeat(64)}`;
+  return {
+    status: 200,
+    payload: {
+      requestId: "0xe2e-relay-request",
+      steps: [
+        {
+          id: "approve",
+          action: "Approve USDC",
+          description: "Approve USDC for Relay",
+          kind: "transaction",
+          status: "incomplete",
+          data: {
+            from: sender,
+            to: ETH_USDC,
+            data: approveData,
+            value: "0",
+            chainId: 1,
+            gas: "60000",
+          },
+        },
+        {
+          id: "deposit",
+          action: "Confirm transaction in your wallet",
+          description: "Deposit funds to the Relay contract",
+          kind: "transaction",
+          status: "incomplete",
+          data: {
+            from: sender,
+            to: MOCK_SWAP_TO,
+            data: "0x12345678",
+            value: "0",
+            chainId: 1,
+            gas: "150000",
+            maxFeePerGas: "100000000",
+            maxPriorityFeePerGas: "100000000",
+          },
+          check: {
+            endpoint: "/intents/status/v3?requestId=0xe2e-relay-request",
+            method: "GET",
+          },
+        },
+      ],
+      fees: {
+        execution: { usd: "-0.012", amount: "3000000000000", amountFormatted: "0.000003" },
+        swap: { usd: "-0.02", amount: "0", amountFormatted: "0" },
+        platform: { usd: "-0.01", amount: "2000000000000", amountFormatted: "0.000002" },
+        app: { usd: "0", amount: "0", amountFormatted: "0" },
+        sponsored: { usd: "0", amount: "0", amountFormatted: "0" },
+      },
+      originGas: { amount: "3000000000000", amountUsd: "0.012" },
+      details: {
+        operation: "bridge",
+        sender,
+        recipient,
+        timeEstimate: 15,
+        currencyIn: {
+          currency: {
+            chainId: 1,
+            address: ETH_USDC,
+            symbol: "USDC",
+            name: "USD Coin",
+            decimals: 6,
+          },
+          amount,
+          amountFormatted: String(Number(amount) / 1e6),
+          amountUsd: String(Number(amount) / 1e6),
+        },
+        currencyOut: {
+          currency: {
+            chainId: 10,
+            address: OPTIMISM_USDC,
+            symbol: "USDC",
+            name: "USD Coin",
+            decimals: 6,
+          },
+          amount: output,
+          amountFormatted: String(Number(output) / 1e6),
+          amountUsd: String(Number(output) / 1e6),
+          minimumAmount: minimum,
+        },
+        swapImpact: { usd: "0", percent: "0" },
+      },
+    },
+  };
+}
+
+function relayStatus() {
+  return {
+    status: "success",
+    details: "E2E Relay transfer completed",
+    inTxHashes: [`0x${"1".repeat(64)}`],
+    txHashes: [`0x${"2".repeat(64)}`],
+    updatedAt: 1713290386145,
+    originChainId: 1,
+    destinationChainId: 10,
+  };
+}
+
 function lifiToken(address, symbol, decimals, chainId, name) {
   return { address, symbol, decimals, chainId, name, coinKey: symbol };
 }
@@ -470,6 +733,38 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/bungee/v3/swap/status") {
     sendJson(res, 200, bungeeStatus(url));
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/rango/basic/quote") {
+    sendJson(res, 200, rangoQuote(url));
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/rango/basic/swap") {
+    sendJson(res, 200, rangoSwap(url));
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/rango/basic/status") {
+    sendJson(res, 200, rangoStatus(url));
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/relay/quote/v3") {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      let body = {};
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+      } catch {
+        sendJson(res, 400, { message: "invalid json" });
+        return;
+      }
+      const result = relayQuote(body);
+      sendJson(res, result.status, result.payload);
+    });
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/relay/intents/status/v3") {
+    sendJson(res, 200, relayStatus(url));
     return;
   }
   if (req.method === "GET" && url.pathname === "/lifi/v1/quote") {

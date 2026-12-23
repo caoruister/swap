@@ -402,3 +402,145 @@ test("failed cross-chain status shows recovery details and stops polling", async
   expect(record?.provider).toBe("lifi");
   expect(record?.status).toBe("failed");
 });
+
+async function selectRangoCrossChainRoute(page: Page) {
+  await page.getByRole("button", { name: "You receive network" }).click();
+  await page.getByRole("option", { name: /Polygon/ }).click();
+  await expect(page.getByRole("button", { name: "You receive network" })).toContainText(
+    "Polygon",
+  );
+
+  await page.getByRole("button", { name: "You send token" }).click();
+  await page.getByRole("option", { name: /^USDC\b/ }).click();
+  await expect(page.getByRole("button", { name: "You send token" })).toContainText("USDC");
+
+  await page.getByLabel("You send amount").fill("100");
+  await expect(page.getByText("2 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+  const routeButton = page.getByRole("button", { name: /Rango/ });
+  await expect(routeButton).toBeVisible();
+  await expect(routeButton).toContainText("101");
+  return routeButton;
+}
+
+test("Rango cross-chain quote builds, signs and tracks history", async ({
+  page,
+  request,
+}) => {
+  const address = randomEvmAddress();
+  await page.addInitScript(installMockWallet, { address });
+  await page.goto("/");
+  const routeButton = await selectRangoCrossChainRoute(page);
+  await routeButton.click();
+  await expect(routeButton).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Connect Wallet to Execute" }).click();
+  await expect(page.getByText("Wallet connected")).toBeVisible();
+  const executeButton = page.getByRole("button", { name: "Execute Swap" });
+  await expect(executeButton).toBeEnabled();
+  await executeButton.click();
+
+  await expect(page.getByText(/Source transaction confirmed/)).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+
+  const sentTxs = await page.evaluate(() => window.__mockWallet.sentTxs);
+  expect(sentTxs).toHaveLength(2);
+  expect(sentTxs[0].to.toLowerCase()).toBe("0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48");
+  expect(sentTxs[0].data?.startsWith("0x095ea7b3")).toBe(true);
+  expect(sentTxs[1].to.toLowerCase()).toBe("0x3333333333333333333333333333333333333333");
+  expect(sentTxs[1].data).toBe("0x12345678");
+
+  const historyResponse = await request.get(
+    `/api/v1/swap/history?address=${address}&limit=5`,
+  );
+  expect(historyResponse.status()).toBe(200);
+  const history = (await historyResponse.json()) as {
+    swaps: Array<{
+      tx_hash: string;
+      approval_tx_hash?: string;
+      provider_request_id?: string;
+      status: string;
+      provider: string;
+    }>;
+  };
+  const record = history.swaps.find((swap) => swap.tx_hash === sentTxs[1].hash);
+  expect(record).toBeTruthy();
+  expect(record?.provider).toBe("rango");
+  expect(record?.status).toBe("done");
+  expect(record?.approval_tx_hash).toBe(sentTxs[0].hash);
+  expect(record?.provider_request_id).toBe("e2e-rango-quote");
+});
+
+async function selectRelayCrossChainRoute(page: Page) {
+  await page.getByRole("button", { name: "You receive network" }).click();
+  await page.getByRole("option", { name: /Optimism/ }).click();
+  await expect(page.getByRole("button", { name: "You receive network" })).toContainText(
+    "Optimism",
+  );
+
+  await page.getByRole("button", { name: "You send token" }).click();
+  await page.getByRole("option", { name: /^USDC\b/ }).click();
+  await expect(page.getByRole("button", { name: "You send token" })).toContainText("USDC");
+
+  await page.getByLabel("You send amount").fill("100");
+  await expect(page.getByText("2 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+  const routeButton = page.getByRole("button", { name: /Relay/ });
+  await expect(routeButton).toBeVisible();
+  await expect(routeButton).toContainText("101.5");
+  return routeButton;
+}
+
+test("Relay cross-chain quote builds, signs and tracks history", async ({
+  page,
+  request,
+}) => {
+  const address = randomEvmAddress();
+  await page.addInitScript(installMockWallet, { address });
+  await page.goto("/");
+  const routeButton = await selectRelayCrossChainRoute(page);
+  await routeButton.click();
+  await expect(routeButton).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Connect Wallet to Execute" }).click();
+  await expect(page.getByText("Wallet connected")).toBeVisible();
+  const executeButton = page.getByRole("button", { name: "Execute Swap" });
+  await expect(executeButton).toBeEnabled();
+  await executeButton.click();
+
+  await expect(page.getByText(/Source transaction confirmed/)).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+
+  const sentTxs = await page.evaluate(() => window.__mockWallet.sentTxs);
+  expect(sentTxs).toHaveLength(2);
+  expect(sentTxs[0].to.toLowerCase()).toBe("0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48");
+  expect(sentTxs[0].data?.startsWith("0x095ea7b3")).toBe(true);
+  expect(sentTxs[1].to.toLowerCase()).toBe("0x3333333333333333333333333333333333333333");
+  expect(sentTxs[1].data).toBe("0x12345678");
+
+  const historyResponse = await request.get(
+    `/api/v1/swap/history?address=${address}&limit=5`,
+  );
+  expect(historyResponse.status()).toBe(200);
+  const history = (await historyResponse.json()) as {
+    swaps: Array<{
+      tx_hash: string;
+      approval_tx_hash?: string;
+      provider_request_id?: string;
+      status: string;
+      provider: string;
+    }>;
+  };
+  const record = history.swaps.find((swap) => swap.tx_hash === sentTxs[1].hash);
+  expect(record).toBeTruthy();
+  expect(record?.provider).toBe("relay");
+  expect(record?.status).toBe("done");
+  expect(record?.approval_tx_hash).toBe(sentTxs[0].hash);
+  expect(record?.provider_request_id).toBe("0xe2e-relay-request");
+});

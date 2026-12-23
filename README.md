@@ -649,7 +649,7 @@ See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for DNS/TLS setup, mainnet small-
 
 - Go: `gofmt` check for `cmd/httpapi` and `internal`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`
 - Frontend: `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build`
-- E2E: Playwright tests against deterministic quote/LI.FI/Bungee/Jupiter/RPC stubs, mock API/admin token, injected EVM/Phantom wallets and built Next.js app (home quote comparison, `/embed` presets/branding, cross-origin `embed.js` SDK, `/admin` key lifecycle/usage, EVM approval + network switch + swap submission, expired-quote blocking and refresh, idempotent tracking retry, EVM/Solana rejection and reverted-transaction handling, failed cross-chain status polling, and Solana Jupiter same-chain, LI.FI cross-chain and Bungee `svm_instructions` compilation/signing/confirmation/tracking)
+- E2E: Playwright tests against deterministic quote/LI.FI/Rango/Relay/Bungee/Jupiter/RPC stubs, mock API/admin token, injected EVM/Phantom wallets and built Next.js app (home quote comparison, `/embed` presets/branding, cross-origin `embed.js` SDK, `/admin` key lifecycle/usage, EVM approval + network switch + swap submission, expired-quote blocking and refresh, idempotent tracking retry, EVM/Solana rejection and reverted-transaction handling, failed cross-chain status polling, Rango and Relay cross-chain quote/build/sign/track flows, and Solana Jupiter same-chain, LI.FI cross-chain and Bungee `svm_instructions` compilation/signing/confirmation/tracking)
 - Docker: `docker compose config -q`
 
 ## Storage

@@ -165,11 +165,12 @@ read-only.
 presets/branding, cross-origin `embed.js` SDK mounting/callbacks, `/admin` API
 key management, EVM wallet execution (ERC20 approval, chain switch, transaction
 submission, history tracking, expired-quote blocking and refresh, idempotent
-tracking retry after a transient error, wallet rejection, reverted transactions
-and failed cross-chain status) and Solana wallet execution (Jupiter same-chain,
+tracking retry after a transient error, wallet rejection, reverted transactions,
+failed cross-chain status, and Rango/Relay cross-chain quote/build/sign/track
+flows) and Solana wallet execution (Jupiter same-chain,
 LI.FI cross-chain and Bungee `svm_instructions` compilation/signing, RPC
 confirmation, rejection and confirmation failure) using injected mock wallets plus deterministic
-quote/LI.FI/Bungee/Jupiter/RPC stubs. Tests use a local stub
+quote/LI.FI/Rango/Relay/Bungee/Jupiter/RPC stubs. Tests use a local stub
 (`e2e/support/quote-stub.mjs`), start the Go API with test keys/admin token and
 serve the built Next.js app on port `3100` (Playwright reuses existing servers
 outside CI).
