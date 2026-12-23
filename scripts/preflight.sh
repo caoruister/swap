@@ -155,6 +155,10 @@ fetch "/api/v1/quotes/trend?from_chain_id=bitcoin&to_chain_id=tron&from_token=BT
 expect_status "Quote trend" 200
 expect_body "Quote trend payload" '"points"'
 
+fetch "/api/v1/quotes/compare"
+expect_status "Quote compare" 200
+expect_body "Quote compare payload" '"pairs"'
+
 fetch "/"
 expect_status "Home page" 200
 expect_header "Home X-Frame-Options" "x-frame-options" "DENY"

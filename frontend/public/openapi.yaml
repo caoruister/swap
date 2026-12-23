@@ -484,6 +484,57 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/quotes/compare:
+    get:
+      tags: [Quotes]
+      summary: Compare recorded routes
+      operationId: getQuoteCompare
+      description: |
+        Groups recorded quote snapshots by chain/token route and returns summary
+        and per-provider statistics for each route. Routes with at least one
+        executable quote are ordered by sample count, then most recently
+        recorded. Supports the same filters as `/v1/quotes/stats`, including
+        `since`.
+      parameters:
+        - name: from_chain_id
+          in: query
+          schema:
+            type: string
+        - name: to_chain_id
+          in: query
+          schema:
+            type: string
+        - name: from_token
+          in: query
+          schema:
+            type: string
+        - name: to_token
+          in: query
+          schema:
+            type: string
+        - name: provider
+          in: query
+          schema:
+            type: string
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Per-route comparison statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuoteCompare"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/alerts:
     get:
       tags: [Alerts]
@@ -2188,6 +2239,41 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/QuoteTrendPoint"
+
+    QuoteComparePair:
+      type: object
+      required: [from_chain_id, to_chain_id, from_token, to_token, summary, providers]
+      properties:
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          type: string
+        to_token:
+          type: string
+        from_chain_name:
+          type: string
+        to_chain_name:
+          type: string
+        summary:
+          $ref: "#/components/schemas/QuoteStatsSummary"
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderQuoteStats"
+
+    QuoteCompare:
+      type: object
+      required: [pairs]
+      properties:
+        since:
+          type: string
+          format: date-time
+        pairs:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuoteComparePair"
 
     AlertConditions:
       type: object

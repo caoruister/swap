@@ -503,6 +503,22 @@ export interface QuoteStatsResponse {
   providers: ProviderQuoteStats[];
 }
 
+export interface QuoteComparePair {
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: string;
+  to_token: string;
+  from_chain_name?: string;
+  to_chain_name?: string;
+  summary: QuoteStatsSummary;
+  providers: ProviderQuoteStats[];
+}
+
+export interface QuoteCompareResponse {
+  since?: string;
+  pairs: QuoteComparePair[];
+}
+
 export interface SplitQuoteSummary {
   quote_id?: string;
   provider: string;

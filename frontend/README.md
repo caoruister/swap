@@ -91,6 +91,15 @@ History is populated by live quotes and by the server's
 `swapmesh-benchmark` systemd timer, which benchmarks the featured pairs every
 30 minutes with `scripts/quote-benchmark.sh`.
 
+### Live route comparison
+
+`/compare` renders `CompareBoard`, which calls `GET /v1/quotes/compare` and
+groups recorded snapshots by route. It shows summary cards (recorded routes,
+snapshots, average spread, top provider), per-route best provider/output metrics
+and provider tables with wins, win rate, average output, executable rate and
+average ETA. A 24h/7d/All time range selector passes `since` to the API; routes
+matching a curated swap pair link to `/swap/[pair]`.
+
 ### Price alerts
 
 The main widget includes a **Price alerts** panel backed by `/v1/alerts`. Alert ids are stored in browser `localStorage` (`swap:alerts:v1`); no account, email or wallet identity is sent. Users can save target amount out, minimum rate, maximum fee USD and/or maximum ETA conditions for the current pair/amount, run a manual check, re-arm triggered alerts and remove them. Statuses are refreshed every 30 seconds; background server checks are controlled by `SWAP_ALERT_CHECK_INTERVAL_SECONDS`. The embed widget hides the alerts panel.
@@ -111,8 +120,9 @@ schema.org `FAQPage`/`BreadcrumbList` JSON-LD. Pair definitions live in
 `GET /v1/providers/score`; `/rates` shows recorded quote-history statistics from
 `GET /v1/quotes/stats` and highest/average/lowest trend charts from
 `GET /v1/quotes/trend` for every tracked swap pair, with a 1h/24h/7d/All time
-range selector, without live provider calls; `/compare` is a comparison
-landing page linking to swap, bridge, provider and rate entry points;
+range selector, without live provider calls; `/compare` renders a live
+recorded route comparison from `GET /v1/quotes/compare` with 24h/7d/All filters
+and provider tables;
 `/developers` documents the open API endpoints, quickstart examples and the
 `/embed.js` widget SDK options, linking to `/openapi.yaml`, `/embed` and
 `/admin`.
@@ -227,7 +237,7 @@ npm run test:e2e
 
 ```
 app/             App Router page, /swap and /swap/[pair] SEO routes, /direct, /embed, /admin, layout, robots, sitemap and global styles
-components/      SwapWidget, DirectSwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
+components/      SwapWidget, DirectSwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, CompareBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable), useSwapHistory (polling)
 lib/             typed API client, swap/bridge pair and routing strategy definitions, brand/theme helpers, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
 public/          embed.js partner SDK served at /embed.js; openapi.yaml served at /openapi.yaml

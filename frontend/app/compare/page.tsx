@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
+import CompareBoard from "@/components/CompareBoard";
 import { ArrowRightIcon, RouteIcon, ShieldIcon, SparkIcon } from "@/components/icons";
 import { DEFAULT_BRAND_NAME } from "@/lib/brand";
 import { SWAP_PAIRS, swapPairHref } from "@/lib/swapPairs";
@@ -9,7 +10,7 @@ import { BRIDGE_ROUTES, bridgeRouteHref } from "@/lib/bridgeRoutes";
 export const metadata: Metadata = {
   title: "Crypto Swap Comparison",
   description:
-    "Compare crypto swap and bridge routes by real output amount, fees, ETA, risk flags and provider reliability before you sign.",
+    "Compare crypto swap and bridge routes by real output amount, provider win rates, spreads, fees, ETA and risk before you sign.",
   alternates: { canonical: "/compare" },
   openGraph: {
     type: "website",
@@ -66,7 +67,8 @@ export default function ComparePage() {
           <p className="mt-3 text-sm leading-relaxed text-slate-400 sm:text-base">
             {DEFAULT_BRAND_NAME} aggregates swap and cross-chain bridge providers, normalizes
             their quotes and shows the real output, fees, ETA and risk so you can choose a route
-            before connecting a wallet.
+            before connecting a wallet. Recorded multi-provider snapshots turn this page into a
+            live provider comparison across tracked routes.
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
             <Link
@@ -89,6 +91,16 @@ export default function ComparePage() {
             </Link>
           </div>
         </header>
+
+        <section className="mt-10">
+          <h2 className="text-base font-semibold text-white">Recorded route comparison</h2>
+          <p className="mt-1.5 max-w-3xl text-xs leading-relaxed text-slate-500">
+            Historical quote snapshots are grouped by route and normalized so you can compare the
+            best provider, win rates, average output, spread and executable rates over 24h, 7d or
+            all recorded history.
+          </p>
+          <CompareBoard />
+        </section>
 
         <section className="mt-10 grid gap-4 sm:grid-cols-3">
           {PRINCIPLES.map(({ title, description, icon: Icon }) => (

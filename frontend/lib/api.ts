@@ -11,6 +11,7 @@ import type {
   PriceAlert,
   QuoteStatsResponse,
   QuoteTrendResponse,
+  QuoteCompareResponse,
   SplitQuoteResponse,
   MultiHopQuoteResponse,
   DirectSwapQuoteRequest,
@@ -216,6 +217,23 @@ export async function getQuoteTrend(
   return request<QuoteTrendResponse>(`/v1/quotes/trend?${query.toString()}`, {
     signal,
   });
+}
+
+export async function getQuoteCompare(
+  params: {
+    since?: string;
+    provider?: string;
+  } = {},
+  signal?: AbortSignal,
+): Promise<QuoteCompareResponse> {
+  const query = new URLSearchParams();
+  if (params.since) query.set("since", params.since);
+  if (params.provider) query.set("provider", params.provider);
+  const suffix = query.toString();
+  return request<QuoteCompareResponse>(
+    `/v1/quotes/compare${suffix ? `?${suffix}` : ""}`,
+    { signal },
+  );
 }
 
 export async function getDirectQuotes(

@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/lfaoro/swap/internal/models"
 )
 
 // Summary aggregates output and spread metrics across matching snapshots.
@@ -55,16 +57,124 @@ type providerAccumulator struct {
 	lastQuotedAt time.Time
 }
 
+// PairComparison groups historical summary and provider stats for one route.
+type PairComparison struct {
+	FromChainID string          `json:"from_chain_id"`
+	ToChainID   string          `json:"to_chain_id"`
+	FromToken   string          `json:"from_token"`
+	ToToken     string          `json:"to_token"`
+	Summary     Summary         `json:"summary"`
+	Providers   []ProviderStats `json:"providers"`
+}
+
 // Stats aggregates matching snapshots into per-provider and per-pair metrics.
 // Only executable quotes contribute to output, spread and win metrics.
 func (s *Store) Stats(filter Filter) Stats {
-	out := Stats{Providers: []ProviderStats{}}
 	if s == nil {
-		return out
+		return Stats{Providers: []ProviderStats{}}
 	}
 	s.mu.Lock()
 	snapshots := s.filterLocked(filter)
 	s.mu.Unlock()
+	return statsFromSnapshots(snapshots)
+}
+
+// Compare aggregates matching snapshots into one comparison entry per route.
+// Routes are ordered by sample count, then most recently recorded, then route
+// identifiers. Routes without executable quotes are omitted.
+func (s *Store) Compare(filter Filter) []PairComparison {
+	if s == nil {
+		return []PairComparison{}
+	}
+	s.mu.Lock()
+	snapshots := s.filterLocked(filter)
+	s.mu.Unlock()
+
+	type comparisonGroup struct {
+		fromChainID string
+		toChainID   string
+		fromToken   string
+		toToken     string
+		snapshots   []Snapshot
+	}
+	groups := map[string]*comparisonGroup{}
+	order := make([]string, 0)
+	for _, snapshot := range snapshots {
+		fromToken := comparisonToken(snapshot.FromToken)
+		toToken := comparisonToken(snapshot.ToToken)
+		key := strings.ToLower(strings.Join([]string{
+			strings.TrimSpace(snapshot.FromChainID),
+			strings.TrimSpace(snapshot.ToChainID),
+			fromToken,
+			toToken,
+		}, "|"))
+		group, ok := groups[key]
+		if !ok {
+			group = &comparisonGroup{
+				fromChainID: snapshot.FromChainID,
+				toChainID:   snapshot.ToChainID,
+				fromToken:   fromToken,
+				toToken:     toToken,
+			}
+			groups[key] = group
+			order = append(order, key)
+		}
+		group.snapshots = append(group.snapshots, snapshot)
+	}
+
+	out := make([]PairComparison, 0, len(groups))
+	for _, key := range order {
+		group := groups[key]
+		stats := statsFromSnapshots(group.snapshots)
+		if stats.Summary.Samples == 0 {
+			continue
+		}
+		providers := stats.Providers
+		if providers == nil {
+			providers = []ProviderStats{}
+		}
+		out = append(out, PairComparison{
+			FromChainID: group.fromChainID,
+			ToChainID:   group.toChainID,
+			FromToken:   group.fromToken,
+			ToToken:     group.toToken,
+			Summary:     stats.Summary,
+			Providers:   providers,
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Summary.Samples != out[j].Summary.Samples {
+			return out[i].Summary.Samples > out[j].Summary.Samples
+		}
+		if !out[i].Summary.LastRecordedAt.Equal(out[j].Summary.LastRecordedAt) {
+			return out[i].Summary.LastRecordedAt.After(out[j].Summary.LastRecordedAt)
+		}
+		if out[i].FromChainID != out[j].FromChainID {
+			return out[i].FromChainID < out[j].FromChainID
+		}
+		if out[i].ToChainID != out[j].ToChainID {
+			return out[i].ToChainID < out[j].ToChainID
+		}
+		if out[i].FromToken != out[j].FromToken {
+			return out[i].FromToken < out[j].FromToken
+		}
+		return out[i].ToToken < out[j].ToToken
+	})
+	return out
+}
+
+func comparisonToken(ref models.TokenRef) string {
+	if symbol := strings.TrimSpace(ref.Symbol); symbol != "" {
+		return symbol
+	}
+	if address := strings.TrimSpace(ref.Address); address != "" {
+		return address
+	}
+	return "unknown"
+}
+
+func statsFromSnapshots(snapshots []Snapshot) Stats {
+	out := Stats{Providers: []ProviderStats{}}
 	if len(snapshots) == 0 {
 		return out
 	}

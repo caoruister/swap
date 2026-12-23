@@ -319,6 +319,9 @@ curl -sS "$API/v1/quotes/stats?from_chain_id=eip155:1&to_chain_id=eip155:1&from_
 
 # Time-bucketed quote output trend (auto bucket size)
 curl -sS "$API/v1/quotes/trend?from_chain_id=bitcoin&to_chain_id=tron&from_token=BTC&to_token=USDT"
+
+# All recorded routes grouped by chain/token pair
+curl -sS "$API/v1/quotes/compare?since=2026-12-01T00:00:00Z"
 ```
 
 `GET /v1/quotes/history` filters: `from_chain_id`, `to_chain_id` (CAIP-2 id,
@@ -353,6 +356,14 @@ with no executable quotes are omitted. `auto` selects 1m/5m/15m/30m/1h/6h/1d
 buckets from the observed time span so responses stay compact. The `/rates`
 page renders these points as highest/average/lowest charts and the
 `deploy/systemd/swapmesh-benchmark.*` timer populates history every 30 minutes.
+
+`GET /v1/quotes/compare` accepts the same filters as `/v1/quotes/stats`
+(including `since`) and groups matching snapshots by chain/token route. It
+returns `pairs[]` ordered by sample count and most recent snapshot, each with
+`from_chain_id`, `to_chain_id`, `from_token`, `to_token`, optional
+`from_chain_name`/`to_chain_name`, `summary` and `providers[]`. Routes without
+executable quotes are omitted. The `/compare` page renders this as a live
+comparison board with 24h/7d/All filters and provider tables.
 
 ### Price alerts
 

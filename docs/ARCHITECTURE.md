@@ -11,6 +11,7 @@ cmd/httpapi/                 HTTP API (package main)
   api_v2.go                  /v1/chains, /v1/tokens, /v1/quotes
   quote_history.go           /v1/quotes/history, /v1/quotes/stats + snapshot recording
   quote_trend.go             /v1/quotes/trend time-bucketed output trend handler
+  quote_compare.go           /v1/quotes/compare per-route comparison across recorded snapshots
   quote_split.go             /v1/quotes/split non-atomic split route planning
   quote_multihop.go          /v1/quotes/multihop non-atomic multi-hop route planning
   quote_plan_input.go        shared split/multihop request validation
@@ -309,6 +310,8 @@ rejected during build. Relay's `requestId` is preserved as
     benchmarking. `GET /v1/quotes/trend` buckets the same snapshots
     (auto 1m-1d resolution) into highest/average/lowest executable output,
     average spread and top provider points, rendered as SVG charts on `/rates`.
+    `GET /v1/quotes/compare` groups snapshots by chain/token route and returns
+    per-route summary/provider stats, rendered as the live `/compare` board.
     `deploy/systemd/swapmesh-benchmark.service` + `.timer` run
     `scripts/quote-benchmark.sh` against the local API every 30 minutes for the
     tracked rates pairs to accumulate history continuously.
