@@ -514,6 +514,23 @@ func TestParseDirectProviderNamesAndRegistryFromEnv(t *testing.T) {
 	}
 }
 
+func TestNewDirectSwapRegistryFromEnvRegistersChangeNOW(t *testing.T) {
+	t.Setenv("SWAP_DIRECT_PROVIDERS", "changenow")
+	t.Setenv("SWAP_CHANGENOW_API_KEY", "")
+	t.Setenv("SWAP_CHANGENOW_BASE_URL", "")
+	registry := newDirectSwapRegistryFromEnv()
+	if !registry.HasProviders() {
+		t.Fatal("expected changenow provider to be registered without an API key")
+	}
+	names := registry.Names()
+	if len(names) != 1 || names[0] != "changenow" {
+		t.Fatalf("names = %v", names)
+	}
+	if _, ok := registry.Get("changenow"); !ok {
+		t.Fatal("missing changenow provider")
+	}
+}
+
 func TestNewDirectSwapRegistryFromEnvRegistersSideShift(t *testing.T) {
 	t.Setenv("SWAP_DIRECT_PROVIDERS", "sideshift")
 	t.Setenv("SWAP_SIDESHIFT_AFFILIATE_ID", "aff-test")

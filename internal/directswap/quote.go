@@ -220,7 +220,7 @@ func normalizeQuote(providerName string, req ResolvedRequest, raw ProviderQuote)
 		Provider:     strings.ToLower(strings.TrimSpace(providerName)),
 		ProviderType: providerTypeDirect,
 		QuoteID:      strings.TrimSpace(raw.QuoteID),
-		Executable:   true,
+		Executable:   !raw.QuoteOnly,
 		Fixed:        raw.Fixed,
 		FromChainID:  req.FromChain.ID,
 		ToChainID:    req.ToChain.ID,

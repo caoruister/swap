@@ -27,6 +27,8 @@ export default function DirectSwapPanel({
 }: DirectSwapPanelProps) {
   const quotes = response?.quotes ?? [];
   if (!loading && quotes.length === 0) return null;
+  const executableQuotes = quotes.filter((quote) => quote.executable);
+  const bestProvider = response?.best_provider || executableQuotes[0]?.provider || "";
 
   return (
     <section
@@ -64,7 +66,7 @@ export default function DirectSwapPanel({
             <DirectQuoteRow
               key={`${quote.provider}-${quote.quote_id ?? index}`}
               quote={quote}
-              best={quote.provider === response?.best_provider || (!response?.best_provider && index === 0)}
+              best={quote.executable && quote.provider === bestProvider}
               fromSymbol={fromSymbol}
               toSymbol={toSymbol}
             />
@@ -114,6 +116,11 @@ function DirectQuoteRow({
             <span className="rounded-full border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
               {quote.fixed ? "Fixed rate" : "Variable rate"}
             </span>
+            {!quote.executable ? (
+              <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                Quote only
+              </span>
+            ) : null}
             {best ? (
               <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
                 Best output

@@ -38,6 +38,7 @@ type ProviderQuote struct {
 	ETA          int
 	ExpiresAt    *time.Time
 	Fixed        bool
+	QuoteOnly    bool
 	KycRating    string
 	KycRequired  *bool
 	RefundPolicy string

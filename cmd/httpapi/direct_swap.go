@@ -110,6 +110,19 @@ func newDirectSwapRegistryFromEnv() *directswap.Registry {
 			providers = append(providers, provider)
 			continue
 		}
+		if name == "changenow" {
+			provider, err := directswap.NewChangeNOWProvider(directswap.ChangeNOWConfig{
+				BaseURL: strings.TrimSpace(os.Getenv("SWAP_CHANGENOW_BASE_URL")),
+				APIKey:  strings.TrimSpace(os.Getenv("SWAP_CHANGENOW_API_KEY")),
+				Timeout: timeout,
+			})
+			if err != nil {
+				log.Printf("direct provider %s skipped: %v", name, err)
+				continue
+			}
+			providers = append(providers, provider)
+			continue
+		}
 		key := directEnvKey(name)
 		baseURL := strings.TrimSpace(os.Getenv("SWAP_DIRECT_URL_" + key))
 		if baseURL == "" {

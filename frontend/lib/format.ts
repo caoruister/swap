@@ -82,6 +82,7 @@ export function providerLabel(provider: string): string {
     bungee: "Bungee",
     relay: "Relay",
     sideshift: "SideShift",
+    changenow: "ChangeNOW",
     MockHTTP: "Mock (demo)",
     mock: "Mock (demo)",
   };

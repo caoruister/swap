@@ -84,6 +84,38 @@ test("direct swap compares providers, creates an order and tracks status", async
   await expect(page.getByRole("heading", { name: "Transfer order" })).toHaveCount(0);
 });
 
+test("quote-only direct providers are labelled and block order creation", async ({ page }) => {
+  await page.route("**/api/v1/direct/quotes", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    delete body.best_provider;
+    body.quotes = (body.quotes ?? []).map((quote: Record<string, unknown>) => ({
+      ...quote,
+      provider: "changenow",
+      executable: false,
+      fixed: false,
+      warnings: [
+        "ChangeNOW quote is informational only: configure SWAP_CHANGENOW_API_KEY to create ChangeNOW orders.",
+      ],
+    }));
+    await route.fulfill({ response, json: body });
+  });
+
+  await page.goto("/direct");
+  await page.getByLabel("You send amount").fill("0.1");
+  await page.getByLabel("Recipient address").fill("T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb");
+  await page.getByRole("button", { name: "Get transfer quotes" }).click();
+
+  await expect(page.getByText("1 provider compared")).toBeVisible({ timeout: 15_000 });
+  const quoteRow = page.getByRole("radio", { name: /ChangeNOW Quote only/ });
+  await expect(quoteRow).toBeVisible();
+  await expect(quoteRow).toContainText("Quote only");
+  await expect(page.getByRole("button", { name: "Create transfer order" })).toBeDisabled();
+  await expect(
+    page.getByText("This provider is quote-only right now. Select an executable provider to create an order."),
+  ).toBeVisible();
+});
+
 test("swap pair page links to prefilled direct swap flow", async ({ page }) => {
   await page.goto("/swap/eth-to-sol");
   const link = page.getByRole("link", { name: "Open direct swap" });

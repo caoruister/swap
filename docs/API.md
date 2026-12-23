@@ -279,6 +279,12 @@ Endpoints:
   known status, set `last_error` and add a warning. Orders still awaiting a
   deposit past `expires_at` become `expired`. Unknown ids return `404`.
 
+Built-in ChangeNOW provider (`SWAP_DIRECT_PROVIDERS=changenow`):
+
+- `SWAP_CHANGENOW_API_KEY` — ChangeNOW API v2 key sent as `x-changenow-api-key`. When set, quotes use `/v2/exchange/estimated-amount` (fixed-rate first, standard fallback) plus `/v2/exchange/range`, orders use `POST /v2/exchange` (fixed-rate with `rateId`, or standard without one), and status polling uses `GET /v2/exchange/by-id?id=...`.
+- `SWAP_CHANGENOW_BASE_URL` — defaults to `https://api.changenow.io`. Without an API key the provider uses public v1 `/v1/exchange-amount` and `/v1/exchange-range` endpoints to return quote-only (`executable: false`) estimates with a configuration warning; order creation and status refresh require `SWAP_CHANGENOW_API_KEY`.
+- Fixed-rate ChangeNOW quotes have `fixed: true` and store `rateId` as `quote_id`; standard-rate fallback quotes have `fixed: false` and a rate-lock warning. ChangeNOW maps major tokens on Bitcoin, Ethereum, Arbitrum, Base, Optimism, Polygon, BSC, Avalanche, Solana, Tron, Litecoin and TON.
+
 Built-in SideShift provider (`SWAP_DIRECT_PROVIDERS=sideshift`):
 
 - `SWAP_SIDESHIFT_AFFILIATE_ID` — SideShift account ID used as `affiliateId`.

@@ -236,9 +236,11 @@ export default function DirectSwapWidget() {
   const quotes = useMemo(() => quotesResponse?.quotes ?? [], [quotesResponse]);
   const selectedQuote = useMemo<DirectSwapQuote | null>(() => {
     if (quotes.length === 0) return null;
+    const selected = quotes.find((quote) => quote.provider === selectedProvider);
+    if (selected) return selected;
     return (
-      quotes.find((quote) => quote.provider === selectedProvider) ??
-      quotes.find((quote) => quote.provider === quotesResponse?.best_provider) ??
+      quotes.find((quote) => quote.provider === quotesResponse?.best_provider && quote.executable) ??
+      quotes.find((quote) => quote.executable) ??
       quotes[0] ??
       null
     );
@@ -326,8 +328,9 @@ export default function DirectSwapWidget() {
     try {
       const response = await getDirectQuotes(quoteRequest);
       setQuotesResponse(response);
+      const executable = response.quotes.find((quote) => quote.executable);
       setSelectedProvider(
-        response.best_provider ?? response.quotes[0]?.provider ?? "",
+        response.best_provider ?? executable?.provider ?? response.quotes[0]?.provider ?? "",
       );
     } catch (error) {
       setQuotesError(errorMessage(error));
@@ -337,7 +340,7 @@ export default function DirectSwapWidget() {
   };
 
   const handleCreateOrder = async () => {
-    if (!quoteRequest || !selectedQuote) return;
+    if (!quoteRequest || !selectedQuote || !selectedQuote.executable) return;
     setCreatingOrder(true);
     setOrderError(null);
     try {
@@ -518,11 +521,16 @@ export default function DirectSwapWidget() {
           <button
             type="button"
             onClick={handleCreateOrder}
-            disabled={!selectedQuote || creatingOrder || loadingQuotes}
+            disabled={!selectedQuote || !selectedQuote.executable || creatingOrder || loadingQuotes}
             className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl border border-white/12 bg-white/[0.04] px-4 py-3 text-sm font-semibold text-slate-200 transition hover:border-[var(--brand-accent-border)] hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {creatingOrder ? "Creating transfer order…" : "Create transfer order"}
           </button>
+          {selectedQuote && !selectedQuote.executable ? (
+            <p className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2 text-xs text-amber-200/85">
+              This provider is quote-only right now. Select an executable provider to create an order.
+            </p>
+          ) : null}
 
           {quotesError ? (
             <p
@@ -780,6 +788,11 @@ export default function DirectSwapWidget() {
                         {quote.fixed ? (
                           <span className="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
                             Fixed rate
+                          </span>
+                        ) : null}
+                        {!quote.executable ? (
+                          <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                            Quote only
                           </span>
                         ) : null}
                         {isSelected ? (
