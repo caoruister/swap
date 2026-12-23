@@ -17,9 +17,18 @@ func main() {
 	jupiterProvider = newJupiterProviderFromEnv()
 	trackingService = newTrackingServiceFromEnv()
 	apiRateLimiter = newRateLimiterFromEnv()
+	defaultRPM := 0
+	if apiRateLimiter != nil {
+		defaultRPM = apiRateLimiter.Limit()
+	}
+	registry, err := newAPIKeyRegistryFromEnv(defaultRPM)
+	if err != nil {
+		log.Fatalf("invalid SWAP_API_KEYS: %v", err)
+	}
+	apiKeyRegistry = registry
 
 	api := func(handler http.HandlerFunc) http.HandlerFunc {
-		return withSecurityHeaders(withCORS(withMetrics(withRateLimit(handler))))
+		return withSecurityHeaders(withCORS(withMetrics(withAPIKeyAuth(withRateLimit(handler)))))
 	}
 
 	http.HandleFunc("/", withSecurityHeaders(withCORS(withMetrics(rootHandler))))
@@ -39,6 +48,7 @@ func main() {
 	http.HandleFunc("/v1/swap/history", api(swapHistoryHandler))
 	http.HandleFunc("/v1/config", api(configHandler))
 	http.HandleFunc("/v1/providers/health", api(providerHealthV2Handler))
+	http.HandleFunc("/v1/usage", api(usageHandler))
 
 	addr := ":8081"
 	srv := &http.Server{

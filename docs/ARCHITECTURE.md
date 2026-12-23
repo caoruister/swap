@@ -15,6 +15,7 @@ cmd/httpapi/                 HTTP API (package main)
   config.go                  /v1/config public platform configuration
   quote_cache.go             short-lived selected quote cache for build binding
   provider_health.go         /v1/providers/health configured provider stats
+  api_keys.go                API key auth, per-key quotas and /v1/usage
   crosschain_hub.go          cross-chain provider selection from env (LI.FI default)
   dex_hub.go                 same-chain DEX provider selection from env (Jupiter default)
   http_middleware.go         optional CORS allowlist + quote headers
@@ -40,6 +41,7 @@ internal/
   transaction/               EVM transaction/approval normalization + validation
   risk/                      quote/build risk flag evaluation
   ratelimit/                 in-memory fixed-window rate limiter
+  apikeys/                   API key registry, per-key quotas and usage accounting
   metrics/                   Prometheus-style counters/duration summaries
   tracking/                  swap record store (memory/JSON file) + status service
   providers/crosschain/lifi/   LI.FI quote, transaction and status adapter
@@ -172,7 +174,10 @@ rejected during build. Relay's `requestId` is preserved as
    wallet address (the UI queries both connected EVM and Solana addresses).
    Records contain public addresses, hashes and route metadata only.
 10. `/v1/*` requests pass through security headers, CORS, request metrics and
-    per-client rate limiting (`SWAP_RATE_LIMIT_RPM`). Provider quote/build/status
+    per-client rate limiting (`SWAP_RATE_LIMIT_RPM`). Optional API keys
+    (`SWAP_API_KEYS`) are validated via `X-API-Key` or `Authorization: Bearer`;
+    valid keys receive their own quota bucket and usage counters, and
+    `GET /v1/usage` returns key or admin-scoped usage. Provider quote/build/status
     calls are observed (counts, errors, duration) and exposed in `/metrics`;
     `GET /v1/providers/health` returns configured v2 providers with operation
     statistics, and `GET /v1/config` exposes non-secret platform configuration.

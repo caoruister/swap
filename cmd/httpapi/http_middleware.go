@@ -17,7 +17,7 @@ func withCORS(next http.HandlerFunc) http.HandlerFunc {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Request-Id, Authorization")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Request-Id, Authorization, X-API-Key, X-Admin-Token")
 			w.Header().Set("Access-Control-Expose-Headers", "X-Request-Id, X-RateLimit-Limit, X-RateLimit-Remaining, Retry-After")
 			w.Header().Set("Access-Control-Max-Age", "600")
 		}

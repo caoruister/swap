@@ -71,7 +71,7 @@ func metricPath(path string) string {
 		"/v1/coins", "/v1/swaprate", "/v1/swaptrade", "/v1/swapstatus/stream",
 		"/v1/healthz/providers", "/v1/chains", "/v1/tokens", "/v1/quotes",
 		"/v1/swap/build", "/v1/swap/track", "/v1/swap/status", "/v1/swap/history",
-		"/v1/providers/health":
+		"/v1/providers/health", "/v1/usage":
 		return path
 	default:
 		return "other"
@@ -151,12 +151,30 @@ func withMetrics(next http.HandlerFunc) http.HandlerFunc {
 
 func withRateLimit(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodOptions || apiRateLimiter == nil {
+		if r.Method == http.MethodOptions {
 			next(w, r)
 			return
 		}
-		allowed, remaining, retryAfter := apiRateLimiter.Allow(clientIP(r))
-		w.Header().Set("X-RateLimit-Limit", strconv.Itoa(apiRateLimiter.Limit()))
+		var (
+			limit      int
+			allowed    bool
+			remaining  int
+			retryAfter time.Duration
+		)
+		if key, ok := apiKeyFromRequest(r); ok && apiKeyRegistry != nil {
+			limit = apiKeyRegistry.Limit(key)
+			allowed, remaining, retryAfter = apiKeyRegistry.Allow(key)
+		} else {
+			if apiRateLimiter == nil {
+				next(w, r)
+				return
+			}
+			limit = apiRateLimiter.Limit()
+			allowed, remaining, retryAfter = apiRateLimiter.Allow(clientIP(r))
+		}
+		if limit > 0 {
+			w.Header().Set("X-RateLimit-Limit", strconv.Itoa(limit))
+		}
 		if remaining >= 0 {
 			w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(remaining))
 		}
@@ -202,5 +220,9 @@ func metricsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_, _ = io.WriteString(w, appMetrics.Render(trackingRecords, providers))
+	render := appMetrics.Render(trackingRecords, providers)
+	if apiKeyRegistry != nil {
+		render += apiKeyRegistry.PrometheusMetrics()
+	}
+	_, _ = io.WriteString(w, render)
 }

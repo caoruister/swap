@@ -269,6 +269,7 @@ The HTTP backend exposes a chain-aware API that is the foundation for the Web UI
 - `GET /v1/swap/history?address=0x...` — recent tracked swaps for a sender address.
 - `GET /v1/config` — public non-secret platform configuration (providers, fee settings, limits).
 - `GET /v1/providers/health` — configured v2 cross-chain/same-chain providers with observed operation counts, error counts and latency summaries.
+- `GET /v1/usage` — per-API-key usage (requests, errors, quotes, builds, last used). Requires a valid API key (`X-API-Key` / `Authorization: Bearer`) or `X-Admin-Token: <SWAP_ADMIN_TOKEN>` for all keys.
 - `GET /metrics` — Prometheus text metrics for monitoring (disable with `SWAP_METRICS_ENABLED=0`).
 - `SWAP_CORS_ORIGINS=http://localhost:3000,https://app.example.com` — optional browser CORS allowlist (comma-separated, or `*`). Not required when the frontend proxies `/api/*` to the Go API.
 
@@ -462,9 +463,13 @@ Chain ids accepted by the API include CAIP-2 (`eip155:1`, `eip155:42161`, `solan
 
 ## Security, operations and commercialization (V0.5)
 
-### Rate limiting and request hardening
+### Rate limiting, API keys and usage metering
 
 - `SWAP_RATE_LIMIT_RPM=120` — per-client requests per minute for `/v1/*` endpoints (default `120`, set `0` to disable). Denied requests return `429` with `Retry-After` and `X-RateLimit-Limit` / `X-RateLimit-Remaining` headers.
+- `SWAP_API_KEYS=<key>[:<label>[:<rpm>]]` — comma-separated API keys for external/white-label clients. Clients send `X-API-Key: <key>` or `Authorization: Bearer <key>`. Valid keys get their own rate-limit bucket (`rpm` overrides `SWAP_RATE_LIMIT_RPM`) and usage accounting; an invalid supplied key returns `401`. Anonymous traffic remains allowed by default so the bundled Web UI works unchanged.
+- `SWAP_API_KEY_REQUIRED=1` — reject `/v1/*` requests without a valid API key (useful for API-only or white-label deployments). Leave `0` for the public web UI.
+- `SWAP_ADMIN_TOKEN=<token>` — optional admin token for `GET /v1/usage` via `X-Admin-Token` to inspect usage for all keys. Key usage is also rendered in `/metrics` as `swap_api_key_requests_total`, `swap_api_key_quotes_total` and `swap_api_key_builds_total` (labels only; secret key values are never logged or returned).
+- Usage counters are in-memory per API process and reset on restart; use `/v1/usage` and `/metrics` for live monitoring. For billed production contracts, persist or forward these counters to your billing system.
 - `SWAP_TRUST_PROXY=0` — set to `1` only when running behind a trusted reverse proxy that overwrites `X-Forwarded-For`; otherwise the limiter uses the socket peer address.
 - JSON request bodies are capped at 64 KiB; chains, tokens, addresses, amounts, slippage and fee percentages are validated before providers are called.
 - Every provider-built transaction is validated before returning it for signing: EVM chain ID must match the source chain, `to` must be a non-zero 20-byte address, calldata must be valid `0x` hex with a function selector, and numeric fields must be valid hex quantities. Solana transactions must use `type: "solana"`, a valid sender address, valid base64 payload within the size limit and an unsigned-integer `last_valid_block_height` when present; structured Solana instruction payloads must contain valid program IDs, account keys, base64 instruction data, lookup tables and 64-byte base64 ephemeral signers within size limits. Invalid provider payloads return `502`.

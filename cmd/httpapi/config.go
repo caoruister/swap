@@ -24,6 +24,8 @@ type publicConfigResponse struct {
 	SolanaExecutionEnabled      bool     `json:"solana_execution_enabled"`
 	StatusTrackingEnabled       bool     `json:"status_tracking_enabled"`
 	MaxRequestSlippagePercent   float64  `json:"max_request_slippage_percent"`
+	APIKeysEnabled              bool     `json:"api_keys_enabled"`
+	APIKeyRequired              bool     `json:"api_key_required"`
 }
 
 func configHandler(w http.ResponseWriter, r *http.Request) {
@@ -66,5 +68,7 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 		SolanaExecutionEnabled:      jupiterProvider != nil,
 		StatusTrackingEnabled:       true,
 		MaxRequestSlippagePercent:   50,
+		APIKeysEnabled:              apiKeyRegistry != nil,
+		APIKeyRequired:              apiKeyRegistry != nil && apiKeyAuthRequired(),
 	})
 }
