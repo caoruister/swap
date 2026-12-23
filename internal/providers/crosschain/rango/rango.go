@@ -823,6 +823,8 @@ func rangoBlockchain(c chains.Chain) (string, error) {
 		return "SOLANA", nil
 	case "bip122:000000000019d6689c085ae165831e93":
 		return "BTC", nil
+	case "tron:728126428":
+		return "TRON", nil
 	default:
 		return "", fmt.Errorf("rango: chain %s (%s) is not supported", c.Name, c.ID)
 	}
@@ -848,6 +850,8 @@ func chainIDFromRango(blockchain string) string {
 		return "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 	case "BTC":
 		return "bip122:000000000019d6689c085ae165831e93"
+	case "TRON":
+		return "tron:728126428"
 	default:
 		return "rango:" + strings.ToLower(strings.TrimSpace(blockchain))
 	}

@@ -27,12 +27,14 @@ const (
 	defaultTimeout = 20 * time.Second
 	userAgent      = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) swap-backend/1.0"
 
-	evmNativeAddress = "0x0000000000000000000000000000000000000000"
-	evmPlaceholder   = "0x000000000000000000000000000000000000dEaD"
-	solNativeAddress = "11111111111111111111111111111111"
-	solPlaceholder   = "So11111111111111111111111111111111111111112"
-	btcNativeAddress = "bitcoin"
-	btcPlaceholder   = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"
+	evmNativeAddress  = "0x0000000000000000000000000000000000000000"
+	evmPlaceholder    = "0x000000000000000000000000000000000000dEaD"
+	solNativeAddress  = "11111111111111111111111111111111"
+	solPlaceholder    = "So11111111111111111111111111111111111111112"
+	btcNativeAddress  = "bitcoin"
+	btcPlaceholder    = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"
+	tronNativeAddress = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
+	tronPlaceholder   = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 )
 
 // Config configures the LI.FI provider.
@@ -744,6 +746,8 @@ func lifiChainID(c chains.Chain) (string, error) {
 		return "1151111081099710", nil
 	case "bip122:000000000019d6689c085ae165831e93":
 		return "20000000000001", nil
+	case "tron:728126428":
+		return "728126428", nil
 	default:
 		return "", fmt.Errorf("lifi: chain %s (%s) is not supported", c.Name, c.ID)
 	}
@@ -769,6 +773,8 @@ func chainIDFromLifi(id int64) string {
 		return "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 	case 20000000000001:
 		return "bip122:000000000019d6689c085ae165831e93"
+	case 728126428:
+		return "tron:728126428"
 	default:
 		return fmt.Sprintf("lifi:%d", id)
 	}
@@ -783,6 +789,8 @@ func lifiTokenAddress(c chains.Chain, t tokens.Token) (string, error) {
 			return solNativeAddress, nil
 		case chains.FamilyBitcoin:
 			return btcNativeAddress, nil
+		case chains.FamilyTron:
+			return tronNativeAddress, nil
 		default:
 			return "", fmt.Errorf("lifi: unsupported chain family %s", c.Family)
 		}
@@ -802,6 +810,8 @@ func placeholderAddress(c chains.Chain) string {
 		return solPlaceholder
 	case chains.FamilyBitcoin:
 		return btcPlaceholder
+	case chains.FamilyTron:
+		return tronPlaceholder
 	default:
 		return ""
 	}

@@ -139,6 +139,18 @@ fetch "/api/v1/providers/health"
 expect_status "Provider health" 200
 expect_body "Provider health payload" '"providers"'
 
+fetch "/api/v1/providers/score"
+expect_status "Provider scores" 200
+expect_body "Provider scores payload" '"providers"'
+
+fetch "/api/v1/alerts?ids=missing"
+expect_status "Price alerts" 200
+expect_body "Price alerts payload" '"alerts"'
+
+fetch "/api/v1/direct/providers"
+expect_status "Direct providers" 200
+expect_body "Direct providers payload" '"providers"'
+
 fetch "/"
 expect_status "Home page" 200
 expect_header "Home X-Frame-Options" "x-frame-options" "DENY"
@@ -150,6 +162,42 @@ if [[ "${EXPECT_HSTS:-1}" == "1" ]]; then
 else
   skip "Home HSTS (EXPECT_HSTS=0)"
 fi
+
+fetch "/swap"
+expect_status "Swap routes index" 200
+expect_body "Swap routes index payload" "Crypto swap routes"
+
+fetch "/swap/btc-to-usdt"
+expect_status "Swap pair page" 200
+expect_body "Swap pair page heading" "Swap BTC to USDT"
+
+fetch "/bridge"
+expect_status "Bridge routes index" 200
+expect_body "Bridge routes index payload" "Crypto bridge routes"
+
+fetch "/bridge/ethereum-to-solana"
+expect_status "Bridge route page" 200
+expect_body "Bridge route page heading" "Ethereum to Solana bridge"
+
+fetch "/providers"
+expect_status "Providers page" 200
+expect_body "Providers page heading" "Crypto exchange providers"
+
+fetch "/rates"
+expect_status "Rates page" 200
+expect_body "Rates page heading" "Crypto swap rates"
+
+fetch "/compare"
+expect_status "Compare page" 200
+expect_body "Compare page heading" "Compare. Route. Swap."
+
+fetch "/developers"
+expect_status "Developers page" 200
+expect_body "Developers page heading" "Developer API"
+
+fetch "/direct"
+expect_status "Direct swap page" 200
+expect_body "Direct swap page heading" "Direct swap without a wallet"
 
 fetch "/admin"
 expect_status "Admin page" 200
@@ -182,6 +230,8 @@ fi
 fetch "/sitemap.xml"
 expect_status "sitemap.xml" 200
 expect_body "sitemap xml" "<urlset"
+expect_body "sitemap swap routes" "/swap/btc-to-usdt"
+expect_body "sitemap bridge routes" "/bridge/ethereum-to-solana"
 if [[ -n "${EXPECTED_SITE_URL:-}" ]]; then
   expect_body "sitemap site URL" "${EXPECTED_SITE_URL%/}"
 fi

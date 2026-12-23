@@ -353,12 +353,18 @@ func TestAssetIdentifiersAndChainMappings(t *testing.T) {
 	sol, _ := chains.Resolve("solana")
 	bsc, _ := chains.Resolve("bsc")
 	btc, _ := chains.Resolve("bitcoin")
+	tron, ok := chains.Resolve("tron")
+	if !ok {
+		t.Fatal("resolve tron")
+	}
 
 	eth, _ := tokens.Find(arb.ID, "ETH")
 	usdcArb, _ := tokens.Find(arb.ID, "USDC")
 	usdcSol, _ := tokens.Find(sol.ID, "USDC")
 	bnb, _ := tokens.Find(bsc.ID, "BNB")
 	btcToken, _ := tokens.Find(btc.ID, "BTC")
+	trx, _ := tokens.Find(tron.ID, "TRX")
+	usdtTron, _ := tokens.Find(tron.ID, "USDT")
 
 	if got, err := rangoAsset(arb, eth); err != nil || got != "ARBITRUM" {
 		t.Fatalf("native EVM asset = (%q, %v)", got, err)
@@ -374,6 +380,15 @@ func TestAssetIdentifiersAndChainMappings(t *testing.T) {
 	}
 	if got, err := rangoAsset(btc, btcToken); err != nil || got != "BTC" {
 		t.Fatalf("BTC asset = (%q, %v)", got, err)
+	}
+	if got, err := rangoAsset(tron, trx); err != nil || got != "TRON" {
+		t.Fatalf("TRON native asset = (%q, %v)", got, err)
+	}
+	if got, err := rangoAsset(tron, usdtTron); err != nil || got != "TRON--TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t" {
+		t.Fatalf("TRON USDT asset = (%q, %v)", got, err)
+	}
+	if got := chainIDFromRango("TRON"); got != "tron:728126428" {
+		t.Errorf("chainIDFromRango(TRON) = %q", got)
 	}
 	if got := chainIDFromRango("ARBITRUM"); got != "eip155:42161" {
 		t.Errorf("chainIDFromRango(ARBITRUM) = %q", got)

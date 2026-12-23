@@ -4,6 +4,19 @@ import type {
   APIUsage,
   APIUsageResponse,
   ProviderHealthResponse,
+  ProviderScoreResponse,
+  AlertCheckResponse,
+  AlertListResponse,
+  CreatePriceAlertRequest,
+  PriceAlert,
+  QuoteStatsResponse,
+  SplitQuoteResponse,
+  MultiHopQuoteResponse,
+  DirectSwapQuoteRequest,
+  DirectSwapOrderRequest,
+  DirectSwapQuotesResponse,
+  DirectSwapOrderResponse,
+  DirectProvidersResponse,
   Chain,
   CreateAPIKeyRequest,
   CreateAPIKeyResponse,
@@ -151,6 +164,156 @@ export async function getProviderHealth(
   signal?: AbortSignal,
 ): Promise<ProviderHealthResponse> {
   return request<ProviderHealthResponse>("/v1/providers/health", { signal });
+}
+
+export async function getProviderScores(
+  signal?: AbortSignal,
+): Promise<ProviderScoreResponse> {
+  return request<ProviderScoreResponse>("/v1/providers/score", { signal });
+}
+
+export async function getSplitQuotePlan(
+  quoteRequest: QuoteRequest & { legs?: number },
+  signal?: AbortSignal,
+): Promise<SplitQuoteResponse> {
+  return request<SplitQuoteResponse>("/v1/quotes/split", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(quoteRequest),
+    signal,
+  });
+}
+
+export async function getMultiHopQuotePlan(
+  quoteRequest: QuoteRequest & {
+    via?: { chain_id: string; token: string }[];
+    max_candidates?: number;
+  },
+  signal?: AbortSignal,
+): Promise<MultiHopQuoteResponse> {
+  return request<MultiHopQuoteResponse>("/v1/quotes/multihop", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(quoteRequest),
+    signal,
+  });
+}
+
+export async function getDirectQuotes(
+  directRequest: DirectSwapQuoteRequest,
+  signal?: AbortSignal,
+): Promise<DirectSwapQuotesResponse> {
+  return request<DirectSwapQuotesResponse>("/v1/direct/quotes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(directRequest),
+    signal,
+  });
+}
+
+export async function createDirectOrder(
+  directRequest: DirectSwapOrderRequest,
+  signal?: AbortSignal,
+): Promise<DirectSwapOrderResponse> {
+  return request<DirectSwapOrderResponse>("/v1/direct/orders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(directRequest),
+    signal,
+  });
+}
+
+export async function getDirectOrder(
+  id: string,
+  signal?: AbortSignal,
+): Promise<DirectSwapOrderResponse> {
+  const params = new URLSearchParams({ id });
+  return request<DirectSwapOrderResponse>(`/v1/direct/orders?${params.toString()}`, {
+    signal,
+  });
+}
+
+export async function getDirectProviders(
+  signal?: AbortSignal,
+): Promise<DirectProvidersResponse> {
+  return request<DirectProvidersResponse>("/v1/direct/providers", { signal });
+}
+
+export async function getQuoteStats(
+  params: {
+    from_chain_id: string;
+    to_chain_id: string;
+    from_token: string;
+    to_token: string;
+  },
+  signal?: AbortSignal,
+): Promise<QuoteStatsResponse> {
+  const query = new URLSearchParams(params);
+  return request<QuoteStatsResponse>(`/v1/quotes/stats?${query.toString()}`, {
+    signal,
+  });
+}
+
+export async function createPriceAlert(
+  createRequest: CreatePriceAlertRequest,
+  signal?: AbortSignal,
+): Promise<PriceAlert> {
+  const data = await request<{ alert: PriceAlert }>("/v1/alerts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(createRequest),
+    signal,
+  });
+  return data.alert;
+}
+
+export async function getPriceAlerts(
+  ids: string[],
+  signal?: AbortSignal,
+): Promise<PriceAlert[]> {
+  const normalized = ids.map((id) => id.trim()).filter(Boolean);
+  if (normalized.length === 0) return [];
+  const params = new URLSearchParams({ ids: normalized.join(",") });
+  const data = await request<AlertListResponse>(`/v1/alerts?${params.toString()}`, {
+    signal,
+  });
+  return data.alerts ?? [];
+}
+
+export async function checkPriceAlerts(
+  ids: string[],
+  signal?: AbortSignal,
+): Promise<AlertCheckResponse> {
+  return request<AlertCheckResponse>("/v1/alerts/check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+    signal,
+  });
+}
+
+export async function rearmPriceAlert(
+  id: string,
+  signal?: AbortSignal,
+): Promise<PriceAlert> {
+  const data = await request<{ alert: PriceAlert }>("/v1/alerts/rearm", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+    signal,
+  });
+  return data.alert;
+}
+
+export async function deletePriceAlert(
+  id: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const params = new URLSearchParams({ id });
+  await request<{ id: string; deleted: boolean }>(`/v1/alerts?${params.toString()}`, {
+    method: "DELETE",
+    signal,
+  });
 }
 
 export async function getSwapHistory(

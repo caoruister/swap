@@ -11,9 +11,17 @@ import QuotePanel from "@/components/QuotePanel";
 import SwapPanel from "@/components/SwapPanel";
 import ExecuteSwap from "@/components/ExecuteSwap";
 import TransactionHistory from "@/components/TransactionHistory";
+import PriceAlerts from "@/components/PriceAlerts";
+import SplitRoutePlanner from "@/components/SplitRoutePlanner";
+import MultiHopPlanner from "@/components/MultiHopPlanner";
 import { useWallet } from "@/components/WalletProvider";
 import BrandMark from "@/components/BrandMark";
 import { DEFAULT_BRAND_NAME } from "@/lib/brand";
+import {
+  ROUTING_STRATEGIES,
+  normalizeStrategy,
+  type RoutingStrategy,
+} from "@/lib/routing";
 import { SwapVerticalIcon } from "@/components/icons";
 
 interface SwapWidgetProps {
@@ -23,8 +31,12 @@ interface SwapWidgetProps {
   initialToToken?: string;
   initialAmount?: string;
   initialRecipient?: string;
+  initialStrategy?: string;
   compact?: boolean;
   showHistory?: boolean;
+  showAlerts?: boolean;
+  showSplitPlanner?: boolean;
+  showMultiHopPlanner?: boolean;
   showDisclaimer?: boolean;
   title?: string;
   brandName?: string;
@@ -76,8 +88,12 @@ export default function SwapWidget({
   initialToToken,
   initialAmount,
   initialRecipient,
+  initialStrategy,
   compact = false,
   showHistory = true,
+  showAlerts = true,
+  showSplitPlanner = true,
+  showMultiHopPlanner = true,
   showDisclaimer = true,
   title = DEFAULT_BRAND_NAME,
   brandName,
@@ -98,6 +114,9 @@ export default function SwapWidget({
   const [amount, setAmount] = useState(initialAmount?.trim() || "0.1");
   const [selectedQuoteId, setSelectedQuoteId] = useState("");
   const [recipient, setRecipient] = useState(initialRecipient ?? "");
+  const [strategy, setStrategy] = useState<RoutingStrategy>(() =>
+    normalizeStrategy(initialStrategy),
+  );
   const wallet = useWallet();
   const history = useSwapHistory([wallet.address ?? "", wallet.solanaAddress ?? ""]);
 
@@ -198,6 +217,9 @@ export default function SwapWidget({
       side: "exact_in",
       slippage: 0.5,
     };
+    if (strategy !== "best_output") {
+      request.strategy = strategy;
+    }
     if (quoteSender) {
       request.sender = quoteSender;
     }
@@ -214,6 +236,7 @@ export default function SwapWidget({
     amount,
     quoteSender,
     quoteRecipient,
+    strategy,
   ]);
 
   const { data, loading, error, errorWarnings, refresh } = useQuotes(quoteRequest);
@@ -232,6 +255,12 @@ export default function SwapWidget({
   useEffect(() => {
     onQuoteChange?.(selectedQuote);
   }, [selectedQuote, onQuoteChange]);
+
+  const handleStrategyChange = (next: RoutingStrategy) => {
+    if (next === strategy) return;
+    setSelectedQuoteId("");
+    setStrategy(next);
+  };
 
   const handleFromChainChange = (chainId: string) => {
     setSelectedFromChainId(chainId);
@@ -295,7 +324,9 @@ export default function SwapWidget({
           : "Solana destination address"
         : toChain?.family === "bitcoin"
           ? "Bitcoin destination address"
-          : `${toChain?.name ?? "Destination"} address`;
+          : toChain?.family === "tron"
+            ? "Tron destination address"
+            : `${toChain?.name ?? "Destination"} address`;
   const recipientPlaceholder =
     toChain?.family === "solana"
       ? recipientAutoFilled
@@ -303,9 +334,11 @@ export default function SwapWidget({
         : "Solana wallet address"
       : toChain?.family === "bitcoin"
         ? "Bitcoin address"
-        : recipientAutoFilled
-          ? "0x… (optional — defaults to connected wallet)"
-          : "0x… recipient address";
+        : toChain?.family === "tron"
+          ? "T… TRON address"
+          : recipientAutoFilled
+            ? "0x… (optional — defaults to connected wallet)"
+            : "0x… recipient address";
   const showBrandMark = Boolean(brandLogo || brandName);
   const headingText = title || brandName || "";
   const brandMarkName = brandName || title || DEFAULT_BRAND_NAME;
@@ -447,6 +480,42 @@ export default function SwapWidget({
             />
           </div>
 
+          <div className="mt-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-500">Routing strategy</span>
+              <span className="text-right text-[11px] text-slate-600">
+                {ROUTING_STRATEGIES.find((option) => option.value === strategy)?.description}
+              </span>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label="Routing strategy"
+              className="mt-1.5 flex flex-wrap gap-1.5"
+            >
+              {ROUTING_STRATEGIES.map((option) => {
+                const active = strategy === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={option.label}
+                    title={option.description}
+                    onClick={() => handleStrategyChange(option.value)}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] ${
+                      active
+                        ? "border-[var(--brand-accent-border-strong)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]"
+                        : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-white"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={refresh}
@@ -522,6 +591,16 @@ export default function SwapWidget({
         toSymbol={toSymbol}
       />
       </div>
+
+      {showAlerts ? (
+        <PriceAlerts quoteRequest={quoteRequest} selectedQuote={selectedQuote} />
+      ) : null}
+
+      {showSplitPlanner ? <SplitRoutePlanner quoteRequest={quoteRequest} /> : null}
+
+      {showMultiHopPlanner ? (
+        <MultiHopPlanner quoteRequest={quoteRequest} chains={chains} />
+      ) : null}
 
       {showHistory ? (
         <TransactionHistory

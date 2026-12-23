@@ -62,6 +62,13 @@ test("admin console authenticates, manages keys and shows usage", async ({ page,
   await page.getByRole("button", { name: "Refresh providers" }).click();
   await expect(page.getByRole("button", { name: "Refresh providers" })).toBeEnabled();
 
+  const scoreSection = page.locator("section").filter({ hasText: "Provider scores" });
+  await expect(scoreSection).toBeVisible();
+  await expect(scoreSection).toContainText("Rated coverage ≥ 60%");
+  const lifiScoreCard = scoreSection.locator("article").filter({ hasText: "lifi" });
+  await expect(lifiScoreCard).toContainText("Cross-chain");
+  await expect(lifiScoreCard).toContainText("Unrated");
+
   const envUsageRow = page.locator("table tbody tr").filter({ hasText: E2E_ENV_LABEL });
   await expect(envUsageRow).toBeVisible();
   const envCells = await envUsageRow.locator("td").allTextContents();

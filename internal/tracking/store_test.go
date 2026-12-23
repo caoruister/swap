@@ -106,3 +106,24 @@ func TestStoreFindBySenderTxHashUsesCaseInsensitiveSenderAndExactHash(t *testing
 		t.Fatal("unexpected match for missing hash")
 	}
 }
+
+func TestStoreAllReturnsNewestFirst(t *testing.T) {
+	store, _ := NewStore("")
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, rec := range []models.SwapRecord{
+		{SwapStatusResponse: models.SwapStatusResponse{ID: "old", Provider: "lifi"}, CreatedAt: t0},
+		{SwapStatusResponse: models.SwapStatusResponse{ID: "new", Provider: "rango"}, CreatedAt: t0.Add(time.Hour)},
+	} {
+		if err := store.Upsert(rec); err != nil {
+			t.Fatalf("Upsert: %v", err)
+		}
+	}
+	all := store.All()
+	if len(all) != 2 || all[0].ID != "new" || all[1].ID != "old" {
+		t.Fatalf("All = %+v", all)
+	}
+	var nilStore *Store
+	if len(nilStore.All()) != 0 {
+		t.Fatal("nil store should return empty records")
+	}
+}

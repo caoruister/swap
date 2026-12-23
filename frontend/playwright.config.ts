@@ -12,6 +12,7 @@ const tempFile = (name: string) => path.join(os.tmpdir(), name);
 const trackingFile = tempFile("swap-e2e-tracking.json");
 const usageFile = tempFile("swap-e2e-usage.json");
 const apiKeysFile = tempFile("swap-e2e-api-keys.json");
+const directOrdersFile = tempFile("swap-e2e-direct-orders.json");
 
 const apiEnv = {
   SWAP_QUOTE_PROVIDER: "external:e2e",
@@ -35,9 +36,13 @@ const apiEnv = {
   SWAP_API_KEYS_FILE: apiKeysFile,
   SWAP_API_KEYS: "e2e-legacy-key:e2e-env:60",
   SWAP_ADMIN_TOKEN: "e2e-admin-token",
+  SWAP_DIRECT_PROVIDERS: "e2e-direct",
+  SWAP_DIRECT_URL_E2E_DIRECT: `${STUB_URL}/direct`,
+  SWAP_DIRECT_API_KEY_E2E_DIRECT: "e2e-direct-key",
+  SWAP_DIRECT_ORDERS_FILE: directOrdersFile,
 };
 
-const apiCommand = `bash -c 'rm -f "${trackingFile}" "${usageFile}" "${apiKeysFile}" && exec go run ./cmd/httpapi'`;
+const apiCommand = `bash -c 'rm -f "${trackingFile}" "${usageFile}" "${apiKeysFile}" "${directOrdersFile}" && exec go run ./cmd/httpapi'`;
 
 export default defineConfig({
   testDir: "./e2e",

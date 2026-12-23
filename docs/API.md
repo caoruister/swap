@@ -95,8 +95,12 @@ Request fields:
 - `amount`: positive decimal string in human-readable units.
 - `side`: currently only `exact_in`.
 - `slippage`: `0`–`50` percent (default `0.5`).
+- `strategy`: optional quote ranking strategy: `best_output` (default),
+  `fastest`, `lowest_risk`, `fewest_steps` or `fixed_rate`. Unknown values
+  return `400`.
 - `sender`, `recipient`: optional addresses validated against the respective
-  chain family (EVM hex, Solana base58, or Bitcoin length check).
+  chain family (EVM hex, Solana base58, Tron Base58Check `T...` 34 characters,
+  or Bitcoin length check).
 - `integrator_fee`: ignored by default so clients cannot lower or change
   server-configured provider fees; when ignored it is cleared and surfaced in
   `warnings`. Only accepted in the `0`–`10` percent range when the operator sets
@@ -104,10 +108,198 @@ Request fields:
   `integrator_fee_override_allowed`.
 
 `quotes[]` contains normalized output amounts, fee breakdowns, ETA, route steps,
-risk assessment and a stable `id`. Quotes are sorted by executable output;
-`best_quote_id` identifies the best executable route. Mock/demo quotes are
-marked `executable: false` and are never chosen as best. Pass the selected
-`quote.id` as `quote_id` to `/v1/swap/build` to bind execution to the quote.
+risk assessment and a stable `id`. Quotes are sorted by the requested
+`strategy` (default: executable output); `best_quote_id` identifies the best
+executable route for that strategy, and `strategy` / `strategy_reason` echo the
+effective ranking and its explanation. `lowest_risk` uses risk level and flags
+first and rated Provider Scores as a tie-breaker; `fastest` uses ETA;
+`fewest_steps` uses route step count; `fixed_rate` prefers fixed-rate quotes and
+falls back to best output with an explanatory reason when none are executable.
+Mock/demo quotes are marked `executable: false` and are never chosen as best.
+Pass the selected `quote.id` as `quote_id` to `/v1/swap/build` to bind execution
+to the quote.
+
+### Split route planning
+
+```bash
+curl -sS -X POST "$API/v1/quotes/split" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "from_chain_id": "eip155:1",
+    "to_chain_id": "eip155:1",
+    "from_token": "ETH",
+    "to_token": "USDC",
+    "amount": "1",
+    "legs": 2
+  }'
+```
+
+The request accepts `/v1/quotes` fields plus `legs` (`2`–`4`, default `2`). The
+response `plan` contains:
+
+- `legs_requested`, `legs_feasible`, `feasible`, `atomic` (always `false`),
+  `recommended` (`split`, `direct` or `none`)
+- `direct` — best executable direct quote summary (`quote_id`, `provider`,
+  `amount_in`, `amount_out`, fees, ETA, risk)
+- `legs[]` — per-leg summaries (`index`, `quote_id`, `provider`, `amount_in`,
+  `amount_out`, ETA, `error` when a leg has no executable quote)
+- `split_amount_out`, `split_amount_out_usd`, `total_eta_seconds`,
+  `improvement_amount_out`, `improvement_percent`, `warnings`
+
+Split legs are separate transactions signed individually; they are **not**
+atomic and the backend does not bundle them into one transaction. Amounts are
+split at the source token's base-unit precision (remainder allocated to the
+first legs); amounts too small to produce two positive legs return `400`.
+Leg and direct quote ids are cached briefly so each leg can be built with
+`POST /v1/swap/build` using that `quote_id` and the leg `amount`.
+
+### Multi-hop route planning
+
+```bash
+curl -sS -X POST "$API/v1/quotes/multihop" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "from_chain_id": "eip155:1",
+    "to_chain_id": "eip155:1",
+    "from_token": "ETH",
+    "to_token": "UNI",
+    "amount": "1"
+  }'
+```
+
+The request accepts `/v1/quotes` fields plus:
+
+- `via` — optional ordered list of up to two intermediate hubs
+  (`{"chain_id": "eip155:1", "token": "USDC"}`). When present, automatic hub
+  selection is skipped and one ordered path is evaluated.
+- `max_candidates` — optional `1`–`8` (default `4`) cap on automatic hubs when
+  `via` is omitted. Both `via` and `max_candidates` apply only to this planner
+  and do not change `/v1/quotes` behaviour.
+
+Automatic mode tries single-intermediate paths through curated stablecoin and
+native hub assets: local hubs on the source chain (for a same-chain first leg)
+and destination chain (for a same-chain last leg), plus global bridge hubs
+(USDC/USDT/ETH/WBTC/SOL/BTC across Ethereum, Solana, Base, Arbitrum, Tron,
+Bitcoin, BSC and Polygon). The direct quote and all candidate paths are
+evaluated concurrently; each hop selects the best executable quote under the
+requested `strategy`, and paths are ranked with hop-aware ETA, risk and
+step-count rules.
+
+The response `plan` contains:
+
+- `amount_in`, `strategy`, `max_hops` (swap legs; `2` in auto mode, up to `3`
+  with two explicit intermediates), `atomic` (always `false`)
+- `recommended` (`multihop`, `direct` or `none`) and `reason`
+- `direct` — best executable direct quote summary
+- `paths[]` — each candidate path with `index`, `intermediate_tokens`, `hops[]`
+  (`index`, `from_token`, `to_token`, `quote_id`, `provider`, `amount_in`,
+  `amount_out`, `eta_seconds`, `risk`, `error`), `feasible`, final `amount_out`,
+  `amount_out_usd`, `total_eta_seconds`, `improvement_amount_out`/
+  `improvement_percent`, aggregated `risk` (worst hop level, merged flags plus
+  `multi_hop` and `non_atomic`) and `error`
+- `best_path_index` — `paths[].index` of the best feasible path
+- plan-level `improvement_amount_out`/`improvement_percent` and `warnings`
+
+Multi-hop routes are **non-atomic**: each hop is a separate swap that the user
+signs or sends individually, and intermediate assets are held in the user's
+wallet between hops. Amounts after the first hop are based on quoted outputs;
+re-quote each hop with the actual amount received before executing. Feasible
+hop and direct quote ids are prefixed (`mh-<request>-p<path>-h<hop>`) and
+cached briefly so each hop can be built with `POST /v1/swap/build` using that
+`quote_id` and the hop `amount`.
+
+### Direct transfer swaps (deposit address orders)
+
+Direct transfer endpoints implement the no-wallet-connection flow: the user
+creates an order and sends funds to a third-party provider's temporary deposit
+address, which forwards the converted asset to the recipient. These orders are
+**custodial while in progress** and **non-atomic**; responses include explicit
+`custodial: true`, risk flags (`third_party_custody`, `non_atomic`, optional
+`kyc_required`, `high_kyc`, `floating_rate`) and `disclosures`.
+
+```bash
+# Compare direct transfer quotes
+curl -sS -X POST "$API/v1/direct/quotes" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "from_chain_id": "bitcoin",
+    "from_token": "BTC",
+    "to_chain_id": "tron",
+    "to_token": "USDT",
+    "amount": "0.1"
+  }'
+
+# Create a deposit-address order
+curl -sS -X POST "$API/v1/direct/orders" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "from_chain_id": "bitcoin",
+    "from_token": "BTC",
+    "to_chain_id": "tron",
+    "to_token": "USDT",
+    "amount": "0.1",
+    "recipient": "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
+    "refund_to": "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
+  }'
+
+# Get or refresh the order status
+curl -sS "$API/v1/direct/orders?id=dso-..."
+```
+
+Endpoints:
+
+- `GET /v1/direct/providers` — configured providers with `name`, `status`
+  (`active`/`disabled` when blocklisted), `custodial: true`,
+  `direct_transfer: true` and platform `disclosures`.
+- `POST /v1/direct/quotes` — request fields: `from_chain_id`, optional
+  `to_chain_id` (defaults to source), `from_token`, `to_token`, `amount` and
+  optional `recipient`/`refund_to` (validated against the chain family).
+  Response: `quotes[]` (sorted by output), `best_provider`, `disclosures` and
+  `warnings`. Each quote contains `provider`, `provider_type: "direct"`,
+  `quote_id`, `executable`, `fixed`, `amount_in`, `amount_out`, `rate`,
+  `min_amount`, `max_amount`, `eta_seconds`, `expires_at`, `kyc_rating`,
+  `kyc_required`, `custodial`, `refund_policy`, `terms_url`, `risk` and
+  `warnings`.
+- `POST /v1/direct/orders` — same fields as `/v1/direct/quotes` plus required
+  `recipient` and optional `provider` (defaults to the best direct quote). The
+  backend re-quotes, validates the amount against provider `min_amount`/
+  `max_amount` (`400` when out of range), creates the order and returns `201`
+  with `order`: random `dso-...` id, `provider`, `provider_order_id`, `status`,
+  `deposit` (`address`, optional `memo`/`memo_required`, `amount`, `asset`,
+  `network`), `recipient`, `refund_to`, `amount_in`, `amount_out`,
+  `amount_out_usd`, `rate`, `eta_seconds`, `kyc_rating`, `kyc_required`,
+  `custodial`, `refund_policy`, `terms_url`, timestamps and `expires_at`.
+  `502` is returned when the provider fails or omits the deposit address/order
+  id; `503` when no provider is configured or the order store is full.
+- `GET /v1/direct/orders?id=dso-...` — returns the stored order and refreshes
+  non-terminal orders from the provider. Statuses are normalized to
+  `awaiting_deposit`, `confirming`, `processing`, `sending`, `completed`,
+  `failed`, `expired` or `refunded`; `payout_tx_hash`, `refund_tx_hash` and
+  `failure_reason` are filled when available. Refresh failures keep the last
+  known status, set `last_error` and add a warning. Orders still awaiting a
+  deposit past `expires_at` become `expired`. Unknown ids return `404`.
+
+Provider gateway contract (generic HTTP adapter configured with
+`SWAP_DIRECT_PROVIDERS` and `SWAP_DIRECT_URL_<NAME>` /
+`SWAP_DIRECT_API_KEY_<NAME>`):
+
+- `POST {baseURL}/quote` accepts `from_chain_id`, `to_chain_id`, `from_token`,
+  `to_token`, `from_symbol`, `to_symbol`, `from_network`, `to_network`,
+  `amount`, optional `recipient`/`refund_to`, and returns `provider_quote_id`,
+  `amount_out`, optional `amount_in`, `amount_out_usd`, `rate`, `min_amount`,
+  `max_amount`, `eta_seconds`, `expires_at`, `fixed`, `kyc_rating`,
+  `kyc_required`, `refund_policy`, `terms_url`, `warnings`.
+- `POST {baseURL}/orders` accepts the same fields plus `provider_quote_id` and
+  required `recipient`, and returns `provider_order_id`, `status`,
+  `deposit_address`, `deposit_memo`, `deposit_memo_required`, amounts, ETA,
+  expiry and disclosure fields.
+- `GET {baseURL}/orders/{id}` returns the same order shape with `status`,
+  `payout_tx_hash`, `refund_tx_hash` and `failure_reason`.
+
+ChangeNOW, SimpleSwap, StealthEX or other instant exchange services can be
+integrated by running a small gateway implementing this contract; verify the
+current API, commercial authorization and compliance/KYC limits of each
+provider before enabling it in production.
 
 ### Quote history and provider stats
 
@@ -143,6 +335,68 @@ Only executable quotes contribute to win, output and spread metrics; ties count
 as wins for each tied provider. A snapshot is counted in `summary.samples` when
 it has at least one executable quote. For a same-pair, same-amount benchmark
 against a live deployment, use `scripts/quote-benchmark.sh` (see the README).
+
+### Price alerts
+
+Alerts are anonymous route conditions. No email, wallet address or IP is stored; the client keeps alert ids in local storage and fetches only those ids.
+
+```bash
+# Create an alert
+curl -sS -X POST "$API/v1/alerts" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "from_chain_id": "eip155:1",
+    "to_chain_id": "eip155:1",
+    "from_token": "ETH",
+    "to_token": "USDC",
+    "amount": "1",
+    "strategy": "fastest",
+    "conditions": {
+      "min_amount_out": "1900",
+      "max_fee_usd": "2",
+      "max_eta_seconds": 120
+    }
+  }'
+
+# Fetch only your alerts
+curl -sS "$API/v1/alerts?ids=alt-..."
+
+# Check them now, re-arm a triggered alert, or remove it
+curl -sS -X POST "$API/v1/alerts/check" -H 'Content-Type: application/json' -d '{"ids":["alt-..."]}'
+curl -sS -X POST "$API/v1/alerts/rearm" -H 'Content-Type: application/json' -d '{"id":"alt-..."}'
+curl -sS -X DELETE "$API/v1/alerts?id=alt-..."
+```
+
+Request conditions: `min_amount_out` (positive decimal), `min_rate` (positive decimal output per input unit), `max_fee_usd` (positive decimal; quote fee data must be available), `max_eta_seconds` (positive integer). At least one condition is required. Supported `strategy` values match `/v1/quotes` (`best_output` default, `fastest`, `lowest_risk`, `fewest_steps`, `fixed_rate`).
+
+Response fields: `status` (`active`/`triggered`), `triggered_at`, `last_checked_at`, `last_error` (for unmet/unavailable conditions), `last_quote` (provider, amount/rate/fee/ETA/risk) and `notifications[]` (one entry per trigger with a human-readable message). `GET /v1/alerts` requires one or more `id`/`ids`; requests are limited to 20 ids. `POST /v1/alerts/check` returns `{ "alerts": [...], "checked": n }`. `POST /v1/alerts/rearm` clears notifications and resets the alert to `active`. `DELETE /v1/alerts?id=...` removes it (`404` when missing).
+
+Background checks run every `SWAP_ALERT_CHECK_INTERVAL_SECONDS` (default `300`, `0` disables) and group identical pair/amount/strategy requests into one quote fan-out. Alerts persist to `SWAP_ALERTS_FILE` (JSON) with `SWAP_ALERTS_MAX` (default `500`); creation returns `429` when the limit is reached.
+
+### Provider credit rating
+
+```bash
+curl -sS "$API/v1/providers/score"
+```
+
+Returns `providers[]` with `provider`, `kind`, `status` (`active`/`disabled`),
+`rating` (`A`–`E`, `unrated` or `disabled`), `rated`, `score` (omitted unless
+rated), `coverage_percent`, sample counts (`quote_samples`, `tracked_swaps`,
+`completed_swaps`, `failed_swaps`), `reason` and `dimensions[]`. Each
+dimension reports `key`, `label`, `weight`, `score` (when rated), `rated`,
+`samples` and `detail`. The response also includes the `weights` and
+`minimum_samples` used for scoring.
+
+Weights: `transaction_success` 25%, `safety` 25%, `output_accuracy` 20%,
+`exception_handling` 15%, `arrival_speed` 10%, `api_stability` 5%. A provider is
+rated only when at least 60% of the weight has enough real observations;
+otherwise it stays `unrated` with per-dimension evidence so missing data is
+explicit.
+
+Providers listed in `SWAP_PROVIDER_BLOCKLIST` (comma-separated) are disabled for
+security risks: they are not registered as quote providers, any blocked quotes
+are removed with a warning, `GET /v1/config` lists them in `blocked_providers`,
+and this endpoint returns them with `status: "disabled"` and no numeric score.
 
 ### Build transaction
 
@@ -243,7 +497,7 @@ admin API.
 
 | Provider | Type | Notes |
 | --- | --- | --- |
-| LI.FI | Cross-chain | Enabled by default; EVM and Solana-source routes |
+| LI.FI | Cross-chain | Enabled by default; EVM, Solana and Tron quote routes (Solana-source wallet builds supported; Tron-source signing pending) |
 | Rango | Cross-chain | Requires `SWAP_RANGO_API_KEY`; `provider_request_id` required for tracking |
 | Bungee (Socket) | Cross-chain | Requires API key/affiliate; supports EVM and Solana instructions; tracking needs `provider_request_id` |
 | Relay | Cross-chain | Requires `SWAP_RELAY_API_KEY`; tracking needs `provider_request_id` |

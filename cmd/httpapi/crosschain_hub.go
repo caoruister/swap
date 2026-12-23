@@ -41,6 +41,10 @@ func newCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 	}
 	providers := make([]aggregator.NamedProvider, 0, len(names))
 	for _, name := range names {
+		if isProviderBlocked(name) {
+			log.Printf("cross-chain provider %s is blocklisted; skipping", name)
+			continue
+		}
 		switch name {
 		case "lifi":
 			providers = append(providers, aggregator.NamedProvider{

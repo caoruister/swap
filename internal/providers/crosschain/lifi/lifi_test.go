@@ -450,10 +450,12 @@ func TestNativeTokenAddresses(t *testing.T) {
 	ethChain, _ := chains.Resolve("ethereum")
 	solChain, _ := chains.Resolve("solana")
 	btcChain, _ := chains.Resolve("bitcoin")
+	tronChain, _ := chains.Resolve("tron")
 
 	eth, _ := tokens.Find(ethChain.ID, "ETH")
 	sol, _ := tokens.Find(solChain.ID, "SOL")
 	btc, _ := tokens.Find(btcChain.ID, "BTC")
+	trx, _ := tokens.Find(tronChain.ID, "TRX")
 
 	if got, err := lifiTokenAddress(ethChain, eth); err != nil || got != evmNativeAddress {
 		t.Fatalf("EVM native = (%q, %v)", got, err)
@@ -464,6 +466,9 @@ func TestNativeTokenAddresses(t *testing.T) {
 	if got, err := lifiTokenAddress(btcChain, btc); err != nil || got != btcNativeAddress {
 		t.Fatalf("Bitcoin native = (%q, %v)", got, err)
 	}
+	if got, err := lifiTokenAddress(tronChain, trx); err != nil || got != tronNativeAddress {
+		t.Fatalf("Tron native = (%q, %v)", got, err)
+	}
 	if got := placeholderAddress(ethChain); got != evmPlaceholder {
 		t.Errorf("EVM placeholder = %q", got)
 	}
@@ -472,6 +477,9 @@ func TestNativeTokenAddresses(t *testing.T) {
 	}
 	if got := placeholderAddress(btcChain); got != btcPlaceholder {
 		t.Errorf("Bitcoin placeholder = %q", got)
+	}
+	if got := placeholderAddress(tronChain); got != tronPlaceholder {
+		t.Errorf("Tron placeholder = %q", got)
 	}
 }
 
@@ -486,6 +494,7 @@ func TestChainIDMappings(t *testing.T) {
 		"avalanche": "43114",
 		"solana":    "1151111081099710",
 		"bitcoin":   "20000000000001",
+		"tron":      "728126428",
 	}
 	for alias, want := range cases {
 		c, ok := chains.Resolve(alias)
@@ -502,6 +511,62 @@ func TestChainIDMappings(t *testing.T) {
 	}
 	if got := chainIDFromLifi(1151111081099710); got != "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" {
 		t.Errorf("chainIDFromLifi(solana) = %q", got)
+	}
+	if got := chainIDFromLifi(728126428); got != "tron:728126428" {
+		t.Errorf("chainIDFromLifi(tron) = %q", got)
+	}
+}
+
+func TestGetQuotesTronSource(t *testing.T) {
+	var gotQuery map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = map[string]string{}
+		for key := range r.URL.Query() {
+			gotQuery[key] = r.URL.Query().Get(key)
+		}
+		_, _ = w.Write([]byte(sampleQuoteJSON))
+	}))
+	defer srv.Close()
+
+	fromChain, ok := chains.Resolve("tron")
+	if !ok {
+		t.Fatal("resolve tron")
+	}
+	toChain, ok := chains.Resolve("ethereum")
+	if !ok {
+		t.Fatal("resolve ethereum")
+	}
+	usdt, ok := tokens.Find(fromChain.ID, "USDT")
+	if !ok {
+		t.Fatal("find USDT on tron")
+	}
+	eth, ok := tokens.Find(toChain.ID, "ETH")
+	if !ok {
+		t.Fatal("find ETH on ethereum")
+	}
+
+	p := New(Config{BaseURL: srv.URL})
+	quotes, warnings, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "100"}, fromChain, toChain, usdt, eth)
+	if err != nil {
+		t.Fatalf("GetQuotes: %v", err)
+	}
+	if gotQuery["fromChain"] != "728126428" || gotQuery["toChain"] != "1" {
+		t.Errorf("chains = %q -> %q, want 728126428 -> 1", gotQuery["fromChain"], gotQuery["toChain"])
+	}
+	if gotQuery["fromToken"] != "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t" {
+		t.Errorf("fromToken = %q", gotQuery["fromToken"])
+	}
+	if gotQuery["fromAddress"] != tronPlaceholder {
+		t.Errorf("fromAddress = %q, want %q", gotQuery["fromAddress"], tronPlaceholder)
+	}
+	if gotQuery["toAddress"] != evmPlaceholder {
+		t.Errorf("toAddress = %q, want %q", gotQuery["toAddress"], evmPlaceholder)
+	}
+	if len(warnings) != 2 {
+		t.Fatalf("warnings = %v, want 2 placeholder warnings", warnings)
+	}
+	if len(quotes) != 1 || quotes[0].FromChainID != "tron:728126428" || quotes[0].ToChainID != "eip155:1" {
+		t.Fatalf("quotes = %+v", quotes)
 	}
 }
 

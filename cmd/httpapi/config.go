@@ -14,6 +14,7 @@ type publicConfigResponse struct {
 	RangoReferrerCode            string   `json:"rango_referrer_code,omitempty"`
 	CrossChainProviders          []string `json:"cross_chain_providers"`
 	SameChainProviders           []string `json:"same_chain_providers"`
+	BlockedProviders             []string `json:"blocked_providers"`
 	JupiterFeeBps                int      `json:"jupiter_fee_bps"`
 	JupiterFeeAccountConfigured  bool     `json:"jupiter_fee_account_configured"`
 	RateLimitRPM                 int      `json:"rate_limit_rpm"`
@@ -28,6 +29,8 @@ type publicConfigResponse struct {
 	APIKeysEnabled               bool     `json:"api_keys_enabled"`
 	APIKeyRequired               bool     `json:"api_key_required"`
 	APIUsagePersistenceEnabled   bool     `json:"api_usage_persistence_enabled"`
+	DirectTransferProviders      []string `json:"direct_transfer_providers"`
+	DirectTransferEnabled        bool     `json:"direct_transfer_enabled"`
 }
 
 func configHandler(w http.ResponseWriter, r *http.Request) {
@@ -53,6 +56,10 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 			jupiterFeeBps = bps
 		}
 	}
+	directProviders := []string{}
+	if directSwapRegistry != nil {
+		directProviders = directSwapRegistry.Names()
+	}
 	writeJSON(w, http.StatusOK, publicConfigResponse{
 		Integrator:                   strings.TrimSpace(os.Getenv("SWAP_LIFI_INTEGRATOR")),
 		IntegratorFeePercent:         feePercent,
@@ -60,6 +67,7 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 		RangoReferrerCode:            strings.TrimSpace(os.Getenv("SWAP_RANGO_REFERRER_CODE")),
 		CrossChainProviders:          providers,
 		SameChainProviders:           sameChainProviders(),
+		BlockedProviders:             blockedProviderNames(),
 		JupiterFeeBps:                jupiterFeeBps,
 		JupiterFeeAccountConfigured:  strings.TrimSpace(os.Getenv("SWAP_JUPITER_FEE_ACCOUNT")) != "",
 		RateLimitRPM:                 rateLimitRPM,
@@ -74,5 +82,7 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 		APIKeysEnabled:               apiKeyRegistry != nil,
 		APIKeyRequired:               apiKeyRegistry != nil && apiKeyAuthRequired(),
 		APIUsagePersistenceEnabled:   apiKeyRegistry != nil && apiKeyRegistry.Persistent(),
+		DirectTransferProviders:      directProviders,
+		DirectTransferEnabled:        len(directProviders) > 0,
 	})
 }

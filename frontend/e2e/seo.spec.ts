@@ -1,0 +1,56 @@
+import { expect, test } from "@playwright/test";
+
+test("SEO landing pages render and expose bridge, provider and rate entry points", async ({
+  page,
+  request,
+}) => {
+  const bridge = await page.goto("/bridge");
+  expect(bridge?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Crypto bridge routes" })).toBeVisible();
+
+  const bridgeRoute = await page.goto("/bridge/ethereum-to-solana");
+  expect(bridgeRoute?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "Ethereum to Solana bridge", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1);
+
+  await page.goto("/providers");
+  await expect(page.getByRole("heading", { name: "Crypto exchange providers" })).toBeVisible();
+  await expect(
+    page.locator("article").filter({ hasText: "lifi" }).first(),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Weights: success 25%")).toBeVisible();
+
+  await page.goto("/rates");
+  await expect(page.getByRole("heading", { name: "Crypto swap rates" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "BTC → USDT" }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("link", { name: "Compare live" }).first()).toBeVisible();
+
+  await page.goto("/compare");
+  await expect(page.getByRole("heading", { name: "Compare. Route. Swap." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Provider ratings" })).toBeVisible();
+
+  await page.goto("/direct");
+  await expect(
+    page.getByRole("heading", { name: "Direct swap without a wallet" }),
+  ).toBeVisible();
+  await expect(page.getByText("What to know before you send")).toBeVisible();
+
+  await page.goto("/developers");
+  await expect(page.getByRole("heading", { name: /Developer API/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "OpenAPI 3.1 contract" })).toBeVisible();
+  await expect(page.getByText("POST").first()).toBeVisible();
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1);
+
+  const sitemap = await request.get("/sitemap.xml");
+  expect(sitemap.status()).toBe(200);
+  const xml = await sitemap.text();
+  expect(xml).toContain("/bridge/ethereum-to-solana");
+  expect(xml).toContain("/providers");
+  expect(xml).toContain("/rates");
+  expect(xml).toContain("/developers");
+  expect(xml).toContain("/direct");
+});

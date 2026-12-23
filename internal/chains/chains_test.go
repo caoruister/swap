@@ -38,6 +38,11 @@ func TestResolveAliases(t *testing.T) {
 		{"Avalanche C-Chain", "eip155:43114"},
 		{"sol", "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"},
 		{"btc", "bip122:000000000019d6689c085ae165831e93"},
+		{"tron", "tron:728126428"},
+		{"TRC20", "tron:728126428"},
+		{"trx", "tron:728126428"},
+		{"728126428", "tron:728126428"},
+		{"tron:0x2b6653dc", "tron:728126428"},
 	}
 	for _, tc := range cases {
 		c, ok := Resolve(tc.in)
@@ -77,14 +82,21 @@ func TestLegacyNetworkName(t *testing.T) {
 	if got := c.LegacyNetworkName(); got != "BEP20" {
 		t.Errorf("BSC legacy network = %q, want BEP20", got)
 	}
+	c, ok := ByID("tron:728126428")
+	if !ok {
+		t.Fatal("ByID(tron:728126428) failed")
+	}
+	if c.Family != FamilyTron || c.EVMChainID != "" || c.NativeSymbol != "TRX" || c.NativeDecimals != 6 {
+		t.Errorf("tron chain = %+v", c)
+	}
 }
 
 func TestIsEVM(t *testing.T) {
 	if !IsEVM("base") {
 		t.Error("base should be EVM")
 	}
-	if IsEVM("solana") || IsEVM("bitcoin") {
-		t.Error("solana/bitcoin should not be EVM")
+	if IsEVM("solana") || IsEVM("bitcoin") || IsEVM("tron") {
+		t.Error("solana/bitcoin/tron should not be EVM")
 	}
 	if IsEVM("nope") {
 		t.Error("unknown chain should not be EVM")

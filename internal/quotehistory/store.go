@@ -57,6 +57,7 @@ type Snapshot struct {
 	ToToken        models.TokenRef  `json:"to_token"`
 	AmountIn       string           `json:"amount_in"`
 	Side           models.QuoteSide `json:"side,omitempty"`
+	Strategy       string           `json:"strategy,omitempty"`
 	BestProvider   string           `json:"best_provider,omitempty"`
 	BestAmountOut  string           `json:"best_amount_out,omitempty"`
 	WorstAmountOut string           `json:"worst_amount_out,omitempty"`
@@ -75,6 +76,7 @@ func FromResponse(req models.QuoteRequest, resp models.QuoteResponse) Snapshot {
 		ToToken:     resp.ToToken,
 		AmountIn:    req.Amount,
 		Side:        resp.Side,
+		Strategy:    resp.Strategy,
 	}
 	if id := strings.TrimSpace(resp.RequestID); id != "" {
 		snapshot.ID = "QS-" + strings.TrimPrefix(id, "RQ-")

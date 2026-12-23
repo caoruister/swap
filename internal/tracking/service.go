@@ -158,6 +158,14 @@ func (s *Service) History(address string, limit int) []models.SwapRecord {
 	return s.store.ListBySender(address, limit)
 }
 
+// All returns every stored swap record, newest first.
+func (s *Service) All() []models.SwapRecord {
+	if s == nil || s.store == nil {
+		return []models.SwapRecord{}
+	}
+	return s.store.All()
+}
+
 // Count returns the number of stored records.
 func (s *Service) Count() int {
 	if s == nil || s.store == nil {

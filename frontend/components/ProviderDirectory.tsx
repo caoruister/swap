@@ -1,0 +1,171 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { getProviderScores } from "@/lib/api";
+import type { ProviderScoreItem, ProviderScoreResponse } from "@/types/api";
+
+function ratingLabel(item: ProviderScoreItem): string {
+  if (item.rating === "disabled") return "Disabled";
+  if (!item.rated) return "Unrated";
+  return item.rating;
+}
+
+function ratingClass(item: ProviderScoreItem): string {
+  if (item.status === "disabled" || item.rating === "disabled") {
+    return "border-rose-400/30 bg-rose-400/10 text-rose-300";
+  }
+  if (!item.rated) return "border-white/10 bg-white/[0.04] text-slate-400";
+  switch (item.rating) {
+    case "A":
+      return "border-emerald-400/30 bg-emerald-400/10 text-emerald-300";
+    case "B":
+      return "border-sky-400/30 bg-sky-400/10 text-sky-300";
+    case "C":
+      return "border-amber-400/30 bg-amber-400/10 text-amber-300";
+    default:
+      return "border-rose-400/30 bg-rose-400/10 text-rose-300";
+  }
+}
+
+function kindLabel(kind?: string): string {
+  if (kind === "crosschain") return "Cross-chain";
+  if (kind === "same_chain") return "Same-chain";
+  return "Provider";
+}
+
+export default function ProviderDirectory() {
+  const [data, setData] = useState<ProviderScoreResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getProviderScores()
+      .then((response) => {
+        if (!cancelled) setData(response);
+      })
+      .catch((fetchError: unknown) => {
+        if (!cancelled) {
+          setError(
+            fetchError instanceof Error
+              ? fetchError.message
+              : "Unable to load provider ratings.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="mt-8 grid gap-3 lg:grid-cols-2" aria-label="Loading provider ratings">
+        {[0, 1, 2, 3].map((item) => (
+          <div
+            key={item}
+            className="h-40 animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.03]"
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <p
+        role="alert"
+        className="mt-8 rounded-2xl border border-rose-400/20 bg-rose-500/10 px-4 py-4 text-sm text-rose-200"
+      >
+        Provider ratings are temporarily unavailable: {error}
+      </p>
+    );
+  }
+
+  if (!data || data.providers.length === 0) {
+    return (
+      <p className="mt-8 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-8 text-center text-sm text-slate-500">
+        No providers are configured on this deployment yet.
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <div className="mt-6 flex flex-wrap gap-2 text-[11px] text-slate-400">
+        <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
+          Weights: success {Math.round(data.weights.transaction_success * 100)}% · safety{" "}
+          {Math.round(data.weights.safety * 100)}% · accuracy{" "}
+          {Math.round(data.weights.output_accuracy * 100)}% · exceptions{" "}
+          {Math.round(data.weights.exception_handling * 100)}% · speed{" "}
+          {Math.round(data.weights.arrival_speed * 100)}% · stability{" "}
+          {Math.round(data.weights.api_stability * 100)}%
+        </span>
+        <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
+          Rated only when coverage ≥ {data.minimum_samples.rated_coverage_percent}%
+        </span>
+      </div>
+
+      <section className="mt-6 grid gap-4 lg:grid-cols-2">
+        {data.providers.map((provider) => (
+          <article
+            key={provider.provider}
+            className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-mono text-base font-semibold text-white">
+                {provider.provider}
+              </h2>
+              <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                {kindLabel(provider.kind)}
+              </span>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${ratingClass(provider)}`}
+              >
+                {ratingLabel(provider)}
+              </span>
+              {provider.rated && provider.score !== undefined ? (
+                <span className="text-sm font-medium text-slate-200">
+                  Score {provider.score.toFixed(1)}
+                </span>
+              ) : null}
+            </div>
+
+            <p className="mt-2 text-xs leading-relaxed text-slate-500">
+              Coverage {provider.coverage_percent.toFixed(0)}% ·{" "}
+              {provider.quote_samples} executable quotes · {provider.tracked_swaps} tracked
+              swaps ({provider.completed_swaps} completed, {provider.failed_swaps} failed)
+            </p>
+            {provider.reason ? (
+              <p className="mt-1 text-xs text-amber-200/80">{provider.reason}</p>
+            ) : null}
+
+            <dl className="mt-4 grid gap-1.5 sm:grid-cols-2">
+              {provider.dimensions.map((dimension) => (
+                <div
+                  key={dimension.key}
+                  className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2"
+                >
+                  <dt className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <span className="truncate">{dimension.label}</span>
+                    <span className="font-mono text-slate-200">
+                      {dimension.rated && dimension.score !== undefined
+                        ? dimension.score.toFixed(0)
+                        : "—"}
+                    </span>
+                  </dt>
+                  <dd className="mt-1 text-[10px] leading-relaxed text-slate-600">
+                    {dimension.detail || `${dimension.samples} samples`}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </article>
+        ))}
+      </section>
+    </>
+  );
+}

@@ -12,6 +12,7 @@ export interface EmbedWidgetProps {
   toToken?: string;
   amount?: string;
   recipient?: string;
+  strategy?: string;
   history?: boolean;
   transparent?: boolean;
   title?: string;
@@ -39,6 +40,7 @@ export default function EmbedWidget({
   toToken,
   amount,
   recipient,
+  strategy,
   history = false,
   transparent = false,
   title = "Swap",
@@ -178,11 +180,15 @@ export default function EmbedWidget({
         initialToToken={toToken}
         initialAmount={amount}
         initialRecipient={recipient}
+        initialStrategy={strategy}
         title={title}
         brandName={brandName}
         brandLogo={brandLogo}
         compact
         showHistory={history}
+        showAlerts={false}
+        showSplitPlanner={false}
+        showMultiHopPlanner={false}
         showDisclaimer={showDisclaimer}
         onQuoteChange={handleQuoteChange}
         onTracked={handleTracked}

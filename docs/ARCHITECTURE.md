@@ -10,6 +10,15 @@ cmd/httpapi/                 HTTP API (package main)
   main.go                    route registration + server entry
   api_v2.go                  /v1/chains, /v1/tokens, /v1/quotes
   quote_history.go           /v1/quotes/history, /v1/quotes/stats + snapshot recording
+  quote_split.go             /v1/quotes/split non-atomic split route planning
+  quote_multihop.go          /v1/quotes/multihop non-atomic multi-hop route planning
+  quote_plan_input.go        shared split/multihop request validation
+  direct_swap.go             /v1/direct/* direct transfer quotes, orders and status refresh
+  quote_fetch.go             shared provider fan-out helper (quotes, risk, blocklist)
+  provider_score.go          /v1/providers/score, provider blocklist env parsing
+  alerts.go                  /v1/alerts CRUD, /v1/alerts/check, /v1/alerts/rearm
+  alert_checker.go           background alert evaluation + request grouping
+  alert_quotes.go            alert quote fan-out using configured providers
   swap_build.go              /v1/swap/build transaction construction
   swap_status.go             /v1/swap/track, /v1/swap/status, /v1/swap/history
   observability.go           security headers, rate limit, metrics middleware/handler
@@ -34,12 +43,17 @@ cmd/httpapi/                 HTTP API (package main)
   api_v2_test.go             handler tests for the unified API
 
 internal/
-  chains/                    canonical chain registry (EVM, Solana, Bitcoin)
+  chains/                    canonical chain registry (EVM, Solana, Bitcoin, Tron)
   tokens/                    curated token registry per chain
   models/                    unified QuoteRequest / Quote / QuoteResponse
   pricing/                   exact big.Int decimal <-> base-unit helpers
   aggregator/                cross-chain aggregator fan-out + build/status dispatch
+  alerts/                    anonymous price alert store, condition validation and evaluation
   quotehistory/              sanitized quote snapshot store + provider comparison stats
+  routeplan/                 non-atomic route planning (split legs, multi-hop hubs, totals, comparison)
+  directswap/                direct transfer provider adapter, quote normalization and deposit order store
+  routing/                   quote ranking strategies (output, speed, risk, steps, fixed rate)
+  providerscore/             evidence-based provider credit rating (quote, tracking, ops inputs)
   transaction/               EVM transaction/approval normalization + validation
   risk/                      quote/build risk flag evaluation
   ratelimit/                 in-memory fixed-window rate limiter
@@ -53,12 +67,12 @@ internal/
   providers/dex/jupiter/       Jupiter Solana quote, swap and status adapter
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
-  app/                       page, /embed, /admin, layout, global styles, robots/sitemap
-  components/                SwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, WalletProvider, WalletConnectModal, selectors, icons
+  app/                       page, /swap, /bridge, /direct, /providers, /rates, /compare, /developers routes, /embed, /admin, layout, global styles, robots/sitemap
+  components/                SwapWidget, DirectSwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, RatesBoard, WalletProvider, WalletConnectModal, selectors, icons
   e2e/                       Playwright specs + deterministic quote stub and cross-origin SDK host page
   playwright.config.ts       starts stub, Go API and built Next.js app for E2E
   hooks/                     useChains, useTokens, useQuotes (debounce + abort), useSwapHistory (polling)
-  lib/                       typed API client, brand/theme helpers, EIP-1193/Solana wallet helpers, WalletConnect EVM/Solana adapters, formatting
+  lib/                       typed API client, swap/bridge pair definitions, routing strategy definitions, brand/theme helpers, EIP-1193/Solana wallet helpers, WalletConnect EVM/Solana adapters, formatting
   public/                    embed.js partner SDK and openapi.yaml machine-readable API contract
   types/                     API models
 
@@ -81,11 +95,20 @@ used for status tracking. Optional Jupiter platform fees use
 `platformFeeBps`, swap builds pass `feeAccount`, and quote responses map
 `platformFee.amount` to `fees.integrator_fee_usd`.
 
+LI.FI maps Tron (`tron:728126428` → LI.FI chain `728126428`), using the native
+TRX address `T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb` for native quotes and a
+Base58Check placeholder address for quote-only requests. Tron USDT TRC20
+(`TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`) and TRX are registered in
+`internal/tokens`.
+
 LI.FI quotes are mapped into the unified `models.Quote` format, including
 normalized amounts, fee/gas USD breakdown, route steps from `includedSteps`,
 ETA, raw transaction request, risk flags and expiry. When the caller omits
 sender/recipient addresses, chain-specific placeholder addresses are used for
 quote-only requests and warnings are returned.
+
+Rango maps Tron (`tron:728126428` → Rango `TRON`, asset `TRON` or
+`TRON--<trc20-address>`) in addition to EVM chains, Solana and Bitcoin.
 
 Rango quotes are mapped from the Basic API `route` object: output/base-unit
 amounts, `feeUsd`, `estimatedTimeInSeconds`, `path` steps, `priceImpact` and
@@ -117,8 +140,14 @@ rejected during build. Relay's `requestId` is preserved as
 1. Client calls `POST /v1/quotes` with chain ids, token symbol/address, decimal
    amount, side, slippage and optional sender/recipient/refund fields.
 2. Chains and tokens are resolved through `internal/chains` and
-   `internal/tokens`; unsupported chain/token/amount values return HTTP 400
-   with a JSON `{ "error": ... }` envelope.
+   `internal/tokens`; unsupported chain/token/amount/strategy values return
+   HTTP 400 with a JSON `{ "error": ... }` envelope. Quote ranking is delegated
+   to `internal/routing.Sort`, which applies the requested strategy
+   (`best_output` default, `fastest`, `lowest_risk`, `fewest_steps`,
+   `fixed_rate`) and returns a `strategy_reason`. The `lowest_risk` strategy
+   uses `currentProviderScoreMap()` (rated Provider Scores only) as a
+   tie-breaker after risk level and flags. `strategy` and `strategy_reason` are
+   echoed in the response and stored in the quote snapshot.
 3. Same-chain EVM requests are adapted to the existing `QuoteProvider`
    interface. Solana same-chain requests go to Jupiter (`/swap/v1/quote`),
    mapping native SOL to wrapped SOL and converting `priceImpactPct` and
@@ -219,7 +248,56 @@ rejected during build. Relay's `requestId` is preserved as
     `swap:ready`/`swap:quote`/`swap:tracked` callbacks after checking message
     origin and source.
 13. Responses include `X-Request-Id` for correlation with backend logs.
-14. After a successful quote response, the API appends a sanitized snapshot to
+14. `GET /v1/providers/score` builds Provider Scores from three observed data
+    sources: `quotehistory` provider stats (including risky executable quote
+    counts), tracked swap records (`tracking.Store.All()`, summarized into
+    completion, output-drift, refund and arrival-speed metrics) and provider
+    operation counters from `metrics`. `internal/providerscore` applies the six
+    weighted dimensions and only assigns a numeric grade when at least 60% of
+    the weight is backed by real samples; otherwise the provider is `unrated`
+    with per-dimension evidence. `SWAP_PROVIDER_BLOCKLIST` disables providers
+    at startup (skipped in provider hubs), filters any remaining blocked quotes
+    with a warning, and is reported as `disabled` in `/v1/config` and
+    `/v1/providers/score`.
+15. Price alerts (`internal/alerts`) store only chain/token references, amount,
+    strategy and conditions (no user identifiers). The Web UI keeps `alt-...`
+    ids in localStorage and calls `GET /v1/alerts?ids=...` to poll status.
+    `POST /v1/alerts/check` and the background checker (`SWAP_ALERT_CHECK_INTERVAL_SECONDS`,
+    default 300s) call `alert_quotes.fetchBestQuoteForAlert`, which reuses the
+    same provider fan-out, blocked-provider filter, risk evaluation and routing
+    strategy as `/v1/quotes`. `checkAlerts` groups identical pair/amount/strategy
+    alerts so one quote request serves multiple alerts; `alerts.Apply` records
+    `last_quote`/`last_error` and appends a notification on active->triggered
+    transitions. Storage is bounded by `SWAP_ALERTS_MAX` and optionally persisted
+    atomically to `SWAP_ALERTS_FILE`.
+16. `POST /v1/quotes/split` plans a non-atomic split route via
+    `internal/routeplan.Plan`. The amount is split at source base-unit precision
+    into 2-4 legs; the direct quote and each leg quote are fetched concurrently
+    through the shared `quote_fetch` helper (`fetchQuotesForRequest`, used by
+    both the split planner and alert checks). Each leg selects the best
+    executable quote under the requested routing strategy, leg outputs are
+    summed exactly using destination decimals, and the result is compared with
+    the direct quote. Plan outputs `atomic: false`, explicit `recommended`
+    (`split`/`direct`/`none`) and per-leg summaries; leg/direct quote ids get a
+    request-scoped prefix and are stored in the quote cache so each leg can be
+    bound with `/v1/swap/build`. Small amounts that cannot form two positive
+    legs return `400`.
+17. `POST /v1/quotes/multihop` plans non-atomic multi-hop routes via
+    `internal/routeplan.PlanMultiHop`. Automatic mode builds single-intermediate
+    paths from curated stablecoin/native hubs (local hubs on the source and
+    destination chains plus global bridge hubs, capped by `max_candidates`);
+    an explicit `via` list evaluates one ordered path with up to two
+    intermediates. Each hop reuses the resolved token/chain fan-out
+    (`fetchQuotesForRequest`) sequentially because each hop's input amount is
+    the previous hop's quoted output. Every hop and the direct quote select the
+    best executable quote under the requested strategy; paths are compared with
+    the direct quote with hop-aware `fastest`, `lowest_risk`, `fewest_steps` and
+    best-output ranking and aggregated `multi_hop`/`non_atomic` risk flags.
+    Feasible hop/direct quote ids are prefixed `mh-<request>-p<path>-h<hop>` and
+    stored in the quote cache so each hop can be bound with `/v1/swap/build`.
+    Plans are always `atomic: false` and warn that intermediate assets sit in
+    the user's wallet between hops.
+18. After a successful quote response, the API appends a sanitized snapshot to
     `internal/quotehistory` (retention via `SWAP_QUOTE_HISTORY_FILE`,
     `SWAP_QUOTE_HISTORY_MAX` and `SWAP_QUOTE_HISTORY_TTL_HOURS`). Snapshots
     exclude sender/recipient/refund addresses and raw provider payloads.
@@ -228,6 +306,21 @@ rejected during build. Relay's `requestId` is preserved as
     spread for a filtered pair. `scripts/quote-benchmark.sh` quotes a fixed
     route matrix and prints the same comparison for wallet-vs-SwapMesh
     benchmarking.
+
+19. `POST /v1/direct/quotes`, `POST /v1/direct/orders` and
+    `GET /v1/direct/orders?id=...` implement Direct Swap deposit-address orders
+    via `internal/directswap` and the generic HTTP provider adapter configured by
+    `SWAP_DIRECT_PROVIDERS` / `SWAP_DIRECT_URL_<NAME>`. Quotes are fanned out
+    concurrently, normalized with `custodial: true` and risk flags
+    (`third_party_custody`, `non_atomic`, KYC/floating-rate flags) and sorted by
+    output. Order creation re-quotes, validates min/max limits, calls the
+    provider to obtain a deposit address/memo and persists a random `dso-...`
+    order (in memory or `SWAP_DIRECT_ORDERS_FILE`, bounded by
+    `SWAP_DIRECT_ORDERS_MAX` and `SWAP_DIRECT_ORDER_TTL_HOURS`). Status reads
+    refresh non-terminal orders, normalize provider statuses, apply local expiry
+    and keep the last known status on refresh failures. Blocklisted providers
+    are excluded. The `/direct` page renders `DirectSwapWidget`, which stores the
+    last order id in browser `localStorage` and polls non-terminal orders.
 
 ## Models
 
@@ -295,7 +388,6 @@ rejected during build. Relay's `requestId` is preserved as
 ## Planned modules (not yet implemented)
 
 - `internal/providers/crosschain/thorchain`, `chainflip` — future native-asset cross-chain providers
-- `internal/routing`
 - Bitcoin wallet signing
 - Server-side authentication/retention policies for shared history deployments
 - External security audit and production TLS/edge rate-limit configuration

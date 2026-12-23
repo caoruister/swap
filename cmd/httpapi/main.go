@@ -9,6 +9,7 @@ import (
 )
 
 func main() {
+	providerBlocklist = loadProviderBlocklistFromEnv()
 	quoteProvider = newQuoteProvider()
 
 	// Run startup self-check to verify provider availability
@@ -19,6 +20,9 @@ func main() {
 	jupiterProvider = newJupiterProviderFromEnv()
 	trackingService = newTrackingServiceFromEnv()
 	quoteHistoryStore = newQuoteHistoryStoreFromEnv()
+	alertStore = newAlertStoreFromEnv()
+	directSwapRegistry = newDirectSwapRegistryFromEnv()
+	directOrderStore = newDirectOrderStoreFromEnv()
 	apiRateLimiter = newRateLimiterFromEnv()
 	defaultRPM := 0
 	if apiRateLimiter != nil {
@@ -47,14 +51,25 @@ func main() {
 	http.HandleFunc("/v1/quotes", api(quotesV2Handler))
 	http.HandleFunc("/v1/quotes/history", api(quoteHistoryHandler))
 	http.HandleFunc("/v1/quotes/stats", api(quoteStatsHandler))
+	http.HandleFunc("/v1/quotes/split", api(quotesSplitHandler))
+	http.HandleFunc("/v1/quotes/multihop", api(quotesMultiHopHandler))
 	http.HandleFunc("/v1/swap/build", api(swapBuildHandler))
 	http.HandleFunc("/v1/swap/track", api(swapTrackHandler))
 	http.HandleFunc("/v1/swap/status", api(swapStatusHandler))
 	http.HandleFunc("/v1/swap/history", api(swapHistoryHandler))
 	http.HandleFunc("/v1/config", api(configHandler))
 	http.HandleFunc("/v1/providers/health", api(providerHealthV2Handler))
+	http.HandleFunc("/v1/providers/score", api(providerScoreHandler))
+	http.HandleFunc("/v1/alerts", api(alertsHandler))
+	http.HandleFunc("/v1/alerts/check", api(alertCheckHandler))
+	http.HandleFunc("/v1/alerts/rearm", api(alertRearmHandler))
+	http.HandleFunc("/v1/direct/providers", api(directProvidersHandler))
+	http.HandleFunc("/v1/direct/quotes", api(directQuotesHandler))
+	http.HandleFunc("/v1/direct/orders", api(directOrdersHandler))
 	http.HandleFunc("/v1/usage", api(usageHandler))
 	http.HandleFunc("/v1/admin/api-keys", api(adminAPIKeysHandler))
+
+	startAlertCheckerFromEnv()
 
 	addr := listenAddrFromEnv()
 	srv := &http.Server{

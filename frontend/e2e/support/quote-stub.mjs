@@ -707,6 +707,92 @@ function lifiStatus(url) {
   };
 }
 
+const directOrders = new Map();
+let directOrderSeq = 0;
+
+function directAuthOk(req, res) {
+  if (req.headers.authorization !== "Bearer e2e-direct-key") {
+    sendJson(res, 401, { error: "unauthorized" });
+    return false;
+  }
+  return true;
+}
+
+function directRate(body) {
+  return body.from_symbol === "BTC" && body.to_symbol === "USDT" ? 98421.6 : 1;
+}
+
+function directAmountOut(body) {
+  const amount = Number(body.amount || "0");
+  if (!Number.isFinite(amount) || amount <= 0) return "0";
+  return (amount * directRate(body)).toFixed(2);
+}
+
+function directQuote(body) {
+  const amountOut = directAmountOut(body);
+  return {
+    provider_quote_id: "dq-e2e",
+    amount_in: String(body.amount || ""),
+    amount_out: amountOut,
+    amount_out_usd: amountOut,
+    rate: String(directRate(body)),
+    min_amount: "0.001",
+    max_amount: "10",
+    eta_seconds: 720,
+    expires_at: new Date(Date.now() + 20 * 60 * 1000).toISOString(),
+    fixed: true,
+    kyc_rating: "low",
+    kyc_required: false,
+    refund_policy: "Refunds are returned to the refund address if the deposit cannot be processed.",
+    terms_url: "https://provider.example/terms",
+    warnings: [],
+  };
+}
+
+function directCreateOrder(body) {
+  directOrderSeq += 1;
+  const providerOrderId = `po-e2e-${directOrderSeq}`;
+  const amountOut = directAmountOut(body);
+  directOrders.set(providerOrderId, {
+    body,
+    amountOut,
+    status: "awaiting_deposit",
+    polls: 0,
+  });
+  return {
+    provider_order_id: providerOrderId,
+    status: "awaiting_deposit",
+    deposit_address: "bc1qdirecte2edepositaddress0000000000000000",
+    deposit_memo: "E2E-123",
+    deposit_memo_required: true,
+    amount_in: String(body.amount || ""),
+    amount_out: amountOut,
+    amount_out_usd: amountOut,
+    eta_seconds: 720,
+    expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    kyc_rating: "low",
+    kyc_required: false,
+    refund_policy: "Refunds are returned to the refund address if the deposit cannot be processed.",
+    terms_url: "https://provider.example/terms",
+    warnings: [],
+  };
+}
+
+function readJsonBody(req, res, handler) {
+  const chunks = [];
+  req.on("data", (chunk) => chunks.push(chunk));
+  req.on("end", () => {
+    let body = {};
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+    } catch {
+      sendJson(res, 400, { error: "invalid json" });
+      return;
+    }
+    handler(body);
+  });
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url ?? "/", hostOrigin);
   if (req.method === "OPTIONS") {
@@ -721,6 +807,41 @@ const server = http.createServer((req, res) => {
   if (req.method === "GET" && url.pathname === "/health") {
     res.writeHead(200, { "Content-Type": "text/plain" });
     res.end("ok");
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/direct/quote") {
+    if (!directAuthOk(req, res)) return;
+    readJsonBody(req, res, (body) => sendJson(res, 200, directQuote(body)));
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/direct/orders") {
+    if (!directAuthOk(req, res)) return;
+    readJsonBody(req, res, (body) => sendJson(res, 200, directCreateOrder(body)));
+    return;
+  }
+  if (req.method === "GET" && url.pathname.startsWith("/direct/orders/")) {
+    if (!directAuthOk(req, res)) return;
+    const id = decodeURIComponent(url.pathname.slice("/direct/orders/".length));
+    const entry = directOrders.get(id);
+    if (!entry) {
+      sendJson(res, 404, { error: "order not found" });
+      return;
+    }
+    entry.polls += 1;
+    if (entry.polls >= 2) {
+      entry.status = "completed";
+    } else {
+      entry.status = "confirming";
+    }
+    sendJson(res, 200, {
+      provider_order_id: id,
+      status: entry.status,
+      amount_in: String(entry.body.amount || ""),
+      amount_out: entry.amountOut,
+      amount_out_usd: entry.amountOut,
+      payout_tx_hash: entry.status === "completed" ? "0xdirecte2epayouttx" : "",
+      eta_seconds: 720,
+    });
     return;
   }
   if (req.method === "GET" && url.pathname === "/host.html") {

@@ -14,6 +14,7 @@ const CHAIN_COLORS: Record<string, string> = {
   avalanche: "from-red-400 to-rose-600",
   solana: "from-fuchsia-400 to-purple-600",
   bitcoin: "from-orange-300 to-amber-600",
+  tron: "from-red-400 to-rose-600",
 };
 
 function ChainDot({ chain }: { chain?: Chain }) {

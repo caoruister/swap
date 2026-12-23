@@ -1,0 +1,182 @@
+// Package directswap implements direct-transfer swap orders: the user sends
+// funds to a third-party provider's temporary deposit address and the provider
+// forwards the converted asset to the recipient. Direct transfer orders are
+// custodial while in progress and non-atomic.
+package directswap
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"time"
+)
+
+// QuoteRequest is the resolved request sent to a direct-transfer provider.
+type QuoteRequest struct {
+	FromChainID string
+	ToChainID   string
+	FromToken   string
+	ToToken     string
+	FromSymbol  string
+	ToSymbol    string
+	FromNetwork string
+	ToNetwork   string
+	Amount      string
+	Recipient   string
+	RefundTo    string
+}
+
+// ProviderQuote is one provider's direct-transfer estimate.
+type ProviderQuote struct {
+	QuoteID      string
+	AmountIn     string
+	AmountOut    string
+	AmountOutUSD string
+	Rate         string
+	MinAmount    string
+	MaxAmount    string
+	ETA          int
+	ExpiresAt    *time.Time
+	Fixed        bool
+	KycRating    string
+	KycRequired  *bool
+	RefundPolicy string
+	TermsURL     string
+	Warnings     []string
+}
+
+// ProviderOrderRequest asks a provider to create a deposit-address order.
+type ProviderOrderRequest struct {
+	QuoteID     string
+	FromChainID string
+	ToChainID   string
+	FromToken   string
+	ToToken     string
+	FromSymbol  string
+	ToSymbol    string
+	FromNetwork string
+	ToNetwork   string
+	Amount      string
+	Recipient   string
+	RefundTo    string
+}
+
+// ProviderOrder is a provider-created direct-transfer order or status update.
+type ProviderOrder struct {
+	ProviderOrderID     string     `json:"provider_order_id"`
+	Status              string     `json:"status"`
+	DepositAddress      string     `json:"deposit_address"`
+	DepositMemo         string     `json:"deposit_memo"`
+	DepositMemoRequired bool       `json:"deposit_memo_required"`
+	AmountIn            string     `json:"amount_in"`
+	AmountOut           string     `json:"amount_out"`
+	AmountOutUSD        string     `json:"amount_out_usd"`
+	Rate                string     `json:"rate"`
+	ETA                 int        `json:"eta_seconds"`
+	ExpiresAt           *time.Time `json:"expires_at,omitempty"`
+	KycRating           string     `json:"kyc_rating"`
+	KycRequired         *bool      `json:"kyc_required,omitempty"`
+	RefundPolicy        string     `json:"refund_policy"`
+	TermsURL            string     `json:"terms_url"`
+	PayoutTXHash        string     `json:"payout_tx_hash"`
+	RefundTXHash        string     `json:"refund_tx_hash"`
+	FailureReason       string     `json:"failure_reason"`
+	Warnings            []string   `json:"warnings,omitempty"`
+}
+
+// Provider is a direct-transfer exchange provider with a deposit address flow.
+type Provider interface {
+	// Name returns the stable provider identifier.
+	Name() string
+	// Quote returns an estimate for a direct transfer.
+	Quote(ctx context.Context, req QuoteRequest) (ProviderQuote, error)
+	// CreateOrder creates a deposit-address order.
+	CreateOrder(ctx context.Context, req ProviderOrderRequest) (ProviderOrder, error)
+	// OrderStatus refreshes the provider-side status of an order.
+	OrderStatus(ctx context.Context, providerOrderID string) (ProviderOrder, error)
+}
+
+// Registry holds configured direct-transfer providers in registration order.
+type Registry struct {
+	mu        sync.RWMutex
+	providers map[string]Provider
+	order     []string
+}
+
+// NewRegistry creates a provider registry.
+func NewRegistry(providers ...Provider) *Registry {
+	r := &Registry{providers: map[string]Provider{}}
+	for _, provider := range providers {
+		r.Add(provider)
+	}
+	return r
+}
+
+// Add registers or replaces a provider by lowercase name.
+func (r *Registry) Add(provider Provider) {
+	if r == nil || provider == nil {
+		return
+	}
+	name := strings.ToLower(strings.TrimSpace(provider.Name()))
+	if name == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.providers == nil {
+		r.providers = map[string]Provider{}
+	}
+	if _, exists := r.providers[name]; !exists {
+		r.order = append(r.order, name)
+	}
+	r.providers[name] = provider
+}
+
+// Get returns a provider by name.
+func (r *Registry) Get(name string) (Provider, bool) {
+	if r == nil {
+		return nil, false
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	provider, ok := r.providers[strings.ToLower(strings.TrimSpace(name))]
+	return provider, ok
+}
+
+// List returns providers in registration order.
+func (r *Registry) List() []Provider {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]Provider, 0, len(r.order))
+	for _, name := range r.order {
+		if provider, ok := r.providers[name]; ok {
+			out = append(out, provider)
+		}
+	}
+	return out
+}
+
+// Names returns configured provider names in registration order.
+func (r *Registry) Names() []string {
+	if r == nil {
+		return []string{}
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]string, len(r.order))
+	copy(out, r.order)
+	return out
+}
+
+// HasProviders reports whether at least one provider is registered.
+func (r *Registry) HasProviders() bool {
+	if r == nil {
+		return false
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return len(r.order) > 0
+}

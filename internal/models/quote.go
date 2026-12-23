@@ -28,6 +28,8 @@ type QuoteRequest struct {
 	Recipient     string    `json:"recipient,omitempty"`
 	RefundTo      string    `json:"refund_to,omitempty"`
 	IntegratorFee float64   `json:"integrator_fee,omitempty"`
+	// Strategy selects how quotes are ranked. Empty defaults to best_output.
+	Strategy string `json:"strategy,omitempty"`
 
 	// Legacy-compatible fields accepted as fallbacks.
 	NetworkFrom string `json:"network_from,omitempty"`
@@ -111,15 +113,17 @@ type Quote struct {
 
 // QuoteResponse is returned by POST /v1/quotes.
 type QuoteResponse struct {
-	RequestID   string    `json:"request_id,omitempty"`
-	FromChainID string    `json:"from_chain_id"`
-	ToChainID   string    `json:"to_chain_id"`
-	FromToken   TokenRef  `json:"from_token"`
-	ToToken     TokenRef  `json:"to_token"`
-	Side        QuoteSide `json:"side"`
-	Quotes      []Quote   `json:"quotes"`
-	Warnings    []string  `json:"warnings,omitempty"`
-	BestQuoteID string    `json:"best_quote_id,omitempty"`
+	RequestID      string    `json:"request_id,omitempty"`
+	FromChainID    string    `json:"from_chain_id"`
+	ToChainID      string    `json:"to_chain_id"`
+	FromToken      TokenRef  `json:"from_token"`
+	ToToken        TokenRef  `json:"to_token"`
+	Side           QuoteSide `json:"side"`
+	Quotes         []Quote   `json:"quotes"`
+	Warnings       []string  `json:"warnings,omitempty"`
+	BestQuoteID    string    `json:"best_quote_id,omitempty"`
+	Strategy       string    `json:"strategy,omitempty"`
+	StrategyReason string    `json:"strategy_reason,omitempty"`
 }
 
 // ErrorResponse is the JSON error envelope for v2 endpoints.

@@ -10,6 +10,7 @@ const (
 	FamilyEVM     Family = "evm"
 	FamilySolana  Family = "solana"
 	FamilyBitcoin Family = "bitcoin"
+	FamilyTron    Family = "tron"
 )
 
 // Chain describes a supported blockchain network.
@@ -49,6 +50,8 @@ func (c Chain) LegacyNetworkName() string {
 		return "Solana"
 	case "bitcoin":
 		return "Bitcoin"
+	case "tron":
+		return "TRON"
 	default:
 		return c.Name
 	}
@@ -160,6 +163,17 @@ var registry = []Chain{
 		ExplorerURL:    "https://mempool.space",
 		Confirmations:  6,
 		Aliases:        []string{"bitcoin", "btc"},
+	},
+	{
+		ID:             "tron:728126428",
+		Name:           "Tron",
+		Family:         FamilyTron,
+		ShortName:      "tron",
+		NativeSymbol:   "TRX",
+		NativeDecimals: 6,
+		ExplorerURL:    "https://tronscan.org",
+		Confirmations:  19,
+		Aliases:        []string{"tron", "trx", "trc20", "tron mainnet", "728126428", "tron:0x2b6653dc"},
 	},
 }
 

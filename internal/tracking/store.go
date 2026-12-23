@@ -139,6 +139,26 @@ func (s *Store) ListBySender(address string, limit int) []models.SwapRecord {
 	return out
 }
 
+// All returns every stored record, newest first.
+func (s *Store) All() []models.SwapRecord {
+	if s == nil {
+		return []models.SwapRecord{}
+	}
+	s.mu.RLock()
+	out := make([]models.SwapRecord, 0, len(s.records))
+	for _, rec := range s.records {
+		out = append(out, rec)
+	}
+	s.mu.RUnlock()
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].ID > out[j].ID
+		}
+		return out[i].CreatedAt.After(out[j].CreatedAt)
+	})
+	return out
+}
+
 // Len returns the number of stored records.
 func (s *Store) Len() int {
 	s.mu.RLock()

@@ -1,0 +1,85 @@
+import { expect, test } from "@playwright/test";
+import { API_URL } from "./support/constants";
+
+test("direct swap API exposes providers, quotes and validation", async ({ request }) => {
+  const providers = await request.get(`${API_URL}/v1/direct/providers`);
+  expect(providers.status()).toBe(200);
+  const providerBody = await providers.json();
+  expect(providerBody.providers).toHaveLength(1);
+  expect(providerBody.providers[0].name).toBe("e2e-direct");
+  expect(providerBody.providers[0].status).toBe("active");
+  expect(providerBody.providers[0].custodial).toBe(true);
+  expect(providerBody.disclosures.length).toBeGreaterThan(0);
+
+  const quotes = await request.post(`${API_URL}/v1/direct/quotes`, {
+    data: {
+      from_chain_id: "bip122:000000000019d6689c085ae165831e93",
+      from_token: "BTC",
+      to_chain_id: "tron:728126428",
+      to_token: "USDT",
+      amount: "0.1",
+    },
+  });
+  expect(quotes.status()).toBe(200);
+  const quoteBody = await quotes.json();
+  expect(quoteBody.best_provider).toBe("e2e-direct");
+  expect(quoteBody.quotes[0].amount_out).toBe("9842.16");
+  expect(quoteBody.quotes[0].custodial).toBe(true);
+  expect(quoteBody.quotes[0].min_amount).toBe("0.001");
+
+  const badRecipient = await request.post(`${API_URL}/v1/direct/orders`, {
+    data: {
+      from_chain_id: "bip122:000000000019d6689c085ae165831e93",
+      from_token: "BTC",
+      to_chain_id: "tron:728126428",
+      to_token: "USDT",
+      amount: "0.1",
+      recipient: "not-a-tron-address",
+    },
+  });
+  expect(badRecipient.status()).toBe(400);
+});
+
+test("direct swap compares providers, creates an order and tracks status", async ({ page }) => {
+  await page.goto("/direct");
+  await expect(
+    page.getByRole("heading", { name: "Direct swap without a wallet" }),
+  ).toBeVisible();
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1);
+
+  await page.getByLabel("You send amount").fill("0.1");
+  await page.getByLabel("Recipient address").fill("T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb");
+  await page
+    .getByLabel("Refund address (optional)")
+    .fill("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4");
+  await page.getByRole("button", { name: "Get transfer quotes" }).click();
+
+  await expect(page.getByText("1 provider compared")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Best output").first()).toBeVisible();
+  await expect(page.getByText("9,842.16 USDT")).toBeVisible();
+  await expect(page.getByText("Third-party custody").first()).toBeVisible();
+  await expect(page.getByText("Direct transfer disclosures")).toBeVisible();
+
+  await page.getByRole("button", { name: "Create transfer order" }).click();
+  await expect(page.getByRole("heading", { name: "Transfer order" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("Awaiting deposit")).toBeVisible();
+  await expect(
+    page.getByText("bc1qdirecte2edepositaddress0000000000000000"),
+  ).toBeVisible();
+  await expect(page.getByText("E2E-123")).toBeVisible();
+  await expect(page.getByText("A memo/tag is required for this deposit")).toBeVisible();
+
+  await page.getByRole("button", { name: "Copy", exact: true }).first().click();
+  await expect(page.getByRole("button", { name: "Copied", exact: true }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Refresh status" }).click();
+  await expect(page.getByText("Confirming deposit")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Refresh status" }).click();
+  await expect(page.getByText("Completed", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("0xdirecte2epayouttx")).toBeVisible();
+
+  await page.getByRole("button", { name: "Start a new order" }).click();
+  await expect(page.getByRole("heading", { name: "Transfer order" })).toHaveCount(0);
+});

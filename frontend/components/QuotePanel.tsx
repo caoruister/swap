@@ -13,6 +13,7 @@ import {
   stepTypeLabel,
 } from "@/lib/format";
 import { collectProviderNotices, formatQuoteError } from "@/lib/quote-notices";
+import { strategyLabel } from "@/lib/routing";
 import { useQuoteExpiry } from "@/hooks/useQuoteExpiry";
 import { ArrowRightIcon, RouteIcon } from "@/components/icons";
 import TokenIcon from "@/components/TokenIcon";
@@ -182,9 +183,16 @@ export default function QuotePanel({
             {fromSymbol || "From"} → {toSymbol || "To"}
           </p>
         </div>
-        <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-400">
-          {quotes.length} {quotes.length === 1 ? "route" : "routes"}
-        </span>
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {response?.strategy ? (
+            <span className="rounded-full border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--brand-accent)]">
+              {strategyLabel(response.strategy)}
+            </span>
+          ) : null}
+          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-400">
+            {quotes.length} {quotes.length === 1 ? "route" : "routes"}
+          </span>
+        </div>
       </div>
 
       {error ? (
@@ -387,8 +395,9 @@ export default function QuotePanel({
       </div>
 
       <p className="mt-4 text-[11px] leading-relaxed text-slate-600">
-        Routes are sorted by normalized output amount. Non-executable demo quotes are
-        never selected as the best route.
+        {response?.strategy_reason ||
+          "Routes are sorted by normalized output amount."}{" "}
+        Non-executable demo quotes are never selected as the best route.
       </p>
     </section>
   );

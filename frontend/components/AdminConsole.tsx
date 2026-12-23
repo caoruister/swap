@@ -8,12 +8,15 @@ import {
   getAdminAPIKeys,
   getAdminUsage,
   getProviderHealth,
+  getProviderScores,
 } from "@/lib/api";
 import type {
   APIKeyInfo,
   APIUsage,
   CreateAPIKeyResponse,
   ProviderHealthResponse,
+  ProviderScoreItem,
+  ProviderScoreResponse,
 } from "@/types/api";
 
 function adminErrorMessage(error: unknown): string {
@@ -51,6 +54,30 @@ function formatLatency(seconds: number, count: number): string {
   const ms = (seconds / count) * 1000;
   if (ms < 1000) return `${Math.round(ms)} ms`;
   return `${(ms / 1000).toFixed(2)} s`;
+}
+
+function ratingBadgeClass(rating: string): string {
+  switch (rating) {
+    case "A":
+      return "border-emerald-400/30 bg-emerald-400/10 text-emerald-300";
+    case "B":
+      return "border-sky-400/30 bg-sky-400/10 text-sky-300";
+    case "C":
+      return "border-amber-400/30 bg-amber-400/10 text-amber-300";
+    case "D":
+    case "E":
+      return "border-rose-400/30 bg-rose-400/10 text-rose-300";
+    case "disabled":
+      return "border-rose-400/40 bg-rose-500/15 text-rose-200";
+    default:
+      return "border-white/10 bg-white/[0.04] text-slate-400";
+  }
+}
+
+function ratingLabel(item: ProviderScoreItem): string {
+  if (item.rating === "disabled") return "Disabled";
+  if (!item.rated) return "Unrated";
+  return item.rating;
 }
 
 const PRIMARY_BUTTON =
@@ -95,6 +122,9 @@ export default function AdminConsole() {
   );
   const [providersLoading, setProvidersLoading] = useState(false);
   const [providersError, setProvidersError] = useState<string | null>(null);
+  const [providerScores, setProviderScores] = useState<ProviderScoreResponse | null>(null);
+  const [scoresLoading, setScoresLoading] = useState(false);
+  const [scoresError, setScoresError] = useState<string | null>(null);
 
   const activeLabels = useMemo(
     () => new Set(keys.map((item) => item.label)),
@@ -151,6 +181,15 @@ export default function AdminConsole() {
     } finally {
       setProvidersLoading(false);
     }
+    setScoresLoading(true);
+    setScoresError(null);
+    try {
+      setProviderScores(await getProviderScores());
+    } catch (error) {
+      setScoresError(adminErrorMessage(error));
+    } finally {
+      setScoresLoading(false);
+    }
   };
 
   const handleUnlock = async (event: FormEvent<HTMLFormElement>) => {
@@ -185,6 +224,8 @@ export default function AdminConsole() {
     setMonthInput("");
     setProviderHealth(null);
     setProvidersError(null);
+    setProviderScores(null);
+    setScoresError(null);
     setCreatedKey(null);
     setCopied(false);
     setCreateError(null);
@@ -638,6 +679,126 @@ export default function AdminConsole() {
             ) : providersLoading ? (
               <p className="mt-4 text-center text-xs text-slate-500">
                 Loading provider health…
+              </p>
+            ) : null}
+          </section>
+
+          <section className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Provider scores</h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Evidence-based credit ratings from tracked swap outcomes, quote risk signals and
+                API stability. Providers without enough real data stay unrated.
+              </p>
+            </div>
+
+            {scoresError ? (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+              >
+                {scoresError}
+              </p>
+            ) : null}
+
+            {providerScores ? (
+              <>
+                <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-400">
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
+                    Weights: success{" "}
+                    {Math.round(providerScores.weights.transaction_success * 100)}% · safety{" "}
+                    {Math.round(providerScores.weights.safety * 100)}% · accuracy{" "}
+                    {Math.round(providerScores.weights.output_accuracy * 100)}% · exceptions{" "}
+                    {Math.round(providerScores.weights.exception_handling * 100)}% · speed{" "}
+                    {Math.round(providerScores.weights.arrival_speed * 100)}% · stability{" "}
+                    {Math.round(providerScores.weights.api_stability * 100)}%
+                  </span>
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
+                    Rated coverage ≥{" "}
+                    {providerScores.minimum_samples.rated_coverage_percent}%
+                  </span>
+                </div>
+
+                {providerScores.providers.length === 0 ? (
+                  <p className="mt-4 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-4 py-5 text-center text-xs text-slate-500">
+                    No providers to score.
+                  </p>
+                ) : (
+                  <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                    {providerScores.providers.map((item) => (
+                      <article
+                        key={item.provider}
+                        className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-sm font-semibold text-white">
+                            {item.provider}
+                          </span>
+                          {item.kind ? (
+                            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                              {item.kind === "crosschain"
+                                ? "Cross-chain"
+                                : item.kind === "same_chain"
+                                  ? "Same-chain"
+                                  : item.kind}
+                            </span>
+                          ) : null}
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${ratingBadgeClass(item.rating)}`}
+                          >
+                            {ratingLabel(item)}
+                          </span>
+                          {item.rated && item.score !== undefined ? (
+                            <span className="text-xs text-slate-300">
+                              Score {item.score.toFixed(1)}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <p className="mt-2 text-[11px] text-slate-500">
+                          Coverage {item.coverage_percent.toFixed(0)}% · {item.quote_samples}{" "}
+                          executable quotes · {item.tracked_swaps} tracked swaps (
+                          {item.completed_swaps} completed, {item.failed_swaps} failed)
+                        </p>
+                        {item.reason ? (
+                          <p className="mt-1 text-[11px] text-amber-200/80">{item.reason}</p>
+                        ) : null}
+
+                        <div className="mt-3 grid gap-1.5">
+                          {item.dimensions.map((dim) => (
+                            <div
+                              key={dim.key}
+                              className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.05] bg-white/[0.02] px-2.5 py-1.5 text-[11px]"
+                            >
+                              <span className="min-w-0">
+                                <span className="block truncate text-slate-300">
+                                  {dim.label}
+                                </span>
+                                <span className="block truncate text-slate-600">
+                                  {dim.detail || `${dim.samples} samples`}
+                                </span>
+                              </span>
+                              <span className="shrink-0 text-right">
+                                <span className="block font-mono text-slate-200">
+                                  {dim.rated && dim.score !== undefined
+                                    ? dim.score.toFixed(0)
+                                    : "—"}
+                                </span>
+                                <span className="block text-[10px] text-slate-600">
+                                  {Math.round(dim.weight * 100)}%
+                                </span>
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : scoresLoading ? (
+              <p className="mt-4 text-center text-xs text-slate-500">
+                Loading provider scores…
               </p>
             ) : null}
           </section>

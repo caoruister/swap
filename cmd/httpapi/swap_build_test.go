@@ -249,6 +249,15 @@ func TestRecipientAddressValidation(t *testing.T) {
 	if !validAddressForFamily(chains.FamilyBitcoin, "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh") {
 		t.Error("valid Bitcoin address rejected")
 	}
+	if !validAddressForFamily(chains.FamilyTron, "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t") {
+		t.Error("valid Tron address rejected")
+	}
+	if validAddressForFamily(chains.FamilyTron, "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6u") {
+		t.Error("Tron address with invalid checksum accepted")
+	}
+	if validAddressForFamily(chains.FamilyTron, "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0") {
+		t.Error("EVM address accepted as Tron")
+	}
 }
 
 func TestSwapBuildHandlerRejectsInvalidTransaction(t *testing.T) {

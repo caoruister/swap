@@ -262,7 +262,9 @@ The HTTP backend exposes a chain-aware API that is the foundation for the Web UI
 
 - `GET /v1/chains` — canonical chain registry (CAIP-2 ids, EVM chain ids, families, explorers).
 - `GET /v1/tokens?chain_id=eip155:42161&q=usdc` — curated token registry (`chain_id`/`chain`, `q`/`search`, `symbol` filters).
-- `POST /v1/quotes` — unified quote request and normalized quote response.
+- `POST /v1/quotes` — unified quote request and normalized quote response. Supports user-selected routing `strategy`: `best_output` (default), `fastest`, `lowest_risk`, `fewest_steps`, `fixed_rate`.
+- `POST /v1/quotes/split` — non-atomic split route plan: divides the amount into 2–4 legs, picks the best executable quote per leg, and compares the combined output with the best direct quote.
+- `POST /v1/quotes/multihop` — non-atomic multi-hop route plan: compares the best direct quote with paths through intermediate hub assets, either auto-selected or given explicitly in `via`.
 - `GET /v1/quotes/history` — recent sanitized multi-provider quote snapshots (newest first). Filters: `from_chain_id`, `to_chain_id`, `from_token`, `to_token`, `provider`, `since`, `limit` (default 50, max 200).
 - `GET /v1/quotes/stats` — historical provider comparison for a pair: output/spread summary plus per-provider wins, win rate, average output, average ETA and executable rate.
 - `POST /v1/swap/build` — build an executable transaction (and optional ERC20 approval) for a selected quote provider. Supports EVM cross-chain providers, Solana-source LI.FI/Bungee cross-chain routes and Jupiter Solana same-chain swaps.
@@ -271,6 +273,16 @@ The HTTP backend exposes a chain-aware API that is the foundation for the Web UI
 - `GET /v1/swap/history?address=0x...` — recent tracked swaps for a sender address.
 - `GET /v1/config` — public non-secret platform configuration (providers, fee settings, limits).
 - `GET /v1/providers/health` — configured v2 cross-chain/same-chain providers with observed operation counts, error counts and latency summaries.
+- `GET /v1/providers/score` — evidence-based provider credit ratings computed from tracked swap outcomes, quote risk signals and API stability, with explicit `unrated` status when data is insufficient.
+- `POST /v1/alerts` — create an anonymous price/route alert for a pair and amount with any combination of minimum amount out, minimum rate, maximum fee USD and maximum ETA conditions.
+- `GET /v1/alerts?ids=a,b` — fetch alert status, last check result and notifications for the supplied ids.
+- `POST /v1/alerts/check` — immediately evaluate the supplied active alerts against current quotes.
+- `POST /v1/alerts/rearm` — reactivate a triggered alert and clear its notifications.
+- `DELETE /v1/alerts?id=...` — remove an alert.
+- `GET /v1/direct/providers` — configured direct transfer (deposit address) providers with custodial and disclosure metadata.
+- `POST /v1/direct/quotes` — compare direct transfer quotes without a wallet connection (output, limits, KYC, refund policy, custody risk).
+- `POST /v1/direct/orders` — create a custodial direct transfer order and receive the temporary deposit address, memo/tag, exact amount and expiry.
+- `GET /v1/direct/orders?id=...` — get or refresh a direct transfer order status (`awaiting_deposit`, `confirming`, `processing`, `sending`, `completed`, `failed`, `expired`, `refunded`).
 - `GET /v1/usage` — per-API-key usage (requests, errors, quotes, builds, last used, monthly breakdown). Supports `?month=YYYY-MM` for monthly billing snapshots. Requires a valid API key (`X-API-Key` / `Authorization: Bearer`) or `X-Admin-Token: <SWAP_ADMIN_TOKEN>` for all keys.
 - `GET /v1/admin/api-keys` — list configured environment and managed keys (labels, fingerprints, quotas; no secrets). Requires `X-Admin-Token`.
 - `POST /v1/admin/api-keys` — create a managed key (`{ "label": "partner", "rate_limit_rpm": 60 }`); the plaintext `key` is returned once and only its SHA-256 hash is persisted.
@@ -297,7 +309,22 @@ curl -s http://127.0.0.1:8081/v1/quotes \
 Response highlights:
 
 - `quotes[]` — normalized decimal `amount_in`/`amount_out` plus `amount_in_base_units`/`amount_out_base_units`, USD values, fee breakdown, `eta_seconds`, route steps, risk assessment, expiry and raw provider payload.
-- `best_quote_id` — best **executable** quote after sorting by output amount.
+- `best_quote_id` — best **executable** quote for the selected strategy.
+- `strategy` / `strategy_reason` — effective ranking strategy and a human-readable explanation of the recommendation.
+
+### Routing strategies
+
+Pass `strategy` in the quote request to rank routes according to the user's priority:
+
+| Strategy | Ranking |
+| --- | --- |
+| `best_output` (default) | Highest executable output amount, then lowest ETA. Preserves the original ordering. |
+| `fastest` | Shortest ETA among executable routes, then highest output. Unknown ETAs sort last. |
+| `lowest_risk` | Lowest risk level and fewest risk flags first; ties broken by rated Provider Score, then output. |
+| `fewest_steps` | Fewest route steps (intermediate assets, bridges, signatures), then highest output. |
+| `fixed_rate` | Fixed-rate quotes first, then highest output. Falls back to highest output with an explanatory `strategy_reason` when no fixed-rate quote is executable. |
+
+The Web widget exposes the same five strategies as a selector, resets manual route selection when the strategy changes, and the embed widget accepts it as a `strategy` query parameter / `data-strategy` attribute. Quote snapshots also record the strategy used.
 - Mock provider quotes are marked `provider_type: "mock"` and `executable: false` with a risk flag; they are never selected as `best_quote_id`.
 - Cross-chain requests are routed through the cross-chain aggregator. LI.FI is enabled by default; Rango, Bungee and Relay are added automatically when their credentials are configured (or list them explicitly). If no provider is configured the response is `200` with an empty `quotes` list and a warning.
 
@@ -328,7 +355,7 @@ curl -s http://127.0.0.1:8081/v1/quotes \
   }'
 ```
 
-LI.FI requires source/destination addresses. If `sender`/`recipient` are omitted, the backend uses chain-specific placeholder addresses for quote-only requests and adds warnings; quotes must be re-requested with the connected wallet address before execution. LI.FI also supports Solana as a source chain; `/v1/swap/build` returns the base64 serialized Solana transaction from `transactionRequest.data` for wallet signing. Optional live smoke test: `SWAP_LIVE_SMOKE=1 go test ./internal/providers/crosschain/lifi -run TestLiveQuote -v`.
+LI.FI requires source/destination addresses. If `sender`/`recipient` are omitted, the backend uses chain-specific placeholder addresses for quote-only requests and adds warnings; quotes must be re-requested with the connected wallet address before execution. LI.FI also supports Solana as a source chain; `/v1/swap/build` returns the base64 serialized Solana transaction from `transactionRequest.data` for wallet signing. Tron (`tron:728126428`) is mapped to LI.FI chain `728126428` with native TRX address `T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb` and USDT TRC20 `TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t` for quoting (for example TRON USDT → Ethereum USDT); LI.FI currently returns no route for BTC ↔ TRON, and Tron-source wallet signing is not implemented yet. Optional live smoke test: `SWAP_LIVE_SMOKE=1 go test ./internal/providers/crosschain/lifi -run TestLiveQuote -v`.
 
 ### Rango cross-chain quotes
 
@@ -341,7 +368,7 @@ Rango uses the Basic API (`GET https://api.rango.exchange/basic/quote`) and requ
 - `SWAP_RANGO_REFERRER_FEE_PERCENT=0.2` — optional referrer fee percent (max 3%); requests cannot override it unless `SWAP_ALLOW_INTEGRATOR_FEE_OVERRIDE=1`.
 - `SWAP_RANGO_TIMEOUT_MS=20000` — request timeout.
 
-Rango quotes include normalized output, ETA, route steps, price impact and fee USD. The Basic `/basic/quote` response does not include a transaction payload; `/v1/swap/build` calls `/basic/swap` (with `disableEstimate=true`) to construct the transaction. Optional live smoke test: `SWAP_LIVE_SMOKE=1 SWAP_RANGO_API_KEY=<key> go test ./internal/providers/crosschain/rango -run TestLiveQuote -v`.
+Rango maps EVM chains, Solana, Bitcoin and Tron (`TRON` blockchain, native TRX and TRC-20 assets such as USDT) into unified quotes, which broadens TRON ↔ BTC/TRON ↔ EVM coverage beyond LI.FI. Rango quotes include normalized output, ETA, route steps, price impact and fee USD. The Basic `/basic/quote` response does not include a transaction payload; `/v1/swap/build` calls `/basic/swap` (with `disableEstimate=true`) to construct the transaction. Optional live smoke test: `SWAP_LIVE_SMOKE=1 SWAP_RANGO_API_KEY=<key> go test ./internal/providers/crosschain/rango -run TestLiveQuote -v`.
 
 ### Bungee (Socket Swap V3) cross-chain quotes
 
@@ -465,7 +492,27 @@ curl -s 'http://127.0.0.1:8081/v1/swap/history?address=0xYourEvmAddress'
 
 Status queries are stateless when `id` is omitted (provide `provider` + `tx_hash`, plus `provider_request_id` for Rango). The frontend shows recent swaps, polls active transfers with bounded retries, and displays failure details and recovery links when available.
 
-Chain ids accepted by the API include CAIP-2 (`eip155:1`, `eip155:42161`, `solana:...`, `bip122:...`), numeric EVM ids (`1`, `42161`, `8453`, ...), and common aliases (`ethereum`, `arbitrum`, `base`, `bsc`, `polygon`, `optimism`, `solana`, `bitcoin`).
+Chain ids accepted by the API include CAIP-2 (`eip155:1`, `eip155:42161`, `solana:...`, `bip122:...`, `tron:728126428`), numeric EVM/Tron ids (`1`, `42161`, `8453`, ..., `728126428`), and common aliases (`ethereum`, `arbitrum`, `base`, `bsc`, `polygon`, `optimism`, `solana`, `bitcoin`, `tron`, `trx`, `trc20`). Tron addresses are validated as Base58Check (`T...`, 34 characters).
+
+### Split route planning (non-atomic)
+
+`POST /v1/quotes/split` accepts the same fields as `/v1/quotes` plus `legs` (`2`–`4`, default `2`). It fetches the best direct quote and one quote per split leg concurrently, selects the best executable quote per leg (under the requested `strategy`), sums the leg outputs and compares them with the direct quote.
+
+- Response `plan`: `legs_requested`, `legs_feasible`, `feasible`, `atomic` (always `false`), `recommended` (`split`, `direct` or `none`), `direct`, `legs[]` (per-leg `quote_id`, `provider`, `amount_in`, `amount_out`, `eta_seconds`, `error` when unavailable), `split_amount_out`, `split_amount_out_usd`, `total_eta_seconds` (sum of leg ETAs for sequential execution), `improvement_amount_out`/`improvement_percent` and `warnings`.
+- Split legs are **separate transactions** signed individually; the API never claims atomic or single-signature execution. Amounts are split at the source token's base-unit precision (remainder goes to the first legs) and amounts too small to split into two positive legs return `400`.
+- Leg and direct quote ids are rewritten with a request-scoped prefix and cached briefly so each leg can be bound with `/v1/swap/build` using its `quote_id` (and its leg amount).
+- The Web widget includes a **Split route planner** panel (hidden in `/embed`) that lets users plan 2–4 legs and compare the split total against the best direct quote.
+
+### Multi-hop route planning (non-atomic)
+
+`POST /v1/quotes/multihop` accepts the same fields as `/v1/quotes` plus optional `via` (an ordered list of up to two intermediate hubs `{ "chain_id": "eip155:1", "token": "USDC" }`) and `max_candidates` (`1`–`8`, default `4`).
+
+- **Automatic mode** (no `via`) evaluates single-intermediate paths through curated hubs: local stablecoins/natives on the source and destination chains plus global bridge hubs (USDC/USDT/ETH/WBTC/SOL/BTC across Ethereum, Solana, Base, Arbitrum, Tron, Bitcoin, BSC and Polygon), capped by `max_candidates`. Direct quote and every candidate path are evaluated concurrently; each hop selects the best executable quote under the requested `strategy` (hopping strategies such as `fastest` and `lowest_risk` are honoured for both hop selection and path ranking).
+- **Explicit mode** (`via`) builds one ordered path with one or two intermediates, enabling routes like `ETH → USDC → WBTC → UNI` or `ETH → USDC (Base) → LINK`.
+- Response `plan`: `amount_in`, `strategy`, `max_hops` (swap legs; `2` in auto mode, up to `3` with two intermediates), `atomic` (always `false`), `recommended` (`multihop`, `direct` or `none`), `reason`, `direct`, `paths[]` (each with `index`, `intermediate_tokens`, per-hop `quote_id`/`provider`/`amount_in`/`amount_out`/`risk`/`error`, `feasible`, final `amount_out`/`amount_out_usd`, `total_eta_seconds`, `improvement_amount_out`/`improvement_percent`, aggregated `risk` flags `multi_hop`/`non_atomic` and `error`), `best_path_index`, plan-level improvement and `warnings`.
+- **Multi-hop routes are non-atomic**: every hop is a separate swap that the user signs or sends individually, and intermediate assets are held in the user's wallet between hops. Amounts after the first hop are based on quoted outputs; re-quote each hop with the actual amount received before executing.
+- Feasible hop and direct quote ids are rewritten with a request-scoped `mh-<request>-p<path>-h<hop>` prefix and cached briefly so each hop can be bound with `/v1/swap/build` using its `quote_id`.
+- The Web widget includes a **Multi-hop route planner** panel (hidden in `/embed`) that lets users choose how many candidate hubs to evaluate and compare hop-by-hop details with the best direct quote.
 
 ### Quote history, provider stats and benchmarking
 
@@ -487,7 +534,59 @@ BASE_URL=https://swapmesh.best/api ./scripts/quote-benchmark.sh
 BASE_URL=https://swapmesh.best/api ITERATIONS=3 OUTPUT=bench.jsonl SHOW_STATS=1 ./scripts/quote-benchmark.sh
 ```
 
-The script quotes a fixed route matrix (BTC, ETH, SOL, USDC, USDT across Bitcoin, Ethereum, Solana and Arbitrum) with the same amount at the same time, then prints the best provider, per-provider outputs and quote spread. Override the matrix with `ROUTES='from_chain|from_token|to_chain|to_token|amount;...'`, use `OUTPUT` to append normalized JSONL lines for trend analysis, and `SHOW_STATS=1` to print recorded provider win rates for each route. Use it to compare wallet quotes against SwapMesh on the same pair and amount.
+The script quotes a fixed route matrix (BTC, ETH, SOL, USDT and USDC across Bitcoin, Ethereum, Tron, Solana and Arbitrum, including the P0 Tron ↔ Bitcoin/Ethereum routes) with the same amount at the same time, then prints the best provider, per-provider outputs and quote spread. Override the matrix with `ROUTES='from_chain|from_token|to_chain|to_token|amount;...'`, use `OUTPUT` to append normalized JSONL lines for trend analysis, and `SHOW_STATS=1` to print recorded provider win rates for each route. Use it to compare wallet quotes against SwapMesh on the same pair and amount.
+
+### Price alerts
+
+Anonymous users can save route alerts without an account or wallet identity. An alert stores the pair, amount, optional routing strategy and one or more conditions:
+
+- `min_amount_out` — minimum output amount in the destination token
+- `min_rate` — minimum output per 1 input unit
+- `max_fee_usd` — maximum estimated total fee in USD (requires fee data from the quote)
+- `max_eta_seconds` — maximum estimated arrival time
+
+`POST /v1/alerts` creates an alert and returns its `alt-...` id. `GET /v1/alerts?ids=...` returns only the requested alerts, `POST /v1/alerts/check` evaluates them immediately, `POST /v1/alerts/rearm` resets a triggered alert, and `DELETE /v1/alerts?id=...` removes it. Only `20` ids may be requested or checked per call. Alerts contain only chain/token references, amounts and conditions; no email, wallet address or IP is stored.
+
+The background checker (`SWAP_ALERT_CHECK_INTERVAL_SECONDS`, default `300`, `0` disables) evaluates active alerts, grouping identical pair/amount/strategy requests so one quote fan-out serves multiple alerts. `SWAP_ALERTS_FILE=/path/to/alerts.json` enables atomic JSON persistence (Compose uses `/var/lib/swap/alerts.json` on the `swap-tracking` volume) and `SWAP_ALERTS_MAX` bounds stored alerts (default `500`). The Web UI manages alert ids in browser `localStorage` and exposes a **Price alerts** panel with creation, manual check, re-arm and removal actions; triggered alerts are shown with the provider, output, rate, fee, ETA and timestamp.
+
+### Direct transfer swaps (deposit address orders)
+
+`/direct` (and `POST /v1/direct/*`) implements the **Direct Swap** flow: instead of connecting a wallet, the user enters a recipient address, creates an order and sends funds from a hardware wallet, exchange withdrawal or any other wallet to a third-party provider's temporary deposit address. The provider converts the asset and forwards the output to the recipient. This complements wallet-signed swaps for routes where wallet signing is impractical.
+
+- **Custodial while in progress**: direct transfer orders send funds to a temporary third-party deposit address. SwapMesh does not take custody itself, but the provider holds the funds until the swap completes and the order is non-atomic. Responses include explicit `custodial: true`, `risk` flags (`third_party_custody`, `non_atomic`, plus `kyc_required`/`high_kyc`/`floating_rate` when applicable) and `disclosures` covering custody, refund rules, KYC and exact-asset/network warnings.
+- `POST /v1/direct/quotes` accepts `from_chain_id`, optional `to_chain_id` (defaults to source), `from_token`, `to_token`, `amount` and optional `recipient`/`refund_to`, validates addresses against the chain family, fans out to all configured providers concurrently and returns normalized quotes sorted by output (`quotes[]`, `best_provider`, `disclosures`, `warnings`). Each quote carries `amount_in`, `amount_out`, `rate`, `min_amount`/`max_amount`, `eta_seconds`, `fixed`, `kyc_rating`/`kyc_required`, `refund_policy`, `terms_url` and `warnings`.
+- `POST /v1/direct/orders` re-quotes the pair (or uses the named `provider`), validates the amount against the provider minimum/maximum, creates the order and returns `201` with `order`: random `dso-...` id, `status: "awaiting_deposit"`, `deposit` (`address`, optional `memo`/`memo_required`, `amount`, `asset`, `network`), `recipient`/`refund_to`, `amount_out`, `eta_seconds`, `expires_at`, `kyc_rating`, `refund_policy`, `terms_url` and `disclosures`. Order ids are unguessable and no listing endpoint is exposed.
+- `GET /v1/direct/orders?id=...` returns the stored order and refreshes non-terminal orders from the provider, normalizing provider statuses into `awaiting_deposit`, `confirming`, `processing`, `sending`, `completed`, `failed`, `expired` or `refunded`. Refresh failures keep the last known status and set `last_error` plus a warning; orders still awaiting a deposit past `expires_at` become `expired`.
+- Blocklisted providers (`SWAP_PROVIDER_BLOCKLIST`) are excluded from quoting and order creation and shown as `disabled` in `GET /v1/direct/providers`.
+
+Provider configuration (disabled by default; no third-party instant-exchange provider is bundled):
+
+- `SWAP_DIRECT_PROVIDERS=acme,changenow` — comma-separated provider names. For each name `<NAME>` (uppercased, non-alphanumerics replaced with `_`) the backend reads `SWAP_DIRECT_URL_<NAME>` (required) and optional `SWAP_DIRECT_API_KEY_<NAME>` (sent as `Authorization: Bearer`). Providers without a URL are skipped with a log line.
+- `SWAP_DIRECT_TIMEOUT_SECONDS=15` — per-request provider timeout (`1`–`120`, default `15`).
+- `SWAP_DIRECT_ORDERS_FILE=/path/to/direct-orders.json` — optional atomic JSON persistence for orders; leave empty for in-memory orders. `SWAP_DIRECT_ORDERS_MAX` (default `500`) bounds stored orders and `SWAP_DIRECT_ORDER_TTL_HOURS` (default `168`) drops old orders.
+- Docker Compose passes a fixed environment list; add per-provider `SWAP_DIRECT_URL_*` / `SWAP_DIRECT_API_KEY_*` variables through a compose override or `env_file` when enabling providers.
+
+Direct provider gateway contract (the generic HTTP adapter): `POST {baseURL}/quote` accepts `from_chain_id`, `to_chain_id`, `from_token`, `to_token`, `from_symbol`, `to_symbol`, `from_network`, `to_network`, `amount`, optional `recipient`/`refund_to` and returns `provider_quote_id`, `amount_out`, optional `amount_in`, `amount_out_usd`, `rate`, `min_amount`, `max_amount`, `eta_seconds`, `expires_at`, `fixed`, `kyc_rating`, `kyc_required`, `refund_policy`, `terms_url`, `warnings`. `POST {baseURL}/orders` accepts the same fields plus `provider_quote_id`/`recipient` and returns `provider_order_id`, `status`, `deposit_address`, optional `deposit_memo`/`deposit_memo_required`, amounts, `eta_seconds`, `expires_at` and disclosure fields. `GET {baseURL}/orders/{id}` returns the same order shape with `status`, `payout_tx_hash`, `refund_tx_hash` and `failure_reason`. Verify each candidate provider's current API, commercial authorization and compliance/KYC requirements before enabling a gateway.
+
+The Web UI exposes a **Direct swap** page at `/direct` (linked from the header, home page and footer, and included in `sitemap.xml`): it lets users compare providers, select one, create a deposit order, copy the deposit address/memo, see expiry and disclosures, refresh order status and resume the last order id stored in browser `localStorage` (`swap:direct:order:v1`).
+
+### Provider credit rating
+
+`GET /v1/providers/score` returns evidence-based Provider Scores for configured providers plus any provider seen in quote history, tracking records or provider metrics. Weights:
+
+- Historical transaction success — 25% (completed vs failed tracked swaps)
+- Safety record — 25% (share of executable quotes without medium/high risk flags; blocklisted providers are disabled instead of scored)
+- Quoted vs received accuracy — 20% (average absolute output deviation on completed tracked swaps)
+- Refund and exception handling — 15% (failed swaps recovered through a refund)
+- Actual arrival speed — 10% (average arrival time from tracked swaps; higher score for faster routes)
+- API stability — 5% (provider operation error rate from `/v1/providers/health` counters)
+
+A provider receives a numeric score and letter grade (A–E) only when at least 60% of the weight is backed by real observations. Otherwise it is reported as `rating: "unrated"` with per-dimension samples, details and `coverage_percent`, rather than being assigned a high default score. Dimension minimums are exposed in the `minimum_samples` field of the response.
+
+Major security risks disable a provider instead of lowering its score:
+
+- `SWAP_PROVIDER_BLOCKLIST=lifi,bungee` (comma-separated) skips those providers when building the cross-chain/same-chain hubs, filters any remaining quotes from them (with a response warning), exposes them in `GET /v1/config` as `blocked_providers`, and reports them with `status: "disabled"` / `rating: "disabled"` in `/v1/providers/score`.
+- The bundled `/admin` console displays the scores, coverage, sample counts and dimension breakdown alongside provider health.
 
 ## Security, operations and commercialization (V0.5)
 
@@ -519,7 +618,7 @@ Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIF
 
 ## Web Frontend (Next.js)
 
-The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, quote expiry countdowns that block execution until quotes are refreshed, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), optional WalletConnect v2 / mobile wallet connection for EVM and Solana, non-custodial transaction execution for cross-chain quotes (LI.FI, Rango, Bungee and Relay, including Solana-source LI.FI/Bungee routes) and Jupiter Solana same-chain swaps, inline wallet rejection and transaction failure feedback, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
+The Web UI lives in `frontend/` (Next.js 16 App Router, TypeScript, Tailwind CSS v4). It provides public SEO swap routes at `/swap` and `/swap/[pair]` (for example `/swap/btc-to-usdt`, `/swap/eth-to-sol`), chain bridge pages at `/bridge` and `/bridge/[pair]` (for example `/bridge/ethereum-to-solana`, `/bridge/tron-to-ethereum`), a direct transfer swap page at `/direct` (no wallet connection, deposit-address orders), a provider directory at `/providers`, recorded rate analytics at `/rates`, a comparison landing page at `/compare`, and a developer API/SDK page at `/developers` — all with preset widgets, network/risk notes, FAQ JSON-LD and sitemap entries — plus a dark swap card, chain/token selectors, debounced quote fetching, a multi-provider route comparison panel, quote expiry countdowns that block execution until quotes are refreshed, injected EVM wallet connection (EIP-1193) and injected Solana wallet connection (Phantom/`window.solana`), optional WalletConnect v2 / mobile wallet connection for EVM and Solana, non-custodial transaction execution for cross-chain quotes (LI.FI, Rango, Bungee and Relay, including Solana-source LI.FI/Bungee routes) and Jupiter Solana same-chain swaps, inline wallet rejection and transaction failure feedback, build risk warnings, and a Recent swaps history panel with live status polling, explorer links and failure/recovery details. EVM destinations default to the connected EVM wallet; Solana destinations default to the connected Solana wallet, and same-chain Jupiter swaps require the recipient to match that wallet.
 
 An admin console is available at `/admin` for deployments with `SWAP_ADMIN_TOKEN` configured: enter the token (kept only in the tab's memory) to list environment and managed API keys, create keys with one-time plaintext reveal, revoke managed keys, inspect all-time or `YYYY-MM` usage counters, and review configured provider health with observed quote/build/status request, error and latency summaries from `GET /v1/providers/health`.
 

@@ -1,4 +1,4 @@
-export type ChainFamily = "evm" | "solana" | "bitcoin";
+export type ChainFamily = "evm" | "solana" | "bitcoin" | "tron";
 
 export interface Chain {
   id: string;
@@ -39,6 +39,7 @@ export interface QuoteRequest {
   recipient?: string;
   refund_to?: string;
   integrator_fee?: number;
+  strategy?: string;
 }
 
 export interface TokenRef {
@@ -116,6 +117,8 @@ export interface QuoteResponse {
   quotes: Quote[];
   warnings?: string[];
   best_quote_id?: string;
+  strategy?: string;
+  strategy_reason?: string;
 }
 
 export interface ErrorResponse {
@@ -350,4 +353,363 @@ export interface ProviderHealthResponse {
   providers: ProviderHealthItem[];
   cross_chain_providers: string[];
   same_chain_providers: string[];
+}
+
+export interface ProviderScoreDimension {
+  key: string;
+  label: string;
+  weight: number;
+  score?: number;
+  rated: boolean;
+  samples: number;
+  detail?: string;
+}
+
+export interface ProviderScoreItem {
+  provider: string;
+  kind?: string;
+  status: string;
+  rating: string;
+  rated: boolean;
+  score?: number;
+  coverage_percent: number;
+  quote_samples: number;
+  tracked_swaps: number;
+  completed_swaps: number;
+  failed_swaps: number;
+  dimensions: ProviderScoreDimension[];
+  reason?: string;
+  evaluated_at: string;
+}
+
+export interface ProviderScoreWeights {
+  transaction_success: number;
+  safety: number;
+  output_accuracy: number;
+  exception_handling: number;
+  arrival_speed: number;
+  api_stability: number;
+}
+
+export interface ProviderScoreMinimums {
+  transaction_success: number;
+  safety: number;
+  output_accuracy: number;
+  exception_handling: number;
+  arrival_speed: number;
+  api_stability: number;
+  rated_coverage_percent: number;
+}
+
+export interface ProviderScoreResponse {
+  providers: ProviderScoreItem[];
+  weights: ProviderScoreWeights;
+  minimum_samples: ProviderScoreMinimums;
+  generated_at: string;
+}
+
+export interface AlertConditions {
+  min_amount_out?: string;
+  min_rate?: string;
+  max_fee_usd?: string;
+  max_eta_seconds?: number;
+}
+
+export interface AlertQuoteSnapshot {
+  provider: string;
+  quote_id?: string;
+  amount_out: string;
+  amount_out_usd?: string;
+  rate: string;
+  fee_usd?: string;
+  eta_seconds?: number;
+  risk_level?: string;
+  observed_at: string;
+}
+
+export interface AlertNotification {
+  triggered_at: string;
+  message: string;
+  quote?: AlertQuoteSnapshot;
+}
+
+export interface PriceAlert {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: TokenRef;
+  to_token: TokenRef;
+  amount: string;
+  strategy?: string;
+  conditions: AlertConditions;
+  status: string;
+  triggered_at?: string;
+  last_checked_at?: string;
+  last_error?: string;
+  last_quote?: AlertQuoteSnapshot;
+  notifications?: AlertNotification[];
+}
+
+export interface CreatePriceAlertRequest {
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: string;
+  to_token: string;
+  amount: string;
+  strategy?: string;
+  conditions: AlertConditions;
+}
+
+export interface AlertListResponse {
+  alerts: PriceAlert[];
+}
+
+export interface AlertCheckResponse {
+  alerts: PriceAlert[];
+  checked: number;
+}
+
+export interface QuoteStatsSummary {
+  samples: number;
+  first_recorded_at?: string;
+  last_recorded_at?: string;
+  best_amount_out?: string;
+  average_best_amount_out?: string;
+  lowest_best_amount_out?: string;
+  average_spread?: string;
+  max_spread?: string;
+  average_spread_percent?: string;
+  best_provider?: string;
+}
+
+export interface ProviderQuoteStats {
+  provider: string;
+  observations: number;
+  quotes: number;
+  risky_quotes?: number;
+  wins: number;
+  win_rate: string;
+  best_amount_out?: string;
+  average_amount_out?: string;
+  average_eta_seconds?: number;
+  executable_rate?: string;
+  last_quoted_at?: string;
+}
+
+export interface QuoteStatsResponse {
+  summary: QuoteStatsSummary;
+  providers: ProviderQuoteStats[];
+}
+
+export interface SplitQuoteSummary {
+  quote_id?: string;
+  provider: string;
+  amount_in?: string;
+  amount_out: string;
+  amount_out_usd?: string;
+  amount_out_min?: string;
+  fee_total_usd?: string;
+  eta_seconds?: number;
+  risk?: RiskAssessment;
+}
+
+export interface SplitQuoteLeg extends SplitQuoteSummary {
+  index: number;
+  error?: string;
+}
+
+export interface SplitQuotePlan {
+  amount_in: string;
+  strategy: string;
+  legs_requested: number;
+  legs_feasible: number;
+  feasible: boolean;
+  atomic: boolean;
+  recommended: "split" | "direct" | "none" | string;
+  direct?: SplitQuoteSummary;
+  legs: SplitQuoteLeg[];
+  split_amount_out?: string;
+  split_amount_out_usd?: string;
+  total_eta_seconds?: number;
+  improvement_amount_out?: string;
+  improvement_percent?: string;
+  warnings?: string[];
+}
+
+export interface SplitQuoteResponse {
+  request_id?: string;
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: TokenRef;
+  to_token: TokenRef;
+  side: QuoteSide;
+  plan: SplitQuotePlan;
+}
+
+export interface MultiHopHub {
+  chain_id: string;
+  token: string;
+}
+
+export interface MultiHopHop extends SplitQuoteSummary {
+  index: number;
+  from_token: TokenRef;
+  to_token: TokenRef;
+  error?: string;
+}
+
+export interface MultiHopPath {
+  index: number;
+  intermediate_tokens?: TokenRef[];
+  hops: MultiHopHop[];
+  feasible: boolean;
+  amount_out?: string;
+  amount_out_usd?: string;
+  total_eta_seconds?: number;
+  improvement_amount_out?: string;
+  improvement_percent?: string;
+  risk?: RiskAssessment;
+  error?: string;
+}
+
+export interface MultiHopPlan {
+  amount_in: string;
+  strategy: string;
+  max_hops: number;
+  atomic: boolean;
+  recommended: "multihop" | "direct" | "none" | string;
+  reason?: string;
+  direct?: SplitQuoteSummary;
+  paths: MultiHopPath[];
+  best_path_index?: number;
+  improvement_amount_out?: string;
+  improvement_percent?: string;
+  warnings?: string[];
+}
+
+export interface MultiHopQuoteResponse {
+  request_id?: string;
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: TokenRef;
+  to_token: TokenRef;
+  side: QuoteSide;
+  plan: MultiHopPlan;
+}
+
+export interface DirectSwapQuoteRequest {
+  from_chain_id: string;
+  to_chain_id?: string;
+  from_token: string;
+  to_token: string;
+  amount: string;
+  recipient?: string;
+  refund_to?: string;
+}
+
+export interface DirectSwapOrderRequest extends DirectSwapQuoteRequest {
+  recipient: string;
+  provider?: string;
+}
+
+export interface DirectSwapQuote {
+  provider: string;
+  provider_type: string;
+  quote_id?: string;
+  executable: boolean;
+  fixed?: boolean;
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: TokenRef;
+  to_token: TokenRef;
+  amount_in: string;
+  amount_out: string;
+  amount_out_usd?: string;
+  rate?: string;
+  min_amount?: string;
+  max_amount?: string;
+  eta_seconds?: number;
+  expires_at?: string;
+  kyc_rating?: string;
+  kyc_required?: boolean;
+  custodial: boolean;
+  refund_policy?: string;
+  terms_url?: string;
+  risk?: RiskAssessment;
+  warnings?: string[];
+}
+
+export interface DirectSwapQuotesResponse {
+  request_id?: string;
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: TokenRef;
+  to_token: TokenRef;
+  amount: string;
+  quotes: DirectSwapQuote[];
+  best_provider?: string;
+  disclosures: string[];
+  warnings?: string[];
+}
+
+export interface DirectDepositInstructions {
+  address: string;
+  memo?: string;
+  memo_required?: boolean;
+  amount: string;
+  asset?: string;
+  network?: string;
+}
+
+export interface DirectSwapOrder {
+  id: string;
+  provider: string;
+  provider_order_id?: string;
+  status: string;
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: TokenRef;
+  to_token: TokenRef;
+  amount_in: string;
+  amount_out: string;
+  amount_out_usd?: string;
+  rate?: string;
+  recipient: string;
+  refund_to?: string;
+  deposit: DirectDepositInstructions;
+  eta_seconds?: number;
+  kyc_rating?: string;
+  kyc_required?: boolean;
+  custodial: boolean;
+  refund_policy?: string;
+  terms_url?: string;
+  payout_tx_hash?: string;
+  refund_tx_hash?: string;
+  failure_reason?: string;
+  created_at: string;
+  updated_at: string;
+  expires_at?: string;
+  last_checked_at?: string;
+  last_error?: string;
+}
+
+export interface DirectSwapOrderResponse {
+  request_id?: string;
+  order: DirectSwapOrder;
+  disclosures: string[];
+  warnings?: string[];
+}
+
+export interface DirectProviderInfo {
+  name: string;
+  status: string;
+  custodial: boolean;
+  direct_transfer: boolean;
+}
+
+export interface DirectProvidersResponse {
+  providers: DirectProviderInfo[];
+  disclosures: string[];
 }

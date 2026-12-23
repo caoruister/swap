@@ -14,6 +14,7 @@
     toToken: "to_token",
     amount: "amount",
     recipient: "recipient",
+    strategy: "strategy",
     title: "title",
     brandName: "brand_name",
     brandLogo: "brand_logo",

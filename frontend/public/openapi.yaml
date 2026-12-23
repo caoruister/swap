@@ -9,7 +9,9 @@ info:
 
     The API is non-custodial: the backend never receives private keys, seed
     phrases or signatures. Transaction payloads returned by `/v1/swap/build`
-    are unsigned and must be reviewed and signed by the user's wallet.
+    are unsigned and must be reviewed and signed by the user's wallet. Direct
+    transfer endpoints (`/v1/direct/*`) instead create deposit-address orders
+    with third-party providers; those orders are custodial while in progress.
 
     In the bundled deployment the Next.js frontend proxies `/api/*` to this Go
     API, so browser clients can use `/api/v1/...` on the same origin. For
@@ -34,6 +36,8 @@ tags:
     description: API key usage and billing counters
   - name: Admin
     description: Administered API key lifecycle (requires X-Admin-Token)
+  - name: Direct
+    description: Direct transfer (deposit address) swap quotes and orders
 security:
   - {}
   - ApiKeyHeader: []
@@ -84,6 +88,29 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProviderHealthResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/providers/score:
+    get:
+      tags: [System]
+      summary: Evidence-based provider credit ratings
+      operationId: getProviderScores
+      description: |
+        Computes Provider Scores from tracked swap outcomes (transaction success,
+        quote-vs-received accuracy, refund handling, arrival speed), quote risk
+        signals (safety) and provider API error rates (stability). Providers
+        without enough real observations are reported as `unrated` rather than
+        receiving a default high score. Providers listed in
+        `SWAP_PROVIDER_BLOCKLIST` are reported as `disabled` and excluded from
+        quoting.
+      responses:
+        "200":
+          description: Provider credit ratings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderScoreResponse"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -190,6 +217,86 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuoteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+
+  /v1/quotes/split:
+    post:
+      tags: [Quotes]
+      summary: Plan a non-atomic split route
+      operationId: createSplitQuotePlan
+      description: |
+        Fetches the best direct quote and a split plan that divides the input
+        amount into 2-4 legs. Each leg gets its own best executable quote and
+        the combined output is compared with the best direct quote. Split legs
+        are separate transactions signed individually and are NOT atomic.
+        Leg and direct quote ids are cached briefly so `/v1/swap/build` can
+        bind each leg with its `quote_id`.
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SplitQuoteRequest"
+      responses:
+        "200":
+          description: Split route plan
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SplitQuoteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+
+  /v1/quotes/multihop:
+    post:
+      tags: [Quotes]
+      summary: Plan a non-atomic multi-hop route
+      operationId: createMultiHopQuotePlan
+      description: |
+        Compares the best direct quote against paths that hop through
+        intermediate hub assets. Automatic mode evaluates single-intermediate
+        paths through curated stablecoin/native hubs (up to `max_candidates`).
+        An explicit `via` list builds one ordered path with one or two
+        intermediates. Every hop is a separate swap: multi-hop routes are
+        non-atomic and intermediate assets sit in the user's wallet between
+        hops. Hop and direct quote ids are cached briefly so each hop can be
+        bound with `/v1/swap/build` using its `quote_id`.
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MultiHopQuoteRequest"
+      responses:
+        "200":
+          description: Multi-hop route plan
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MultiHopQuoteResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -316,6 +423,264 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/alerts:
+    get:
+      tags: [Alerts]
+      summary: Fetch price alerts by id
+      operationId: listPriceAlerts
+      description: |
+        Returns only the alerts for the supplied ids. Alert ids are returned at
+        creation time and kept by the client; no account, email or wallet
+        identity is associated with an alert.
+      parameters:
+        - name: id
+          in: query
+          schema:
+            type: string
+        - name: ids
+          in: query
+          schema:
+            type: string
+          description: Comma-separated alert ids (at most 20 total).
+      responses:
+        "200":
+          description: Matching alerts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      tags: [Alerts]
+      summary: Create an anonymous price alert
+      operationId: createPriceAlert
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePriceAlertRequest"
+      responses:
+        "201":
+          description: Alert created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriceAlertResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [Alerts]
+      summary: Delete a price alert
+      operationId: deletePriceAlert
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Alert deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, deleted]
+                properties:
+                  id:
+                    type: string
+                  deleted:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/alerts/check:
+    post:
+      tags: [Alerts]
+      summary: Evaluate active price alerts now
+      operationId: checkPriceAlerts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlertIDsRequest"
+      responses:
+        "200":
+          description: Updated alerts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertCheckResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/alerts/rearm:
+    post:
+      tags: [Alerts]
+      summary: Reactivate a triggered price alert
+      operationId: rearmPriceAlert
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlertRearmRequest"
+      responses:
+        "200":
+          description: Alert re-armed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriceAlertResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/direct/providers:
+    get:
+      tags: [Direct]
+      summary: List configured direct transfer providers
+      operationId: listDirectProviders
+      description: |
+        Lists configured direct-transfer (deposit address) providers with
+        disclosure metadata. Direct transfer orders are custodial while in
+        progress: funds are sent to a third-party provider's temporary deposit
+        address and released to the recipient after the swap completes.
+      responses:
+        "200":
+          description: Direct transfer providers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectProvidersResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/direct/quotes:
+    post:
+      tags: [Direct]
+      summary: Compare direct transfer quotes
+      operationId: createDirectQuotes
+      description: |
+        Fetches direct-transfer quotes from all configured providers
+        concurrently, normalizes amounts and returns them sorted by best
+        output. Quotes are custodial and non-atomic; the response includes
+        disclosures and min/max limits. Does not require a wallet connection.
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DirectSwapQuoteRequest"
+      responses:
+        "200":
+          description: Direct transfer quotes
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectSwapQuotesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/direct/orders:
+    post:
+      tags: [Direct]
+      summary: Create a direct transfer order
+      operationId: createDirectOrder
+      description: |
+        Re-quotes the pair (or uses the named `provider`), validates the amount
+        against provider limits and creates a deposit-address order. The
+        response contains the temporary third-party deposit address, optional
+        memo/tag, exact amount, expiry, disclosures and order status
+        (`awaiting_deposit`). Orders are custodial while in progress.
+      parameters:
+        - $ref: "#/components/parameters/RequestIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DirectSwapOrderRequest"
+      responses:
+        "201":
+          description: Direct transfer order created
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectSwapOrderResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          description: Direct transfer providers or the order store are not configured
+    get:
+      tags: [Direct]
+      summary: Get or refresh a direct transfer order
+      operationId: getDirectOrder
+      description: |
+        Returns a stored direct-transfer order by `id`. Non-terminal orders are
+        refreshed from the provider; status is normalized to `awaiting_deposit`,
+        `confirming`, `processing`, `sending`, `completed`, `failed`, `expired`
+        or `refunded`. Refresh failures keep the last known status and set
+        `last_error` plus a warning. Order ids are random and unguessable.
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Order id returned by POST /v1/direct/orders.
+      responses:
+        "200":
+          description: Direct transfer order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectSwapOrderResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Order not found
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -877,6 +1242,16 @@ components:
           minimum: 0
           maximum: 10
           description: Optional integrator fee percentage override within configured limits.
+        strategy:
+          type: string
+          enum: [best_output, fastest, lowest_risk, fewest_steps, fixed_rate]
+          default: best_output
+          description: |
+            Quote ranking strategy. `best_output` preserves the default ordering
+            by normalized output amount. `fastest` ranks by ETA, `lowest_risk` by
+            risk level/flags and rated provider score, `fewest_steps` by route
+            step count, and `fixed_rate` prefers fixed-rate quotes (falling back
+            to best output when no fixed-rate quote is executable).
         network_from:
           type: string
           deprecated: true
@@ -1069,7 +1444,509 @@ components:
             type: string
         best_quote_id:
           type: string
-          description: ID of the best executable quote, when available.
+          description: ID of the best executable quote for the selected strategy, when available.
+        strategy:
+          type: string
+          description: Effective ranking strategy applied to quotes.
+        strategy_reason:
+          type: string
+          description: Human-readable explanation of how quotes were ranked.
+
+    SplitQuoteRequest:
+      allOf:
+        - $ref: "#/components/schemas/QuoteRequest"
+        - type: object
+          properties:
+            legs:
+              type: integer
+              minimum: 2
+              maximum: 4
+              default: 2
+              description: Number of split legs to plan.
+
+    SplitQuoteSummary:
+      type: object
+      required: [provider, amount_out]
+      properties:
+        quote_id:
+          type: string
+        provider:
+          type: string
+        amount_in:
+          type: string
+        amount_out:
+          type: string
+        amount_out_usd:
+          type: string
+        amount_out_min:
+          type: string
+        fee_total_usd:
+          type: string
+        eta_seconds:
+          type: integer
+        risk:
+          $ref: "#/components/schemas/RiskAssessment"
+
+    SplitQuoteLeg:
+      allOf:
+        - $ref: "#/components/schemas/SplitQuoteSummary"
+        - type: object
+          required: [index]
+          properties:
+            index:
+              type: integer
+            error:
+              type: string
+
+    SplitQuotePlan:
+      type: object
+      required:
+        - amount_in
+        - strategy
+        - legs_requested
+        - legs_feasible
+        - feasible
+        - atomic
+        - recommended
+        - legs
+      properties:
+        amount_in:
+          type: string
+        strategy:
+          type: string
+        legs_requested:
+          type: integer
+        legs_feasible:
+          type: integer
+        feasible:
+          type: boolean
+        atomic:
+          type: boolean
+          description: Always false for split plans; each leg is signed separately.
+        recommended:
+          type: string
+          enum: [split, direct, none]
+        direct:
+          $ref: "#/components/schemas/SplitQuoteSummary"
+        legs:
+          type: array
+          items:
+            $ref: "#/components/schemas/SplitQuoteLeg"
+        split_amount_out:
+          type: string
+        split_amount_out_usd:
+          type: string
+        total_eta_seconds:
+          type: integer
+          description: Sum of leg ETAs for sequential execution.
+        improvement_amount_out:
+          type: string
+        improvement_percent:
+          type: string
+        warnings:
+          type: array
+          items:
+            type: string
+
+    SplitQuoteResponse:
+      type: object
+      required: [from_chain_id, to_chain_id, from_token, to_token, side, plan]
+      properties:
+        request_id:
+          type: string
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          $ref: "#/components/schemas/TokenRef"
+        to_token:
+          $ref: "#/components/schemas/TokenRef"
+        side:
+          $ref: "#/components/schemas/QuoteSide"
+        plan:
+          $ref: "#/components/schemas/SplitQuotePlan"
+
+    MultiHopHub:
+      type: object
+      required: [chain_id, token]
+      properties:
+        chain_id:
+          type: string
+          description: Chain id, short name, EVM chain id or alias.
+        token:
+          type: string
+          description: Token symbol or contract address.
+
+    MultiHopQuoteRequest:
+      allOf:
+        - $ref: "#/components/schemas/QuoteRequest"
+        - type: object
+          properties:
+            via:
+              type: array
+              maxItems: 2
+              description: Explicit ordered intermediate hubs. When set, automatic hub selection is skipped.
+              items:
+                $ref: "#/components/schemas/MultiHopHub"
+            max_candidates:
+              type: integer
+              minimum: 1
+              maximum: 8
+              default: 4
+              description: Maximum automatic intermediate hubs to evaluate when via is omitted.
+
+    MultiHopHop:
+      allOf:
+        - $ref: "#/components/schemas/SplitQuoteSummary"
+        - type: object
+          required: [index, from_token, to_token]
+          properties:
+            index:
+              type: integer
+            from_token:
+              $ref: "#/components/schemas/TokenRef"
+            to_token:
+              $ref: "#/components/schemas/TokenRef"
+            error:
+              type: string
+
+    MultiHopPath:
+      type: object
+      required: [index, hops, feasible]
+      properties:
+        index:
+          type: integer
+        intermediate_tokens:
+          type: array
+          items:
+            $ref: "#/components/schemas/TokenRef"
+        hops:
+          type: array
+          items:
+            $ref: "#/components/schemas/MultiHopHop"
+        feasible:
+          type: boolean
+        amount_out:
+          type: string
+        amount_out_usd:
+          type: string
+        total_eta_seconds:
+          type: integer
+        improvement_amount_out:
+          type: string
+        improvement_percent:
+          type: string
+        risk:
+          $ref: "#/components/schemas/RiskAssessment"
+        error:
+          type: string
+
+    MultiHopPlan:
+      type: object
+      required: [amount_in, strategy, max_hops, atomic, recommended, paths]
+      properties:
+        amount_in:
+          type: string
+        strategy:
+          type: string
+        max_hops:
+          type: integer
+          description: Maximum number of swap legs allowed (2 in automatic mode, up to 3 with an explicit via list).
+        atomic:
+          type: boolean
+          description: Always false for multi-hop plans; every hop is a separate swap.
+        recommended:
+          type: string
+          enum: [multihop, direct, none]
+        reason:
+          type: string
+        direct:
+          $ref: "#/components/schemas/SplitQuoteSummary"
+        paths:
+          type: array
+          items:
+            $ref: "#/components/schemas/MultiHopPath"
+        best_path_index:
+          type: integer
+          description: Value of paths[].index for the best feasible path.
+        improvement_amount_out:
+          type: string
+        improvement_percent:
+          type: string
+        warnings:
+          type: array
+          items:
+            type: string
+
+    MultiHopQuoteResponse:
+      type: object
+      required: [from_chain_id, to_chain_id, from_token, to_token, side, plan]
+      properties:
+        request_id:
+          type: string
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          $ref: "#/components/schemas/TokenRef"
+        to_token:
+          $ref: "#/components/schemas/TokenRef"
+        side:
+          $ref: "#/components/schemas/QuoteSide"
+        plan:
+          $ref: "#/components/schemas/MultiHopPlan"
+
+    DirectSwapQuoteRequest:
+      type: object
+      required: [from_chain_id, from_token, to_token, amount]
+      properties:
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+          description: Defaults to from_chain_id when omitted.
+        from_token:
+          type: string
+        to_token:
+          type: string
+        amount:
+          type: string
+        recipient:
+          type: string
+        refund_to:
+          type: string
+
+    DirectSwapOrderRequest:
+      allOf:
+        - $ref: "#/components/schemas/DirectSwapQuoteRequest"
+        - type: object
+          required: [recipient]
+          properties:
+            recipient:
+              type: string
+            provider:
+              type: string
+              description: Optional provider name; defaults to the best direct quote.
+
+    DirectSwapQuote:
+      type: object
+      required: [provider, provider_type, executable, from_chain_id, to_chain_id, from_token, to_token, amount_in, amount_out, custodial]
+      properties:
+        provider:
+          type: string
+        provider_type:
+          type: string
+          enum: [direct]
+        quote_id:
+          type: string
+        executable:
+          type: boolean
+        fixed:
+          type: boolean
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          $ref: "#/components/schemas/TokenRef"
+        to_token:
+          $ref: "#/components/schemas/TokenRef"
+        amount_in:
+          type: string
+        amount_out:
+          type: string
+        amount_out_usd:
+          type: string
+        rate:
+          type: string
+        min_amount:
+          type: string
+        max_amount:
+          type: string
+        eta_seconds:
+          type: integer
+        expires_at:
+          type: string
+          format: date-time
+        kyc_rating:
+          type: string
+        kyc_required:
+          type: boolean
+        custodial:
+          type: boolean
+          description: Always true for direct transfer quotes.
+        refund_policy:
+          type: string
+        terms_url:
+          type: string
+        risk:
+          $ref: "#/components/schemas/RiskAssessment"
+        warnings:
+          type: array
+          items:
+            type: string
+
+    DirectSwapQuotesResponse:
+      type: object
+      required: [from_chain_id, to_chain_id, from_token, to_token, amount, quotes, disclosures]
+      properties:
+        request_id:
+          type: string
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          $ref: "#/components/schemas/TokenRef"
+        to_token:
+          $ref: "#/components/schemas/TokenRef"
+        amount:
+          type: string
+        quotes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DirectSwapQuote"
+        best_provider:
+          type: string
+        disclosures:
+          type: array
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            type: string
+
+    DirectDepositInstructions:
+      type: object
+      required: [address, amount]
+      properties:
+        address:
+          type: string
+        memo:
+          type: string
+        memo_required:
+          type: boolean
+        amount:
+          type: string
+        asset:
+          type: string
+        network:
+          type: string
+
+    DirectSwapOrder:
+      type: object
+      required: [id, provider, status, from_chain_id, to_chain_id, from_token, to_token, amount_in, amount_out, recipient, deposit, custodial, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        provider:
+          type: string
+        provider_order_id:
+          type: string
+        status:
+          type: string
+          enum: [awaiting_deposit, confirming, processing, sending, completed, failed, expired, refunded]
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          $ref: "#/components/schemas/TokenRef"
+        to_token:
+          $ref: "#/components/schemas/TokenRef"
+        amount_in:
+          type: string
+        amount_out:
+          type: string
+        amount_out_usd:
+          type: string
+        rate:
+          type: string
+        recipient:
+          type: string
+        refund_to:
+          type: string
+        deposit:
+          $ref: "#/components/schemas/DirectDepositInstructions"
+        eta_seconds:
+          type: integer
+        kyc_rating:
+          type: string
+        kyc_required:
+          type: boolean
+        custodial:
+          type: boolean
+        refund_policy:
+          type: string
+        terms_url:
+          type: string
+        payout_tx_hash:
+          type: string
+        refund_tx_hash:
+          type: string
+        failure_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        last_checked_at:
+          type: string
+          format: date-time
+        last_error:
+          type: string
+
+    DirectSwapOrderResponse:
+      type: object
+      required: [order, disclosures]
+      properties:
+        request_id:
+          type: string
+        order:
+          $ref: "#/components/schemas/DirectSwapOrder"
+        disclosures:
+          type: array
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            type: string
+
+    DirectProviderInfo:
+      type: object
+      required: [name, status, custodial, direct_transfer]
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          enum: [active, disabled]
+        custodial:
+          type: boolean
+        direct_transfer:
+          type: boolean
+
+    DirectProvidersResponse:
+      type: object
+      required: [providers, disclosures]
+      properties:
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/DirectProviderInfo"
+        disclosures:
+          type: array
+          items:
+            type: string
 
     QuoteObservation:
       type: object
@@ -1127,6 +2004,8 @@ components:
           type: string
         side:
           $ref: "#/components/schemas/QuoteSide"
+        strategy:
+          type: string
         best_provider:
           type: string
         best_amount_out:
@@ -1202,6 +2081,178 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProviderQuoteStats"
+
+    AlertConditions:
+      type: object
+      properties:
+        min_amount_out:
+          type: string
+          description: Minimum received amount in the destination token.
+        min_rate:
+          type: string
+          description: Minimum output-per-input exchange rate.
+        max_fee_usd:
+          type: string
+          description: Maximum estimated total fee in USD.
+        max_eta_seconds:
+          type: integer
+          minimum: 1
+          description: Maximum estimated arrival time in seconds.
+
+    CreatePriceAlertRequest:
+      type: object
+      required: [from_chain_id, from_token, to_token, amount, conditions]
+      properties:
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          type: string
+        to_token:
+          type: string
+        amount:
+          type: string
+        strategy:
+          type: string
+          enum: [best_output, fastest, lowest_risk, fewest_steps, fixed_rate]
+        conditions:
+          $ref: "#/components/schemas/AlertConditions"
+
+    AlertQuoteSnapshot:
+      type: object
+      required: [provider, amount_out, rate, observed_at]
+      properties:
+        provider:
+          type: string
+        quote_id:
+          type: string
+        amount_out:
+          type: string
+        amount_out_usd:
+          type: string
+        rate:
+          type: string
+        fee_usd:
+          type: string
+        eta_seconds:
+          type: integer
+        risk_level:
+          type: string
+        observed_at:
+          type: string
+          format: date-time
+
+    AlertNotification:
+      type: object
+      required: [triggered_at, message]
+      properties:
+        triggered_at:
+          type: string
+          format: date-time
+        message:
+          type: string
+        quote:
+          $ref: "#/components/schemas/AlertQuoteSnapshot"
+
+    PriceAlert:
+      type: object
+      required:
+        - id
+        - created_at
+        - updated_at
+        - from_chain_id
+        - to_chain_id
+        - from_token
+        - to_token
+        - amount
+        - conditions
+        - status
+      properties:
+        id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          $ref: "#/components/schemas/TokenRef"
+        to_token:
+          $ref: "#/components/schemas/TokenRef"
+        amount:
+          type: string
+        strategy:
+          type: string
+        conditions:
+          $ref: "#/components/schemas/AlertConditions"
+        status:
+          type: string
+          enum: [active, triggered]
+        triggered_at:
+          type: string
+          format: date-time
+        last_checked_at:
+          type: string
+          format: date-time
+        last_error:
+          type: string
+        last_quote:
+          $ref: "#/components/schemas/AlertQuoteSnapshot"
+        notifications:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlertNotification"
+
+    PriceAlertResponse:
+      type: object
+      required: [alert]
+      properties:
+        alert:
+          $ref: "#/components/schemas/PriceAlert"
+
+    AlertListResponse:
+      type: object
+      required: [alerts]
+      properties:
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PriceAlert"
+
+    AlertIDsRequest:
+      type: object
+      properties:
+        id:
+          type: string
+        ids:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+
+    AlertCheckResponse:
+      type: object
+      required: [alerts, checked]
+      properties:
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PriceAlert"
+        checked:
+          type: integer
+
+    AlertRearmRequest:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
 
     SolanaInstructionKey:
       type: object
@@ -1583,6 +2634,11 @@ components:
           type: array
           items:
             type: string
+        blocked_providers:
+          type: array
+          items:
+            type: string
+          description: Providers disabled by SWAP_PROVIDER_BLOCKLIST.
         jupiter_fee_bps:
           type: integer
         jupiter_fee_account_configured:
@@ -1660,6 +2716,149 @@ components:
           type: array
           items:
             type: string
+
+    ProviderScoreDimension:
+      type: object
+      required: [key, label, weight, rated, samples]
+      properties:
+        key:
+          type: string
+          enum:
+            - transaction_success
+            - safety
+            - output_accuracy
+            - exception_handling
+            - arrival_speed
+            - api_stability
+        label:
+          type: string
+        weight:
+          type: number
+        score:
+          type: number
+        rated:
+          type: boolean
+        samples:
+          type: integer
+        detail:
+          type: string
+
+    ProviderScore:
+      type: object
+      required:
+        - provider
+        - status
+        - rating
+        - rated
+        - coverage_percent
+        - quote_samples
+        - tracked_swaps
+        - completed_swaps
+        - failed_swaps
+        - dimensions
+        - evaluated_at
+      properties:
+        provider:
+          type: string
+        kind:
+          type: string
+          enum: [crosschain, same_chain]
+        status:
+          type: string
+          enum: [active, disabled]
+        rating:
+          type: string
+          description: Letter grade A-E, unrated, or disabled.
+        rated:
+          type: boolean
+        score:
+          type: number
+          description: Weighted 0-100 score; omitted unless rated.
+        coverage_percent:
+          type: number
+          description: Percentage of dimension weight backed by enough real samples.
+        quote_samples:
+          type: integer
+        tracked_swaps:
+          type: integer
+        completed_swaps:
+          type: integer
+        failed_swaps:
+          type: integer
+        dimensions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderScoreDimension"
+        reason:
+          type: string
+        evaluated_at:
+          type: string
+          format: date-time
+
+    ProviderScoreWeights:
+      type: object
+      required:
+        - transaction_success
+        - safety
+        - output_accuracy
+        - exception_handling
+        - arrival_speed
+        - api_stability
+      properties:
+        transaction_success:
+          type: number
+        safety:
+          type: number
+        output_accuracy:
+          type: number
+        exception_handling:
+          type: number
+        arrival_speed:
+          type: number
+        api_stability:
+          type: number
+
+    ProviderScoreMinimums:
+      type: object
+      required:
+        - transaction_success
+        - safety
+        - output_accuracy
+        - exception_handling
+        - arrival_speed
+        - api_stability
+        - rated_coverage_percent
+      properties:
+        transaction_success:
+          type: integer
+        safety:
+          type: integer
+        output_accuracy:
+          type: integer
+        exception_handling:
+          type: integer
+        arrival_speed:
+          type: integer
+        api_stability:
+          type: integer
+        rated_coverage_percent:
+          type: number
+
+    ProviderScoreResponse:
+      type: object
+      required: [providers, weights, minimum_samples, generated_at]
+      properties:
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderScore"
+        weights:
+          $ref: "#/components/schemas/ProviderScoreWeights"
+        minimum_samples:
+          $ref: "#/components/schemas/ProviderScoreMinimums"
+        generated_at:
+          type: string
+          format: date-time
 
     APIKeyInfo:
       type: object

@@ -1,16 +1,73 @@
 import type { MetadataRoute } from "next";
+import { BRIDGE_ROUTES, bridgeRouteHref } from "@/lib/bridgeRoutes";
+import { SWAP_PAIRS, swapPairHref } from "@/lib/swapPairs";
 
 const siteUrl = (
   process.env.NEXT_PUBLIC_SITE_URL?.trim() || "http://localhost:3000"
 ).replace(/\/$/, "");
 
 export default function sitemap(): MetadataRoute.Sitemap {
+  const lastModified = new Date();
   return [
     {
       url: `${siteUrl}/`,
-      lastModified: new Date(),
+      lastModified,
       changeFrequency: "hourly",
       priority: 1,
+    },
+    {
+      url: `${siteUrl}/swap`,
+      lastModified,
+      changeFrequency: "daily",
+      priority: 0.8,
+    },
+    {
+      url: `${siteUrl}/direct`,
+      lastModified,
+      changeFrequency: "daily",
+      priority: 0.8,
+    },
+    ...SWAP_PAIRS.map((pair) => ({
+      url: `${siteUrl}${swapPairHref(pair.slug)}`,
+      lastModified,
+      changeFrequency: "hourly" as const,
+      priority: 0.8,
+    })),
+    {
+      url: `${siteUrl}/bridge`,
+      lastModified,
+      changeFrequency: "daily",
+      priority: 0.8,
+    },
+    ...BRIDGE_ROUTES.map((route) => ({
+      url: `${siteUrl}${bridgeRouteHref(route.slug)}`,
+      lastModified,
+      changeFrequency: "hourly" as const,
+      priority: 0.8,
+    })),
+    {
+      url: `${siteUrl}/compare`,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.7,
+    },
+    {
+      url: `${siteUrl}/providers`,
+      lastModified,
+      changeFrequency: "daily",
+      priority: 0.7,
+    },
+    {
+      url: `${siteUrl}/rates`,
+      lastModified,
+      changeFrequency: "hourly",
+      priority: 0.7,
+    },
+    {
+      url: `${siteUrl}/developers`,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.6,
     },
   ];
 }

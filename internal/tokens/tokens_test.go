@@ -47,6 +47,14 @@ func TestFindNativeTokens(t *testing.T) {
 	if !ok || !tok.IsNative() || tok.Decimals != 18 {
 		t.Fatalf("BSC BNB = (%+v, %v)", tok, ok)
 	}
+	tok, ok = Find("tron", "TRX")
+	if !ok || !tok.IsNative() || tok.Decimals != 6 {
+		t.Fatalf("Tron TRX = (%+v, %v)", tok, ok)
+	}
+	tok, ok = Find("tron:728126428", "USDT")
+	if !ok || tok.Address != "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t" || tok.Decimals != 6 {
+		t.Fatalf("Tron USDT = (%+v, %v)", tok, ok)
+	}
 }
 
 func TestFindRejectsUnknown(t *testing.T) {
@@ -73,7 +81,9 @@ func TestRegistryIntegrity(t *testing.T) {
 		if tok.Decimals < 0 || tok.Decimals > 36 {
 			t.Errorf("token %s on %s has suspicious decimals %d", tok.Symbol, tok.ChainID, tok.Decimals)
 		}
-		if !tok.IsNative() && !strings.HasPrefix(tok.Address, "0x") && tok.ChainID != "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" {
+		if !tok.IsNative() && !strings.HasPrefix(tok.Address, "0x") &&
+			tok.ChainID != "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" &&
+			!(tok.ChainID == "tron:728126428" && strings.HasPrefix(tok.Address, "T")) {
 			t.Errorf("token %s on %s has unexpected address %q", tok.Symbol, tok.ChainID, tok.Address)
 		}
 		key := tok.ChainID + "|" + strings.ToLower(tok.Symbol)

@@ -57,6 +57,7 @@ async function EmbedContent({
       toToken={clipped(params.to_token, 96)}
       amount={clipped(params.amount, 64)}
       recipient={clipped(params.recipient, 128)}
+      strategy={clipped(params.strategy, 32)}
       title={titleValue(params.title)}
       brandName={clipped(params.brand_name, 40)}
       brandLogo={sanitizeBrandLogo(first(params.brand_logo))}

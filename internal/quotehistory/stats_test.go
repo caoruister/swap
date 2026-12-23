@@ -159,3 +159,27 @@ func TestStatsExcludesNonExecutableAndHonorsFilter(t *testing.T) {
 		t.Fatalf("empty stats = %+v", empty)
 	}
 }
+
+func TestStatsCountsRiskyExecutableQuotes(t *testing.T) {
+	store, err := NewStore(Options{})
+	if err != nil {
+		t.Fatalf("new store: %v", err)
+	}
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	snapshot := pairSnapshot(base,
+		Observation{Provider: "lifi", Executable: true, AmountOut: "100", RiskLevel: "low"},
+		Observation{Provider: "lifi", Executable: true, AmountOut: "99", RiskLevel: "high"},
+		Observation{Provider: "lifi", Executable: false, AmountOut: "90", RiskLevel: "high"},
+	)
+	if err := store.Record(snapshot); err != nil {
+		t.Fatalf("record: %v", err)
+	}
+	stats := store.Stats(Filter{})
+	if len(stats.Providers) != 1 {
+		t.Fatalf("providers = %+v", stats.Providers)
+	}
+	lifi := stats.Providers[0]
+	if lifi.Quotes != 2 || lifi.RiskyQuotes != 1 {
+		t.Fatalf("quotes=%d risky=%d want 2/1", lifi.Quotes, lifi.RiskyQuotes)
+	}
+}

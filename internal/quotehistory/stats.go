@@ -26,6 +26,7 @@ type ProviderStats struct {
 	Provider         string    `json:"provider"`
 	Observations     int       `json:"observations"`
 	Quotes           int       `json:"quotes"`
+	RiskyQuotes      int       `json:"risky_quotes,omitempty"`
 	Wins             int       `json:"wins"`
 	WinRate          string    `json:"win_rate"`
 	BestAmountOut    string    `json:"best_amount_out,omitempty"`
@@ -45,6 +46,7 @@ type providerAccumulator struct {
 	provider     string
 	observations int
 	quotes       int
+	risky        int
 	wins         int
 	sumAmount    *big.Rat
 	bestAmount   *big.Rat
@@ -118,6 +120,9 @@ func (s *Store) Stats(filter Filter) Stats {
 				continue
 			}
 			acc.quotes++
+			if isRiskyObservation(obs) {
+				acc.risky++
+			}
 			acc.sumAmount.Add(acc.sumAmount, amount)
 			if acc.bestAmount == nil || amount.Cmp(acc.bestAmount) > 0 {
 				acc.bestAmount = new(big.Rat).Set(amount)
@@ -196,6 +201,7 @@ func (s *Store) Stats(filter Filter) Stats {
 			Provider:     acc.provider,
 			Observations: acc.observations,
 			Quotes:       acc.quotes,
+			RiskyQuotes:  acc.risky,
 			Wins:         acc.wins,
 			WinRate:      formatRat(ratioPercent(acc.wins, samples), 2),
 			LastQuotedAt: acc.lastQuotedAt,
@@ -232,6 +238,11 @@ func (s *Store) Stats(filter Filter) Stats {
 		out.Summary.BestProvider = ranked[0].stats.Provider
 	}
 	return out
+}
+
+func isRiskyObservation(obs Observation) bool {
+	level := strings.ToLower(strings.TrimSpace(obs.RiskLevel))
+	return level == "medium" || level == "high"
 }
 
 func providerKey(name string) string {

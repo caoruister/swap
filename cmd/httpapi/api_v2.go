@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"sort"
 	"strings"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 	"github.com/lfaoro/swap/internal/models"
 	"github.com/lfaoro/swap/internal/pricing"
 	"github.com/lfaoro/swap/internal/risk"
+	"github.com/lfaoro/swap/internal/routing"
 	"github.com/lfaoro/swap/internal/tokens"
 )
 
@@ -142,6 +142,12 @@ func quotesV2Handler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	feeOverrideIgnored := applyIntegratorFeePolicy(&req)
+	strategy, ok := routing.Parse(req.Strategy)
+	if !ok {
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("unsupported strategy %q; use best_output, fastest, lowest_risk, fewest_steps or fixed_rate", req.Strategy))
+		return
+	}
+	req.Strategy = string(strategy)
 
 	amount, err := pricing.ValidatePositive(req.Amount)
 	if err != nil {
@@ -171,6 +177,7 @@ func quotesV2Handler(w http.ResponseWriter, r *http.Request) {
 		ToToken:     tokenRef(toToken),
 		Side:        side,
 		Quotes:      []models.Quote{},
+		Strategy:    strategy.String(),
 	}
 	if feeOverrideIgnored {
 		resp.Warnings = append(resp.Warnings, integratorFeeOverrideWarning)
@@ -235,7 +242,9 @@ func handleSameChainQuotes(ctx context.Context, w http.ResponseWriter, req model
 		model.Risk = risk.EvaluateQuote(model, req)
 		converted = append(converted, model)
 	}
-	sortModelQuotes(converted)
+	converted, blockedWarnings := filterBlockedQuotes(converted)
+	warnings = append(warnings, blockedWarnings...)
+	converted = applyRoutingStrategy(converted, req, &resp)
 	resp.Quotes = converted
 	quoteCacheStore.Store(resp.Quotes)
 	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
@@ -263,10 +272,12 @@ func handleSolanaSameChainQuotes(ctx context.Context, w http.ResponseWriter, req
 		})
 		return
 	}
+	quotes, blockedWarnings := filterBlockedQuotes(quotes)
+	warnings = append(warnings, blockedWarnings...)
 	for i := range quotes {
 		quotes[i].Risk = risk.EvaluateQuote(quotes[i], req)
 	}
-	sortModelQuotes(quotes)
+	quotes = applyRoutingStrategy(quotes, req, &resp)
 	resp.Quotes = quotes
 	if resp.Quotes == nil {
 		resp.Quotes = []models.Quote{}
@@ -295,10 +306,12 @@ func handleCrossChainQuotes(ctx context.Context, w http.ResponseWriter, req mode
 		})
 		return
 	}
+	quotes, blockedWarnings := filterBlockedQuotes(quotes)
+	warnings = append(warnings, blockedWarnings...)
 	for i := range quotes {
 		quotes[i].Risk = risk.EvaluateQuote(quotes[i], req)
 	}
-	sortModelQuotes(quotes)
+	quotes = applyRoutingStrategy(quotes, req, &resp)
 	resp.Quotes = quotes
 	if resp.Quotes == nil {
 		resp.Quotes = []models.Quote{}
@@ -464,16 +477,23 @@ func legacyBaseUnits(raw, normalized string, decimals int) string {
 	return ""
 }
 
-func sortModelQuotes(quotes []models.Quote) {
-	sort.SliceStable(quotes, func(i, j int) bool {
-		if quotes[i].Executable != quotes[j].Executable {
-			return quotes[i].Executable
-		}
-		if cmp, err := pricing.Compare(quotes[i].AmountOut, quotes[j].AmountOut); err == nil && cmp != 0 {
-			return cmp > 0
-		}
-		return quotes[i].ETA < quotes[j].ETA
-	})
+// applyRoutingStrategy ranks quotes according to the requested strategy and
+// records the effective strategy and recommendation reason on the response.
+func applyRoutingStrategy(quotes []models.Quote, req models.QuoteRequest, resp *models.QuoteResponse) []models.Quote {
+	strategy, ok := routing.Parse(req.Strategy)
+	if !ok {
+		strategy = routing.BestOutput
+	}
+	var scores map[string]float64
+	if strategy == routing.LowestRisk {
+		scores = currentProviderScoreMap()
+	}
+	reason := routing.Sort(quotes, strategy, scores)
+	if resp != nil {
+		resp.Strategy = strategy.String()
+		resp.StrategyReason = reason
+	}
+	return quotes
 }
 
 func bestExecutableQuoteID(quotes []models.Quote) string {

@@ -35,6 +35,9 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 DEFAULT_ROUTES=(
   "bitcoin|BTC|eip155:1|USDT|0.1"
   "eip155:1|ETH|bitcoin|BTC|1"
+  "tron|USDT|bitcoin|BTC|100"
+  "tron|USDT|eip155:1|USDT|100"
+  "bitcoin|BTC|tron|USDT|0.1"
   "solana|SOL|eip155:1|USDC|10"
   "eip155:1|USDC|solana|USDC|1000"
   "eip155:1|ETH|eip155:42161|USDC|0.5"

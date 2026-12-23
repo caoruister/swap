@@ -10,6 +10,7 @@ const (
 	avalancheChainID = "eip155:43114"
 	solanaChainID    = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 	bitcoinChainID   = "bip122:000000000019d6689c085ae165831e93"
+	tronChainID      = "tron:728126428"
 )
 
 func tok(chainID, address, symbol, name string, decimals int, coingeckoID string, tags ...string) Token {
@@ -107,4 +108,8 @@ var registry = []Token{
 
 	// Bitcoin
 	tok(bitcoinChainID, NativeAddress, "BTC", "Bitcoin", 8, "bitcoin"),
+
+	// Tron
+	tok(tronChainID, NativeAddress, "TRX", "TRON", 6, "tron"),
+	tok(tronChainID, "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t", "USDT", "Tether USD (TRC20)", 6, "tether"),
 }

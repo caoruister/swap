@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"net/http"
 	"strings"
 	"time"
@@ -250,6 +253,8 @@ func validAddressForFamily(family chains.Family, address string) bool {
 		return isLikelySolanaAddress(address)
 	case chains.FamilyBitcoin:
 		return len(address) >= 14 && len(address) <= 90
+	case chains.FamilyTron:
+		return isValidTronAddress(address)
 	default:
 		return true
 	}
@@ -267,4 +272,43 @@ func isLikelySolanaAddress(address string) bool {
 		}
 	}
 	return true
+}
+
+// isValidTronAddress validates a Base58Check Tron address (0x41 + 20-byte
+// payload + 4-byte double-SHA256 checksum, 34 base58 characters, leading "T").
+func isValidTronAddress(address string) bool {
+	address = strings.TrimSpace(address)
+	if len(address) != 34 || !strings.HasPrefix(address, "T") {
+		return false
+	}
+	decoded, ok := base58Decode(address)
+	if !ok || len(decoded) != 25 || decoded[0] != 0x41 {
+		return false
+	}
+	payload := decoded[:21]
+	checksum := decoded[21:]
+	sum1 := sha256.Sum256(payload)
+	sum2 := sha256.Sum256(sum1[:])
+	return bytes.Equal(checksum, sum2[:4])
+}
+
+func base58Decode(value string) ([]byte, bool) {
+	const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+	n := new(big.Int)
+	for _, r := range value {
+		index := strings.IndexRune(alphabet, r)
+		if index < 0 {
+			return nil, false
+		}
+		n.Mul(n, big.NewInt(58))
+		n.Add(n, big.NewInt(int64(index)))
+	}
+	decoded := n.Bytes()
+	leading := 0
+	for leading < len(value) && value[leading] == '1' {
+		leading++
+	}
+	out := make([]byte, leading+len(decoded))
+	copy(out[leading:], decoded)
+	return out, true
 }

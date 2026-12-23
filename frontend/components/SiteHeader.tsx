@@ -98,7 +98,20 @@ export default function SiteHeader() {
         </span>
       </Link>
 
-      <div ref={menuRef} className="relative">
+      <div className="flex items-center gap-2">
+        <Link
+          href="/swap"
+          className="hidden rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:text-white sm:inline-flex"
+        >
+          Routes
+        </Link>
+        <Link
+          href="/direct"
+          className="hidden rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:text-white sm:inline-flex"
+        >
+          Direct swap
+        </Link>
+        <div ref={menuRef} className="relative">
         <button
           type="button"
           aria-expanded={panelOpen}
@@ -319,6 +332,7 @@ export default function SiteHeader() {
             ) : null}
           </div>
         ) : null}
+        </div>
       </div>
     </header>
   );

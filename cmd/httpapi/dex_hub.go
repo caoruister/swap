@@ -40,6 +40,10 @@ func newJupiterProviderFromEnv() *jupiter.Provider {
 			return nil
 		}
 	}
+	if isProviderBlocked("jupiter") {
+		log.Printf("same-chain DEX provider jupiter is blocklisted; skipping")
+		return nil
+	}
 	log.Printf("using same-chain DEX provider: jupiter")
 	return jupiter.New(jupiter.ConfigFromEnv())
 }
