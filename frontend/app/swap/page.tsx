@@ -7,13 +7,13 @@ import { SWAP_PAIRS, swapPairHref } from "@/lib/swapPairs";
 export const metadata: Metadata = {
   title: "Crypto Swap Routes",
   description:
-    "Compare crypto swap routes across Bitcoin, Ethereum, Tron, Solana and Base. See live quotes, fees, ETA and risk before you swap.",
+    "Compare crypto swap routes across Bitcoin, Ethereum, Tron, Solana, Base, Litecoin and TON. See live quotes, fees, ETA and risk before you swap.",
   alternates: { canonical: "/swap" },
   openGraph: {
     type: "website",
     title: "Crypto Swap Routes",
     description:
-      "Compare crypto swap routes across Bitcoin, Ethereum, Tron, Solana and Base.",
+      "Compare crypto swap routes across Bitcoin, Ethereum, Tron, Solana, Base, Litecoin and TON.",
     url: "/swap",
   },
 };

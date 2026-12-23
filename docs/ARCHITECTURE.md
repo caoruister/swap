@@ -45,7 +45,7 @@ cmd/httpapi/                 HTTP API (package main)
   api_v2_test.go             handler tests for the unified API
 
 internal/
-  chains/                    canonical chain registry (EVM, Solana, Bitcoin, Tron)
+  chains/                    canonical chain registry (EVM, Solana, Bitcoin, Tron, Litecoin, TON)
   tokens/                    curated token registry per chain
   models/                    unified QuoteRequest / Quote / QuoteResponse
   pricing/                   exact big.Int decimal <-> base-unit helpers

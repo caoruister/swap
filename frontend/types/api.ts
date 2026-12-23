@@ -1,4 +1,4 @@
-export type ChainFamily = "evm" | "solana" | "bitcoin" | "tron";
+export type ChainFamily = "evm" | "solana" | "bitcoin" | "tron" | "litecoin" | "ton";
 
 export interface Chain {
   id: string;

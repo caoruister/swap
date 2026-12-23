@@ -43,6 +43,10 @@ func TestResolveAliases(t *testing.T) {
 		{"trx", "tron:728126428"},
 		{"728126428", "tron:728126428"},
 		{"tron:0x2b6653dc", "tron:728126428"},
+		{"ltc", "litecoin:mainnet"},
+		{"Litecoin", "litecoin:mainnet"},
+		{"ton", "ton:-239"},
+		{"Toncoin", "ton:-239"},
 	}
 	for _, tc := range cases {
 		c, ok := Resolve(tc.in)
@@ -89,14 +93,22 @@ func TestLegacyNetworkName(t *testing.T) {
 	if c.Family != FamilyTron || c.EVMChainID != "" || c.NativeSymbol != "TRX" || c.NativeDecimals != 6 {
 		t.Errorf("tron chain = %+v", c)
 	}
+	ltc, ok := ByID("litecoin:mainnet")
+	if !ok || ltc.Family != FamilyLitecoin || ltc.NativeSymbol != "LTC" || ltc.NativeDecimals != 8 || ltc.ShortName != "litecoin" {
+		t.Errorf("litecoin chain = (%+v, %v)", ltc, ok)
+	}
+	ton, ok := ByID("ton:-239")
+	if !ok || ton.Family != FamilyTon || ton.NativeSymbol != "TON" || ton.NativeDecimals != 9 || ton.ShortName != "ton" {
+		t.Errorf("ton chain = (%+v, %v)", ton, ok)
+	}
 }
 
 func TestIsEVM(t *testing.T) {
 	if !IsEVM("base") {
 		t.Error("base should be EVM")
 	}
-	if IsEVM("solana") || IsEVM("bitcoin") || IsEVM("tron") {
-		t.Error("solana/bitcoin/tron should not be EVM")
+	if IsEVM("solana") || IsEVM("bitcoin") || IsEVM("tron") || IsEVM("litecoin") || IsEVM("ton") {
+		t.Error("solana/bitcoin/tron/litecoin/ton should not be EVM")
 	}
 	if IsEVM("nope") {
 		t.Error("unknown chain should not be EVM")

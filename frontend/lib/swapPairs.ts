@@ -292,6 +292,52 @@ export const SWAP_PAIRS: ReadonlyArray<SwapPair> = [
     ],
     related: ["btc-to-usdt", "btc-to-eth", "sol-to-eth"],
   },
+  {
+    slug: "btc-to-ltc",
+    fromChain: "bitcoin",
+    fromToken: "BTC",
+    toChain: "litecoin",
+    toToken: "LTC",
+    fromLabel: "BTC",
+    toLabel: "LTC",
+    fromChainName: "Bitcoin",
+    toChainName: "Litecoin",
+    defaultAmount: "0.1",
+    summary:
+      "Compare Bitcoin to Litecoin conversion routes, including direct transfer providers that accept BTC and deliver LTC to your Litecoin address without connecting a wallet.",
+    networkNotes: [
+      "Bitcoin and Litecoin use different address formats: Bitcoin addresses start with 1, 3 or bc1, while Litecoin addresses start with L, M, 3 or ltc1.",
+      "Litecoin produces blocks faster than Bitcoin, but providers often wait for multiple confirmations before settling.",
+    ],
+    routeNotes: [
+      "Wallet-signed cross-chain aggregators may not cover BTC to LTC; compare live routes and use the direct swap option when a provider supports this pair.",
+      "Direct transfer orders are custodial while in progress; review the provider refund policy and exact deposit amount before sending funds.",
+    ],
+    related: ["ltc-to-btc", "btc-to-usdt", "btc-to-eth"],
+  },
+  {
+    slug: "ltc-to-btc",
+    fromChain: "litecoin",
+    fromToken: "LTC",
+    toChain: "bitcoin",
+    toToken: "BTC",
+    fromLabel: "LTC",
+    toLabel: "BTC",
+    fromChainName: "Litecoin",
+    toChainName: "Bitcoin",
+    defaultAmount: "10",
+    summary:
+      "Swap Litecoin to native Bitcoin and compare available routes, or use a direct transfer provider when wallet signing is not practical.",
+    networkNotes: [
+      "Litecoin addresses use L, M or 3 base58 prefixes or ltc1 bech32 prefixes; verify the source address before creating an order.",
+      "Bitcoin destination addresses start with 1, 3 or bc1 and usually require multiple confirmations for final settlement.",
+    ],
+    routeNotes: [
+      "Compare direct transfer provider output, limits and refund terms; direct orders are non-atomic and custodial while in progress.",
+      "Wallet-signed routing for LTC to BTC depends on configured cross-chain providers; use the direct swap link when no wallet route is available.",
+    ],
+    related: ["btc-to-ltc", "usdt-to-btc", "btc-to-usdt"],
+  },
 ];
 
 const PAIR_BY_SLUG = new Map(SWAP_PAIRS.map((pair) => [pair.slug, pair]));

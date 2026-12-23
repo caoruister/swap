@@ -291,3 +291,19 @@ func TestMultiplyDecimalStrings(t *testing.T) {
 		}
 	}
 }
+
+func TestSideShiftAssetMapping(t *testing.T) {
+	cases := []struct {
+		chainID, address, symbol string
+		wantCoin, wantNetwork    string
+	}{
+		{"litecoin:mainnet", "native", "LTC", "ltc", "litecoin"},
+		{"ton:-239", "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs", "USDT", "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs", "ton"},
+	}
+	for _, tc := range cases {
+		coin, network, err := sideShiftAsset(tc.chainID, tc.address, tc.symbol)
+		if err != nil || coin != tc.wantCoin || network != tc.wantNetwork {
+			t.Errorf("sideShiftAsset(%q, %q, %q) = (%q, %q, %v)", tc.chainID, tc.address, tc.symbol, coin, network, err)
+		}
+	}
+}

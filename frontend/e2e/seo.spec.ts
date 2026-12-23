@@ -29,6 +29,13 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   });
   await expect(page.getByRole("link", { name: "Compare live" }).first()).toBeVisible();
 
+  const ltcPage = await page.goto("/swap/btc-to-ltc");
+  expect(ltcPage?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "Swap BTC to LTC", level: 1, exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open direct swap" })).toBeVisible();
+
   await page.goto("/compare");
   await expect(page.getByRole("heading", { name: "Compare. Route. Swap." })).toBeVisible();
   await expect(page.getByRole("link", { name: "Provider ratings" })).toBeVisible();
@@ -48,6 +55,7 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   const sitemap = await request.get("/sitemap.xml");
   expect(sitemap.status()).toBe(200);
   const xml = await sitemap.text();
+  expect(xml).toContain("/swap/btc-to-ltc");
   expect(xml).toContain("/bridge/ethereum-to-solana");
   expect(xml).toContain("/providers");
   expect(xml).toContain("/rates");

@@ -105,7 +105,9 @@ var sideShiftNetworks = map[string]string{
 	"eip155:56":    "bsc",
 	"eip155:43114": "avax",
 	"solana:5eykt4usfv8p8njdtrepy1vzqkqzkvdp": "solana",
-	"tron:728126428": "tron",
+	"tron:728126428":   "tron",
+	"litecoin:mainnet": "litecoin",
+	"ton:-239":         "ton",
 }
 
 func sideShiftAsset(chainID, tokenAddress, symbol string) (coin, network string, err error) {

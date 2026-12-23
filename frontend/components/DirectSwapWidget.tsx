@@ -95,10 +95,14 @@ function recipientPlaceholder(chain?: Chain): string {
   switch (chain?.family) {
     case "bitcoin":
       return "Bitcoin address";
+    case "litecoin":
+      return "L… or ltc1… Litecoin address";
     case "tron":
       return "T… TRON address";
     case "solana":
       return "Solana address";
+    case "ton":
+      return "UQ… or EQ… TON address";
     default:
       return "0x… recipient address";
   }

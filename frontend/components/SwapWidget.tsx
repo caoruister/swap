@@ -324,9 +324,13 @@ export default function SwapWidget({
           : "Solana destination address"
         : toChain?.family === "bitcoin"
           ? "Bitcoin destination address"
-          : toChain?.family === "tron"
-            ? "Tron destination address"
-            : `${toChain?.name ?? "Destination"} address`;
+          : toChain?.family === "litecoin"
+            ? "Litecoin destination address"
+            : toChain?.family === "tron"
+              ? "Tron destination address"
+              : toChain?.family === "ton"
+                ? "TON destination address"
+                : `${toChain?.name ?? "Destination"} address`;
   const recipientPlaceholder =
     toChain?.family === "solana"
       ? recipientAutoFilled
@@ -334,11 +338,15 @@ export default function SwapWidget({
         : "Solana wallet address"
       : toChain?.family === "bitcoin"
         ? "Bitcoin address"
-        : toChain?.family === "tron"
-          ? "T… TRON address"
-          : recipientAutoFilled
-            ? "0x… (optional — defaults to connected wallet)"
-            : "0x… recipient address";
+        : toChain?.family === "litecoin"
+          ? "L… or ltc1… Litecoin address"
+          : toChain?.family === "tron"
+            ? "T… TRON address"
+            : toChain?.family === "ton"
+              ? "UQ… or EQ… TON address"
+              : recipientAutoFilled
+                ? "0x… (optional — defaults to connected wallet)"
+                : "0x… recipient address";
   const showBrandMark = Boolean(brandLogo || brandName);
   const headingText = title || brandName || "";
   const brandMarkName = brandName || title || DEFAULT_BRAND_NAME;

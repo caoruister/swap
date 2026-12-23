@@ -8,7 +8,7 @@ import { DEFAULT_BRAND_NAME } from "@/lib/brand";
 export const metadata: Metadata = {
   title: "Crypto Swap Rates",
   description:
-    "Review recorded crypto swap rates, trend charts, provider spreads and best routes across Bitcoin, Ethereum, Tron, Solana and Base.",
+    "Review recorded crypto swap rates, trend charts, provider spreads and best routes across Bitcoin, Ethereum, Tron, Solana, Base, Litecoin and TON.",
   alternates: { canonical: "/rates" },
   openGraph: {
     type: "website",

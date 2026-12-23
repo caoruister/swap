@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math/big"
@@ -255,9 +256,74 @@ func validAddressForFamily(family chains.Family, address string) bool {
 		return len(address) >= 14 && len(address) <= 90
 	case chains.FamilyTron:
 		return isValidTronAddress(address)
+	case chains.FamilyLitecoin:
+		return isValidLitecoinAddress(address)
+	case chains.FamilyTon:
+		return isValidTonAddress(address)
 	default:
 		return true
 	}
+}
+
+func isValidLitecoinAddress(address string) bool {
+	address = strings.TrimSpace(address)
+	if address == "" {
+		return false
+	}
+	if strings.HasPrefix(strings.ToLower(address), "ltc1") {
+		if len(address) != 43 && len(address) != 63 {
+			return false
+		}
+		for _, r := range address[4:] {
+			if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')) {
+				return false
+			}
+		}
+		return true
+	}
+	if len(address) != 34 || (address[0] != 'L' && address[0] != 'M' && address[0] != '3') {
+		return false
+	}
+	decoded, ok := base58Decode(address)
+	if !ok || len(decoded) != 25 {
+		return false
+	}
+	payload := decoded[:21]
+	checksum := decoded[21:]
+	sum1 := sha256.Sum256(payload)
+	sum2 := sha256.Sum256(sum1[:])
+	return bytes.Equal(checksum, sum2[:4])
+}
+
+func isValidTonAddress(address string) bool {
+	address = strings.TrimSpace(address)
+	if address == "" {
+		return false
+	}
+	if idx := strings.IndexByte(address, ':'); idx > 0 {
+		workchain := address[:idx]
+		if workchain != "0" && workchain != "-1" {
+			return false
+		}
+		raw := address[idx+1:]
+		if len(raw) != 64 {
+			return false
+		}
+		_, err := hex.DecodeString(raw)
+		return err == nil
+	}
+	if len(address) != 48 {
+		return false
+	}
+	for _, r := range address {
+		switch {
+		case r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '_', r == '-':
+			continue
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func isLikelySolanaAddress(address string) bool {

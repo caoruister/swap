@@ -258,6 +258,24 @@ func TestRecipientAddressValidation(t *testing.T) {
 	if validAddressForFamily(chains.FamilyTron, "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0") {
 		t.Error("EVM address accepted as Tron")
 	}
+	if !validAddressForFamily(chains.FamilyLitecoin, "ltc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh") {
+		t.Error("valid Litecoin bech32 address rejected")
+	}
+	if !validAddressForFamily(chains.FamilyLitecoin, "LKKHMBjCU89fyFNgSRprDoD8Jb25N8uWvd") {
+		t.Error("valid Litecoin base58 address rejected")
+	}
+	if validAddressForFamily(chains.FamilyLitecoin, "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh") {
+		t.Error("Bitcoin address accepted as Litecoin")
+	}
+	if !validAddressForFamily(chains.FamilyTon, "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs") {
+		t.Error("valid TON address rejected")
+	}
+	if !validAddressForFamily(chains.FamilyTon, "0:0000000000000000000000000000000000000000000000000000000000000000") {
+		t.Error("valid TON raw address rejected")
+	}
+	if validAddressForFamily(chains.FamilyTon, "not-a-ton-address") {
+		t.Error("invalid TON address accepted")
+	}
 }
 
 func TestSwapBuildHandlerRejectsInvalidTransaction(t *testing.T) {

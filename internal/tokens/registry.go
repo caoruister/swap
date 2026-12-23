@@ -11,6 +11,8 @@ const (
 	solanaChainID    = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 	bitcoinChainID   = "bip122:000000000019d6689c085ae165831e93"
 	tronChainID      = "tron:728126428"
+	litecoinChainID  = "litecoin:mainnet"
+	tonChainID       = "ton:-239"
 )
 
 func tok(chainID, address, symbol, name string, decimals int, coingeckoID string, tags ...string) Token {
@@ -112,4 +114,11 @@ var registry = []Token{
 	// Tron
 	tok(tronChainID, NativeAddress, "TRX", "TRON", 6, "tron"),
 	tok(tronChainID, "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t", "USDT", "Tether USD (TRC20)", 6, "tether"),
+
+	// Litecoin
+	tok(litecoinChainID, NativeAddress, "LTC", "Litecoin", 8, "litecoin"),
+
+	// TON
+	tok(tonChainID, NativeAddress, "TON", "Toncoin", 9, "the-open-network"),
+	tok(tonChainID, "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs", "USDT", "Tether USD (TON)", 6, "tether"),
 }

@@ -7,10 +7,12 @@ import "strings"
 type Family string
 
 const (
-	FamilyEVM     Family = "evm"
-	FamilySolana  Family = "solana"
-	FamilyBitcoin Family = "bitcoin"
-	FamilyTron    Family = "tron"
+	FamilyEVM      Family = "evm"
+	FamilySolana   Family = "solana"
+	FamilyBitcoin  Family = "bitcoin"
+	FamilyTron     Family = "tron"
+	FamilyLitecoin Family = "litecoin"
+	FamilyTon      Family = "ton"
 )
 
 // Chain describes a supported blockchain network.
@@ -52,6 +54,10 @@ func (c Chain) LegacyNetworkName() string {
 		return "Bitcoin"
 	case "tron":
 		return "TRON"
+	case "litecoin":
+		return "Litecoin"
+	case "ton":
+		return "TON"
 	default:
 		return c.Name
 	}
@@ -174,6 +180,28 @@ var registry = []Chain{
 		ExplorerURL:    "https://tronscan.org",
 		Confirmations:  19,
 		Aliases:        []string{"tron", "trx", "trc20", "tron mainnet", "728126428", "tron:0x2b6653dc"},
+	},
+	{
+		ID:             "litecoin:mainnet",
+		Name:           "Litecoin",
+		Family:         FamilyLitecoin,
+		ShortName:      "litecoin",
+		NativeSymbol:   "LTC",
+		NativeDecimals: 8,
+		ExplorerURL:    "https://blockchair.com/litecoin",
+		Confirmations:  6,
+		Aliases:        []string{"litecoin", "ltc"},
+	},
+	{
+		ID:             "ton:-239",
+		Name:           "TON",
+		Family:         FamilyTon,
+		ShortName:      "ton",
+		NativeSymbol:   "TON",
+		NativeDecimals: 9,
+		ExplorerURL:    "https://tonviewer.com",
+		Confirmations:  1,
+		Aliases:        []string{"ton", "toncoin", "the open network", "-239"},
 	},
 }
 

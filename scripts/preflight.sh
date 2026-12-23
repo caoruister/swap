@@ -179,6 +179,10 @@ fetch "/swap/btc-to-usdt"
 expect_status "Swap pair page" 200
 expect_body "Swap pair page heading" "Swap BTC to USDT"
 
+fetch "/swap/btc-to-ltc"
+expect_status "Litecoin swap pair page" 200
+expect_body "Litecoin swap pair heading" "Swap BTC to LTC"
+
 fetch "/bridge"
 expect_status "Bridge routes index" 200
 expect_body "Bridge routes index payload" "Crypto bridge routes"
@@ -239,6 +243,7 @@ fetch "/sitemap.xml"
 expect_status "sitemap.xml" 200
 expect_body "sitemap xml" "<urlset"
 expect_body "sitemap swap routes" "/swap/btc-to-usdt"
+expect_body "sitemap Litecoin routes" "/swap/btc-to-ltc"
 expect_body "sitemap bridge routes" "/bridge/ethereum-to-solana"
 if [[ -n "${EXPECTED_SITE_URL:-}" ]]; then
   expect_body "sitemap site URL" "${EXPECTED_SITE_URL%/}"
