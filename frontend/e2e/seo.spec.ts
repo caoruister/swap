@@ -41,6 +41,7 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   await expect(
     page.getByRole("heading", { name: "Swap USDT to TON", level: 1, exact: true }),
   ).toBeVisible();
+  await expect(page.getByText("Direct transfer available")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open direct swap" })).toBeVisible();
 
   const tonBridge = await page.goto("/bridge/tron-to-ton");
@@ -48,6 +49,7 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   await expect(
     page.getByRole("heading", { name: "Tron to TON bridge", exact: true }),
   ).toBeVisible();
+  await expect(page.getByText("Direct transfer available")).toBeVisible();
 
   await page.goto("/compare");
   await expect(page.getByRole("heading", { name: "Compare. Route. Swap." })).toBeVisible();
@@ -76,4 +78,26 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   expect(xml).toContain("/rates");
   expect(xml).toContain("/developers");
   expect(xml).toContain("/direct");
+});
+
+test("TON swap page falls back to direct transfer when wallet routes fail", async ({ page }) => {
+  await page.route("**/api/v1/quotes", async (route) => {
+    await route.fulfill({
+      status: 502,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: "all cross-chain providers failed: lifi: chain TON (ton:-239) is not supported",
+      }),
+    });
+  });
+
+  await page.goto("/swap/usdt-to-ton");
+  await expect(page.getByText("Wallet-signed routes unavailable")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("Unable to fetch quotes")).toHaveCount(0);
+  const directPanel = page.locator("section").filter({ hasText: "Direct transfer (no wallet)" });
+  await expect(directPanel).toBeVisible({ timeout: 15_000 });
+  await expect(directPanel.getByText("Recommended for this pair")).toBeVisible();
+  await expect(directPanel).toContainText("e2e-direct");
 });

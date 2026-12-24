@@ -82,7 +82,10 @@ presets (`from_chain`, `to_chain`, `from_token`, `to_token`, `amount`, optional
 The main `SwapWidget` also calls `useDirectQuotes` alongside `useQuotes` and
 renders `DirectSwapPanel` below `QuotePanel` (not in compact embed mode), so
 users compare wallet routes and direct transfer providers on one screen before
-opening the prefilled `/direct` flow. Providers that return quote-only estimates
+opening the prefilled `/direct` flow. If wallet routes fail while direct quotes
+are available, the wallet error is downgraded to a wallet-unavailable notice and
+`DirectSwapPanel` is promoted above `QuotePanel` as **Recommended for this
+pair**. Providers that return quote-only estimates
 (for example ChangeNOW without an API key) are labelled `Quote only`; `/direct`
 keeps the order button disabled and explains that an executable provider should
 be selected.

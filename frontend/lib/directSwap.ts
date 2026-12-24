@@ -8,6 +8,15 @@ export interface DirectSwapPreset {
   refundTo?: string;
 }
 
+const DIRECT_TRANSFER_FIRST_CHAINS = new Set(["ton", "litecoin"]);
+
+export function directTransferFirst(fromChain: string, toChain: string): boolean {
+  return (
+    DIRECT_TRANSFER_FIRST_CHAINS.has(fromChain.trim().toLowerCase()) ||
+    DIRECT_TRANSFER_FIRST_CHAINS.has(toChain.trim().toLowerCase())
+  );
+}
+
 export function directSwapHref(preset: DirectSwapPreset): string {
   const params = new URLSearchParams({
     from_chain: preset.fromChain,

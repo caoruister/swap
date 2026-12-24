@@ -26,6 +26,7 @@ interface QuotePanelProps {
   loading: boolean;
   error: string | null;
   errorWarnings: string[];
+  fallbackNotice?: string | null;
   chains: Chain[];
   fromSymbol: string;
   toSymbol: string;
@@ -152,6 +153,7 @@ export default function QuotePanel({
   loading,
   error,
   errorWarnings,
+  fallbackNotice,
   chains,
   fromSymbol,
   toSymbol,
@@ -195,7 +197,15 @@ export default function QuotePanel({
         </div>
       </div>
 
-      {error ? (
+      {error && fallbackNotice ? (
+        <div
+          role="status"
+          className="mt-4 rounded-2xl border border-sky-400/20 bg-sky-400/[0.06] p-3.5 text-xs text-sky-100"
+        >
+          <p className="font-semibold text-sky-100">Wallet-signed routes unavailable</p>
+          <p className="mt-1 leading-relaxed text-sky-200/80">{fallbackNotice}</p>
+        </div>
+      ) : error ? (
         <div
           role="alert"
           className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-3.5 text-xs text-rose-200"

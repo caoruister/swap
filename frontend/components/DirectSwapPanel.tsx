@@ -13,6 +13,7 @@ interface DirectSwapPanelProps {
   fromChainName: string;
   toChainName: string;
   href: string;
+  recommended?: boolean;
 }
 
 export default function DirectSwapPanel({
@@ -24,6 +25,7 @@ export default function DirectSwapPanel({
   fromChainName,
   toChainName,
   href,
+  recommended = false,
 }: DirectSwapPanelProps) {
   const quotes = response?.quotes ?? [];
   if (!loading && quotes.length === 0) return null;
@@ -33,7 +35,9 @@ export default function DirectSwapPanel({
   return (
     <section
       aria-label="Direct transfer quotes"
-      className="min-w-0 rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-40px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5"
+      className={`min-w-0 rounded-[28px] border bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-40px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5 ${
+        recommended ? "border-emerald-400/25" : "border-white/10"
+      }`}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -42,6 +46,11 @@ export default function DirectSwapPanel({
             <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-slate-400">
               No connection
             </span>
+            {recommended ? (
+              <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-emerald-300">
+                Recommended for this pair
+              </span>
+            ) : null}
           </h2>
           <p className="mt-1 text-xs text-slate-500">
             {fromSymbol} on {fromChainName} → {toSymbol} on {toChainName}

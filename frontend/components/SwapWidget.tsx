@@ -261,6 +261,15 @@ export default function SwapWidget({
   }, [canQuote, fromChainId, toChainId, fromSymbol, toSymbol, amount]);
   const showDirectComparison = showDirectSwap && !compact;
   const directQuotes = useDirectQuotes(showDirectComparison ? directQuoteRequest : null);
+  const directQuotesAvailable = (directQuotes.data?.quotes.length ?? 0) > 0;
+  const directFallback =
+    showDirectComparison && Boolean(error) && (directQuotes.loading || directQuotesAvailable);
+  const directFirst = directFallback && directQuotesAvailable;
+  const walletFallbackNotice = directFallback
+    ? directQuotesAvailable
+      ? "No wallet-signed route is available for this pair right now. Compare the direct transfer providers below — no wallet connection is required."
+      : "Checking direct transfer providers for this pair…"
+    : null;
   const directHref = useMemo(
     () =>
       fromChainId && toChainId && fromSymbol && toSymbol
@@ -274,6 +283,19 @@ export default function SwapWidget({
         : "/direct",
     [fromChainId, toChainId, fromSymbol, toSymbol, amount],
   );
+  const directPanel = showDirectComparison ? (
+    <DirectSwapPanel
+      response={directQuotes.data}
+      loading={directQuotes.loading}
+      error={directQuotes.error}
+      fromSymbol={fromSymbol}
+      toSymbol={toSymbol}
+      fromChainName={fromChain?.name ?? fromChainId}
+      toChainName={toChain?.name ?? toChainId}
+      href={directHref}
+      recommended={directFirst}
+    />
+  ) : null;
 
   const selectedQuote = useMemo(() => {
     const current = quotes.find((quote) => quote.id === selectedQuoteId);
@@ -582,9 +604,13 @@ export default function SwapWidget({
                 ? "Enter a valid amount and token pair"
                 : loading
                   ? "Comparing routes across providers…"
-                  : quotes.length > 0
-                    ? `${quotes.length} ${quotes.length === 1 ? "route" : "routes"} compared`
-                    : "Quotes refresh automatically as you type"}
+                  : directFallback
+                    ? directQuotesAvailable
+                      ? "Wallet routes unavailable · direct transfer shown below"
+                      : "Checking direct transfer providers…"
+                    : quotes.length > 0
+                      ? `${quotes.length} ${quotes.length === 1 ? "route" : "routes"} compared`
+                      : "Quotes refresh automatically as you type"}
             </span>
             {selectedQuote ? (
               <span className="whitespace-nowrap text-slate-400">
@@ -620,6 +646,7 @@ export default function SwapWidget({
       </section>
 
       <div className="grid min-w-0 gap-4">
+        {directFirst ? directPanel : null}
         <QuotePanel
           quotes={quotes}
           response={data}
@@ -628,22 +655,12 @@ export default function SwapWidget({
           loading={loading}
           error={error}
           errorWarnings={errorWarnings}
+          fallbackNotice={walletFallbackNotice}
           chains={chains}
           fromSymbol={fromSymbol}
           toSymbol={toSymbol}
         />
-        {showDirectComparison ? (
-          <DirectSwapPanel
-            response={directQuotes.data}
-            loading={directQuotes.loading}
-            error={directQuotes.error}
-            fromSymbol={fromSymbol}
-            toSymbol={toSymbol}
-            fromChainName={fromChain?.name ?? fromChainId}
-            toChainName={toChain?.name ?? toChainId}
-            href={directHref}
-          />
-        ) : null}
+        {!directFirst ? directPanel : null}
       </div>
       </div>
 

@@ -341,7 +341,10 @@ rejected during build. Relay's `requestId` is preserved as
     main `SwapWidget` also requests `/v1/direct/quotes` in parallel through
     `useDirectQuotes` and shows `DirectSwapPanel` beneath `QuotePanel` (except
     compact embeds), with an **Open direct transfer** link that presets `/direct`
-    with the active chain/token pair and amount.
+    with the active chain/token pair and amount. If wallet quote providers fail
+    while direct quotes are present, `QuotePanel` shows a wallet-unavailable
+    notice instead of the raw error and `DirectSwapPanel` moves above it marked
+    as recommended (used for TON/LTC pairs unsupported by wallet providers).
 
 ## Models
 

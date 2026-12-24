@@ -5,6 +5,7 @@ import SiteHeader from "@/components/SiteHeader";
 import SwapWidget from "@/components/SwapWidget";
 import { ArrowRightIcon, ShieldIcon, SparkIcon } from "@/components/icons";
 import { DEFAULT_BRAND_NAME } from "@/lib/brand";
+import { directTransferFirst } from "@/lib/directSwap";
 import {
   SWAP_PAIRS,
   directSwapPairHref,
@@ -170,10 +171,17 @@ export default async function SwapPairPage({
         </nav>
 
         <header className="mx-auto mt-6 max-w-3xl text-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.2em] text-[var(--brand-accent)]">
-            <SparkIcon className="h-3.5 w-3.5" />
-            Live route comparison
-          </span>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.2em] text-[var(--brand-accent)]">
+              <SparkIcon className="h-3.5 w-3.5" />
+              Live route comparison
+            </span>
+            {directTransferFirst(pair.fromChain, pair.toChain) ? (
+              <span className="inline-flex items-center rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.2em] text-emerald-300">
+                Direct transfer available
+              </span>
+            ) : null}
+          </div>
           <h1 className="mt-5 text-balance text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
             Swap {pair.fromLabel} to {pair.toLabel}
           </h1>
