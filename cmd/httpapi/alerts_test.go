@@ -280,3 +280,56 @@ func TestAlertCheckGroupsIdenticalRequests(t *testing.T) {
 		t.Fatalf("second alert should stay active: %+v", updated[1])
 	}
 }
+
+func TestDirectAlertCreateAndCheck(t *testing.T) {
+	withAlertStore(t)
+	provider := newDirectQuoteProvider("acme", "9842.16", 720)
+	provider.quote.KycRating = "low"
+	withDirectRegistry(t, provider)
+
+	created := createAlertForTest(t, `{
+		"from_chain_id":"bip122:000000000019d6689c085ae165831e93",
+		"from_token":"BTC",
+		"to_chain_id":"tron:728126428",
+		"to_token":"USDT",
+		"amount":"0.1",
+		"source":"direct",
+		"conditions":{"min_amount_out":"9000","max_eta_seconds":900}
+	}`)
+	if created.Source != alerts.SourceDirect {
+		t.Fatalf("source = %q want direct", created.Source)
+	}
+	updated, checked := checkAlertsByIDs(httptest.NewRequest(http.MethodGet, "/", nil).Context(), []string{created.ID})
+	if checked != 1 || len(updated) != 1 {
+		t.Fatalf("checked=%d updated=%+v", checked, updated)
+	}
+	alert := updated[0]
+	if alert.Status != alerts.StatusTriggered || alert.LastQuote == nil {
+		t.Fatalf("direct alert should trigger: %+v", alert)
+	}
+	if alert.LastQuote.Source != alerts.SourceDirect || alert.LastQuote.Provider != "acme" || alert.LastQuote.AmountOut != "9842.16" {
+		t.Fatalf("last quote = %+v", alert.LastQuote)
+	}
+	if alert.LastQuote.Fixed == nil || !*alert.LastQuote.Fixed || alert.LastQuote.KycRating != "low" {
+		t.Fatalf("direct quote details = %+v", alert.LastQuote)
+	}
+	if len(alert.LastQuote.RiskFlags) == 0 {
+		t.Fatalf("expected direct risk flags, got %+v", alert.LastQuote)
+	}
+}
+
+func TestDirectAlertValidation(t *testing.T) {
+	withAlertStore(t)
+	withDirectRegistry(t, newDirectQuoteProvider("acme", "9842.16", 720))
+	for _, body := range []string{
+		`{"from_chain_id":"bip122:000000000019d6689c085ae165831e93","from_token":"BTC","to_chain_id":"tron:728126428","to_token":"USDT","amount":"0.1","source":"bridge","conditions":{"min_amount_out":"9000"}}`,
+		`{"from_chain_id":"bip122:000000000019d6689c085ae165831e93","from_token":"BTC","to_chain_id":"tron:728126428","to_token":"USDT","amount":"0.1","source":"direct","conditions":{"max_fee_usd":"5"}}`,
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/v1/alerts", strings.NewReader(body))
+		w := httptest.NewRecorder()
+		alertsHandler(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("body=%s status=%d want 400 body=%s", body, w.Code, w.Body.String())
+		}
+	}
+}

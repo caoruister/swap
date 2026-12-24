@@ -55,6 +55,7 @@ type createAlertRequest struct {
 	FromToken   string            `json:"from_token"`
 	ToToken     string            `json:"to_token"`
 	Amount      string            `json:"amount"`
+	Source      string            `json:"source,omitempty"`
 	Strategy    string            `json:"strategy,omitempty"`
 	Conditions  alerts.Conditions `json:"conditions"`
 }
@@ -152,10 +153,25 @@ func alertCreateHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("unsupported strategy %q; use best_output, fastest, lowest_risk, fewest_steps or fixed_rate", req.Strategy))
 		return
 	}
+	source, err := alerts.NormalizeSource(req.Source)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	conditions, err := alerts.NormalizeConditions(req.Conditions)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if source == alerts.SourceDirect {
+		if strings.TrimSpace(conditions.MaxFeeUSD) != "" {
+			writeJSONError(w, http.StatusBadRequest, "max_fee_usd is only supported for wallet route alerts; direct providers do not expose fee data")
+			return
+		}
+		if providers, _ := directAllowedProviders(); len(providers) == 0 {
+			writeJSONError(w, http.StatusServiceUnavailable, "direct transfer providers are not configured")
+			return
+		}
 	}
 
 	alert, err := alertStore.Create(alerts.Alert{
@@ -164,6 +180,7 @@ func alertCreateHandler(w http.ResponseWriter, r *http.Request) {
 		FromToken:   tokenRef(fromToken),
 		ToToken:     tokenRef(toToken),
 		Amount:      amount,
+		Source:      source,
 		Strategy:    strategy.String(),
 		Conditions:  conditions,
 	})

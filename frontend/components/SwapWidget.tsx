@@ -297,6 +297,19 @@ export default function SwapWidget({
     />
   ) : null;
 
+  const directBestQuote = useMemo(() => {
+    const directList = directQuotes.data?.quotes ?? [];
+    return directList.find((quote) => quote.executable) ?? directList[0] ?? null;
+  }, [directQuotes.data]);
+  const directExecutable = Boolean(
+    directQuotes.data?.quotes.some((quote) => quote.executable),
+  );
+  const walletHasExecutable = quotes.some((quote) => quote.executable);
+  const alertSource: "wallet" | "direct" =
+    showDirectComparison && directExecutable && !loading && !walletHasExecutable
+      ? "direct"
+      : "wallet";
+
   const selectedQuote = useMemo(() => {
     const current = quotes.find((quote) => quote.id === selectedQuoteId);
     if (current?.executable) return current;
@@ -665,7 +678,13 @@ export default function SwapWidget({
       </div>
 
       {showAlerts ? (
-        <PriceAlerts quoteRequest={quoteRequest} selectedQuote={selectedQuote} />
+        <PriceAlerts
+          quoteRequest={quoteRequest}
+          selectedQuote={selectedQuote}
+          source={alertSource}
+          directQuoteRequest={directQuoteRequest}
+          directQuote={directBestQuote}
+        />
       ) : null}
 
       {showSplitPlanner ? <SplitRoutePlanner quoteRequest={quoteRequest} /> : null}

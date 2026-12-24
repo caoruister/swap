@@ -418,12 +418,16 @@ export interface AlertConditions {
 export interface AlertQuoteSnapshot {
   provider: string;
   quote_id?: string;
+  source?: string;
+  fixed?: boolean;
+  kyc_rating?: string;
   amount_out: string;
   amount_out_usd?: string;
   rate: string;
   fee_usd?: string;
   eta_seconds?: number;
   risk_level?: string;
+  risk_flags?: string[];
   observed_at: string;
 }
 
@@ -442,6 +446,7 @@ export interface PriceAlert {
   from_token: TokenRef;
   to_token: TokenRef;
   amount: string;
+  source?: string;
   strategy?: string;
   conditions: AlertConditions;
   status: string;
@@ -458,6 +463,7 @@ export interface CreatePriceAlertRequest {
   from_token: string;
   to_token: string;
   amount: string;
+  source?: string;
   strategy?: string;
   conditions: AlertConditions;
 }

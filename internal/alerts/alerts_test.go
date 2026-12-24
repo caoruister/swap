@@ -245,3 +245,54 @@ func TestStoreCRUDPersistenceAndRearm(t *testing.T) {
 		t.Fatalf("empty list = %+v", got)
 	}
 }
+
+func TestNormalizeSource(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  string
+	}{
+		{"", SourceWallet},
+		{" wallet ", SourceWallet},
+		{"DIRECT", SourceDirect},
+	} {
+		got, err := NormalizeSource(tc.input)
+		if err != nil || got != tc.want {
+			t.Fatalf("NormalizeSource(%q) = (%q, %v), want %q", tc.input, got, err, tc.want)
+		}
+	}
+	if _, err := NormalizeSource("bridge"); err == nil {
+		t.Fatal("NormalizeSource should reject unknown sources")
+	}
+	if EffectiveSource("") != SourceWallet || EffectiveSource("direct") != SourceDirect {
+		t.Fatal("EffectiveSource mismatch")
+	}
+}
+
+func TestEvaluateDirectSnapshotIncludesSourceAndRiskDetails(t *testing.T) {
+	alert := baseAlert()
+	alert.Source = SourceDirect
+	alert.Conditions = Conditions{MinAmountOut: "9000", MaxETA: 900}
+	quote := models.Quote{
+		ID:         "dq1",
+		Provider:   "changenow",
+		Executable: true,
+		Fixed:      true,
+		KycRating:  "low",
+		AmountOut:  "9500",
+		ETA:        600,
+		Risk:       models.RiskAssessment{Level: "medium", Flags: []string{"third_party_custody", "non_atomic"}},
+	}
+	eval := Evaluate(alert, quote, time.Now().UTC())
+	if !eval.Triggered {
+		t.Fatalf("expected direct trigger, got %q", eval.Reason)
+	}
+	if !strings.HasPrefix(eval.Message, "Direct route via changenow") {
+		t.Fatalf("message = %q", eval.Message)
+	}
+	if eval.Snapshot.Source != SourceDirect || eval.Snapshot.Fixed == nil || !*eval.Snapshot.Fixed {
+		t.Fatalf("snapshot source/fixed = %+v", eval.Snapshot)
+	}
+	if eval.Snapshot.KycRating != "low" || len(eval.Snapshot.RiskFlags) != 2 {
+		t.Fatalf("snapshot kyc/risk = %+v", eval.Snapshot)
+	}
+}

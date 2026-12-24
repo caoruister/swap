@@ -2317,7 +2317,7 @@ components:
           description: Minimum output-per-input exchange rate.
         max_fee_usd:
           type: string
-          description: Maximum estimated total fee in USD.
+          description: Maximum estimated total fee in USD. Only supported for wallet route alerts; direct transfer providers do not expose fee data.
         max_eta_seconds:
           type: integer
           minimum: 1
@@ -2337,6 +2337,11 @@ components:
           type: string
         amount:
           type: string
+        source:
+          type: string
+          enum: [wallet, direct]
+          default: wallet
+          description: Quote source evaluated by the alert. Direct alerts select executable direct-transfer provider quotes.
         strategy:
           type: string
           enum: [best_output, fastest, lowest_risk, fewest_steps, fixed_rate]
@@ -2351,6 +2356,14 @@ components:
           type: string
         quote_id:
           type: string
+        source:
+          type: string
+          enum: [wallet, direct]
+        fixed:
+          type: boolean
+          description: Whether a direct-transfer quote has a fixed rate.
+        kyc_rating:
+          type: string
         amount_out:
           type: string
         amount_out_usd:
@@ -2363,6 +2376,10 @@ components:
           type: integer
         risk_level:
           type: string
+        risk_flags:
+          type: array
+          items:
+            type: string
         observed_at:
           type: string
           format: date-time
@@ -2411,6 +2428,10 @@ components:
           $ref: "#/components/schemas/TokenRef"
         amount:
           type: string
+        source:
+          type: string
+          enum: [wallet, direct]
+          default: wallet
         strategy:
           type: string
         conditions:

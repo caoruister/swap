@@ -25,7 +25,34 @@ const (
 
 	// DefaultMaxAlerts bounds the number of stored alerts.
 	DefaultMaxAlerts = 500
+
+	// SourceWallet evaluates alerts against wallet-signable swap routes.
+	SourceWallet = "wallet"
+	// SourceDirect evaluates alerts against direct-transfer provider quotes.
+	SourceDirect = "direct"
 )
+
+// NormalizeSource validates an alert quote source.
+func NormalizeSource(raw string) (string, error) {
+	switch source := strings.ToLower(strings.TrimSpace(raw)); source {
+	case "", SourceWallet:
+		return SourceWallet, nil
+	case SourceDirect:
+		return SourceDirect, nil
+	default:
+		return "", fmt.Errorf("unsupported source %q; use wallet or direct", raw)
+	}
+}
+
+// EffectiveSource returns the alert source, treating legacy alerts without a
+// source as wallet alerts.
+func EffectiveSource(raw string) string {
+	source := strings.ToLower(strings.TrimSpace(raw))
+	if source == "" {
+		return SourceWallet
+	}
+	return source
+}
 
 // Conditions are the thresholds an executable quote must meet to trigger an
 // alert. Every configured condition must match.
@@ -48,12 +75,16 @@ func (c Conditions) IsEmpty() bool {
 type QuoteSnapshot struct {
 	Provider     string    `json:"provider"`
 	QuoteID      string    `json:"quote_id,omitempty"`
+	Source       string    `json:"source,omitempty"`
+	Fixed        *bool     `json:"fixed,omitempty"`
+	KycRating    string    `json:"kyc_rating,omitempty"`
 	AmountOut    string    `json:"amount_out"`
 	AmountOutUSD string    `json:"amount_out_usd,omitempty"`
 	Rate         string    `json:"rate"`
 	FeeUSD       string    `json:"fee_usd,omitempty"`
 	ETA          int       `json:"eta_seconds,omitempty"`
 	RiskLevel    string    `json:"risk_level,omitempty"`
+	RiskFlags    []string  `json:"risk_flags,omitempty"`
 	ObservedAt   time.Time `json:"observed_at"`
 }
 
@@ -74,6 +105,7 @@ type Alert struct {
 	FromToken     models.TokenRef `json:"from_token"`
 	ToToken       models.TokenRef `json:"to_token"`
 	Amount        string          `json:"amount"`
+	Source        string          `json:"source,omitempty"`
 	Strategy      string          `json:"strategy,omitempty"`
 	Conditions    Conditions      `json:"conditions"`
 	Status        string          `json:"status"`

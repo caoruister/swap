@@ -101,3 +101,37 @@ test("TON swap page falls back to direct transfer when wallet routes fail", asyn
   await expect(directPanel.getByText("Recommended for this pair")).toBeVisible();
   await expect(directPanel).toContainText("e2e-direct");
 });
+
+test("TON fallback price alerts use direct transfer quotes", async ({ page }) => {
+  await page.route("**/api/v1/quotes", async (route) => {
+    await route.fulfill({
+      status: 502,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: "all cross-chain providers failed: lifi: chain TON (ton:-239) is not supported",
+      }),
+    });
+  });
+
+  await page.goto("/swap/usdt-to-ton");
+  const alertsPanel = page.locator("section").filter({ hasText: "Price alerts" });
+  await expect(alertsPanel).toBeVisible({ timeout: 15_000 });
+  await expect(
+    alertsPanel.getByText("Direct transfer", { exact: true }),
+  ).toBeVisible({ timeout: 15_000 });
+
+  await alertsPanel.getByLabel("Minimum amount received").fill("50");
+  await alertsPanel.getByRole("button", { name: "Create price alert" }).click();
+  await expect(alertsPanel.getByText("Price alert saved")).toBeVisible();
+
+  await alertsPanel.getByRole("button", { name: "Check alerts" }).click();
+  await expect(alertsPanel.getByText("Triggered", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(alertsPanel).toContainText("Direct route via e2e-direct");
+  await expect(alertsPanel).toContainText("fixed rate");
+  await expect(alertsPanel).toContainText("KYC low");
+
+  await alertsPanel.getByRole("button", { name: "Remove alert" }).click();
+  await expect(alertsPanel.getByText("No price alerts yet")).toBeVisible();
+});

@@ -172,6 +172,7 @@ func alertQuoteKey(alert alerts.Alert) string {
 		strategy = "best_output"
 	}
 	return strings.Join([]string{
+		alerts.EffectiveSource(alert.Source),
 		alert.FromChainID,
 		alert.ToChainID,
 		strings.ToLower(strings.TrimSpace(alert.FromToken.Address)),

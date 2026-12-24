@@ -54,15 +54,25 @@ type Evaluation struct {
 
 // Evaluate checks every configured condition against one executable quote.
 func Evaluate(alert Alert, quote models.Quote, now time.Time) Evaluation {
+	source := EffectiveSource(alert.Source)
 	snapshot := QuoteSnapshot{
 		Provider:     strings.TrimSpace(quote.Provider),
 		QuoteID:      strings.TrimSpace(quote.ID),
+		Source:       source,
+		KycRating:    strings.TrimSpace(quote.KycRating),
 		AmountOut:    strings.TrimSpace(quote.AmountOut),
 		AmountOutUSD: strings.TrimSpace(quote.AmountOutUSD),
 		FeeUSD:       QuoteFeeUSD(quote),
 		ETA:          quote.ETA,
 		RiskLevel:    strings.TrimSpace(quote.Risk.Level),
 		ObservedAt:   now.UTC(),
+	}
+	if source == SourceDirect {
+		fixed := quote.Fixed
+		snapshot.Fixed = &fixed
+	}
+	if len(quote.Risk.Flags) > 0 {
+		snapshot.RiskFlags = append([]string(nil), quote.Risk.Flags...)
 	}
 	rate, rateString, rateErr := ComputeRate(alert.Amount, quote.AmountOut)
 	if rateErr == nil {
@@ -113,7 +123,11 @@ func Evaluate(alert Alert, quote models.Quote, now time.Time) Evaluation {
 		}
 	}
 
-	detail := fmt.Sprintf("Best route via %s: %s %s", snapshot.Provider, snapshot.AmountOut, alert.ToToken.Symbol)
+	label := "Best route"
+	if source == SourceDirect {
+		label = "Direct route"
+	}
+	detail := fmt.Sprintf("%s via %s: %s %s", label, snapshot.Provider, snapshot.AmountOut, alert.ToToken.Symbol)
 	if snapshot.Rate != "" {
 		detail += fmt.Sprintf(" at %s %s per %s", snapshot.Rate, alert.ToToken.Symbol, alert.FromToken.Symbol)
 	}

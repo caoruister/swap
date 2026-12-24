@@ -121,7 +121,7 @@ matching a curated swap pair link to `/swap/[pair]`.
 
 ### Price alerts
 
-The main widget includes a **Price alerts** panel backed by `/v1/alerts`. Alert ids are stored in browser `localStorage` (`swap:alerts:v1`); no account, email or wallet identity is sent. Users can save target amount out, minimum rate, maximum fee USD and/or maximum ETA conditions for the current pair/amount, run a manual check, re-arm triggered alerts and remove them. Statuses are refreshed every 30 seconds; background server checks are controlled by `SWAP_ALERT_CHECK_INTERVAL_SECONDS`. The embed widget hides the alerts panel.
+The main widget includes a **Price alerts** panel backed by `/v1/alerts`. Alert ids are stored in browser `localStorage` (`swap:alerts:v1`); no account, email or wallet identity is sent. Users can save target amount out, minimum rate, maximum fee USD and/or maximum ETA conditions for the current pair/amount, run a manual check, re-arm triggered alerts and remove them. When wallet routes are unavailable and executable direct-transfer quotes exist (for example TON/LTC pages), the panel switches automatically to `source: "direct"` alerts, showing direct transfer quotes with fixed/variable rate, KYC rating and risk context; direct alerts omit the fee threshold because providers do not expose fee data. Statuses are refreshed every 30 seconds; background server checks are controlled by `SWAP_ALERT_CHECK_INTERVAL_SECONDS`. The embed widget hides the alerts panel.
 
 ### SEO swap routes
 

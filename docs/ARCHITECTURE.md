@@ -262,16 +262,22 @@ rejected during build. Relay's `requestId` is preserved as
     with a warning, and is reported as `disabled` in `/v1/config` and
     `/v1/providers/score`.
 15. Price alerts (`internal/alerts`) store only chain/token references, amount,
-    strategy and conditions (no user identifiers). The Web UI keeps `alt-...`
-    ids in localStorage and calls `GET /v1/alerts?ids=...` to poll status.
-    `POST /v1/alerts/check` and the background checker (`SWAP_ALERT_CHECK_INTERVAL_SECONDS`,
-    default 300s) call `alert_quotes.fetchBestQuoteForAlert`, which reuses the
-    same provider fan-out, blocked-provider filter, risk evaluation and routing
-    strategy as `/v1/quotes`. `checkAlerts` groups identical pair/amount/strategy
-    alerts so one quote request serves multiple alerts; `alerts.Apply` records
-    `last_quote`/`last_error` and appends a notification on active->triggered
-    transitions. Storage is bounded by `SWAP_ALERTS_MAX` and optionally persisted
-    atomically to `SWAP_ALERTS_FILE`.
+    source (`wallet` default or `direct`), strategy and conditions (no user
+    identifiers). Direct alerts evaluate executable direct-transfer quotes via
+    `alert_quotes.fetchBestDirectQuoteForAlert` using the same blocked-provider
+    filter, risk metadata and routing strategy as `/v1/direct/quotes`; they
+    reject `max_fee_usd` because direct providers do not expose fee data. The
+    Web UI keeps `alt-...` ids in localStorage and calls `GET /v1/alerts?ids=...`
+    to poll status. `POST /v1/alerts/check` and the background checker
+    (`SWAP_ALERT_CHECK_INTERVAL_SECONDS`, default 300s) call
+    `alert_quotes.fetchBestQuoteForAlert`, which selects wallet or direct quote
+    fetching from the alert source. `checkAlerts` groups identical
+    source/pair/amount/strategy alerts so one quote request serves multiple
+    alerts; `alerts.Apply` records `last_quote`/`last_error` and appends a
+    notification on active->triggered transitions. Direct snapshots include
+    source, fixed/variable rate, KYC rating and risk flags. Storage is bounded
+    by `SWAP_ALERTS_MAX` and optionally persisted atomically to
+    `SWAP_ALERTS_FILE`.
 16. `POST /v1/quotes/split` plans a non-atomic split route via
     `internal/routeplan.Plan`. The amount is split at source base-unit precision
     into 2-4 legs; the direct quote and each leg quote are fetched concurrently

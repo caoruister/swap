@@ -390,7 +390,7 @@ comparison board with All / Wallet routes / Direct transfers source filters,
 
 ### Price alerts
 
-Alerts are anonymous route conditions. No email, wallet address or IP is stored; the client keeps alert ids in local storage and fetches only those ids.
+Alerts are anonymous route conditions. No email, wallet address or IP is stored; the client keeps alert ids in local storage and fetches only those ids. The optional `source` field selects which quote source is evaluated: `wallet` (default; wallet-signable routes) or `direct` (executable direct-transfer provider quotes, useful for TON/LTC and other pairs without wallet routes).
 
 ```bash
 # Create an alert
@@ -402,6 +402,7 @@ curl -sS -X POST "$API/v1/alerts" \
     "from_token": "ETH",
     "to_token": "USDC",
     "amount": "1",
+    "source": "wallet",
     "strategy": "fastest",
     "conditions": {
       "min_amount_out": "1900",
@@ -419,9 +420,9 @@ curl -sS -X POST "$API/v1/alerts/rearm" -H 'Content-Type: application/json' -d '
 curl -sS -X DELETE "$API/v1/alerts?id=alt-..."
 ```
 
-Request conditions: `min_amount_out` (positive decimal), `min_rate` (positive decimal output per input unit), `max_fee_usd` (positive decimal; quote fee data must be available), `max_eta_seconds` (positive integer). At least one condition is required. Supported `strategy` values match `/v1/quotes` (`best_output` default, `fastest`, `lowest_risk`, `fewest_steps`, `fixed_rate`).
+Request conditions: `min_amount_out` (positive decimal), `min_rate` (positive decimal output per input unit), `max_fee_usd` (positive decimal; quote fee data must be available), `max_eta_seconds` (positive integer). At least one condition is required. `max_fee_usd` is wallet-only and returns `400` for `source=direct` because direct providers do not expose fee data. Supported `strategy` values match `/v1/quotes` (`best_output` default, `fastest`, `lowest_risk`, `fewest_steps`, `fixed_rate`). `source=direct` requires at least one configured direct provider and evaluates only executable direct-transfer quotes.
 
-Response fields: `status` (`active`/`triggered`), `triggered_at`, `last_checked_at`, `last_error` (for unmet/unavailable conditions), `last_quote` (provider, amount/rate/fee/ETA/risk) and `notifications[]` (one entry per trigger with a human-readable message). `GET /v1/alerts` requires one or more `id`/`ids`; requests are limited to 20 ids. `POST /v1/alerts/check` returns `{ "alerts": [...], "checked": n }`. `POST /v1/alerts/rearm` clears notifications and resets the alert to `active`. `DELETE /v1/alerts?id=...` removes it (`404` when missing).
+Response fields: `source`, `status` (`active`/`triggered`), `triggered_at`, `last_checked_at`, `last_error` (for unmet/unavailable conditions), `last_quote` (provider, source, amount/rate/fee/ETA/risk, rounded `fixed` flag and `kyc_rating` for direct quotes, plus `risk_flags`) and `notifications[]` (one entry per trigger with a human-readable message). Direct-triggered messages are prefixed `Direct route via ...`. `GET /v1/alerts` requires one or more `id`/`ids`; requests are limited to 20 ids. `POST /v1/alerts/check` returns `{ "alerts": [...], "checked": n }`. `POST /v1/alerts/rearm` clears notifications and resets the alert to `active`. `DELETE /v1/alerts?id=...` removes it (`404` when missing).
 
 Background checks run every `SWAP_ALERT_CHECK_INTERVAL_SECONDS` (default `300`, `0` disables) and group identical pair/amount/strategy requests into one quote fan-out. Alerts persist to `SWAP_ALERTS_FILE` (JSON) with `SWAP_ALERTS_MAX` (default `500`); creation returns `429` when the limit is reached.
 
