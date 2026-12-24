@@ -70,6 +70,15 @@ func TestNewCrossChainAggregatorFromEnv(t *testing.T) {
 		}
 	})
 
+	t.Run("explicit thorchain quote provider", func(t *testing.T) {
+		t.Setenv("SWAP_CROSSCHAIN_PROVIDERS", "lifi,thorchain")
+		a := newCrossChainAggregatorFromEnv()
+		names := a.Providers()
+		if len(names) != 2 || names[0] != "lifi" || names[1] != "thorchain" {
+			t.Fatalf("providers = %v, want [lifi thorchain]", names)
+		}
+	})
+
 	t.Run("disabled", func(t *testing.T) {
 		t.Setenv("SWAP_CROSSCHAIN_PROVIDERS", "none")
 		a := newCrossChainAggregatorFromEnv()

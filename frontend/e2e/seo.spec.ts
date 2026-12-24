@@ -47,6 +47,13 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   await expect(page.getByText("Custody, KYC and refund disclosure")).toBeVisible();
   await expect(page.getByText("Direct transfer", { exact: true }).first()).toBeVisible();
 
+  const thorchainProfile = await page.goto("/providers/thorchain");
+  expect(thorchainProfile?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "THORChain provider profile" }),
+  ).toBeVisible();
+  await expect(page.getByText("Quote-only comparison in SwapMesh today")).toBeVisible();
+
   await page.goto("/providers/not-a-provider");
   await expect(page.getByRole("heading", { name: "404", exact: true })).toBeVisible();
 
@@ -104,6 +111,7 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   expect(xml).toContain("/bridge/tron-to-ton");
   expect(xml).toContain("/providers");
   expect(xml).toContain("/providers/changenow");
+  expect(xml).toContain("/providers/thorchain");
   expect(xml).toContain("/rates");
   expect(xml).toContain("/developers");
   expect(xml).toContain("/direct");

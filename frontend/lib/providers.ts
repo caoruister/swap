@@ -144,6 +144,35 @@ export const PROVIDER_PROFILES: ReadonlyArray<ProviderProfile> = [
     relatedBridge: ["ethereum-to-solana", "solana-to-ethereum", "ethereum-to-base"],
   },
   {
+    slug: "thorchain",
+    name: "THORChain",
+    kind: "crosschain",
+    source: "wallet",
+    category: "Native cross-chain protocol",
+    tagline: "Native-asset cross-chain pool pricing for supported THORChain assets.",
+    description:
+      "THORChain is a native cross-chain liquidity protocol. SwapMesh requests THORChain swap quotes for supported assets and shows them as comparison-only reference pricing until native inbound transfer execution is enabled.",
+    chains: [
+      "Bitcoin",
+      "Ethereum",
+      "Litecoin",
+      "Solana",
+      "BNB Smart Chain",
+      "Base",
+      "Avalanche",
+    ],
+    features: [
+      "Native protocol pool pricing",
+      "Quote-only comparison in SwapMesh today",
+      "No wallet connection required to compare output",
+    ],
+    settlement:
+      "Non-custodial native protocol: THORChain settles with liquidity pools and vaults. SwapMesh currently shows quote-only reference pricing and does not yet build or submit inbound transactions for it.",
+    websiteUrl: "https://thorchain.org",
+    relatedSwap: ["btc-to-eth", "eth-to-btc", "btc-to-sol", "btc-to-ltc"],
+    relatedBridge: ["bitcoin-to-ethereum", "ethereum-to-solana", "bitcoin-to-litecoin"],
+  },
+  {
     slug: "jupiter",
     name: "Jupiter",
     kind: "same_chain",

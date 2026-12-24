@@ -68,6 +68,7 @@ internal/
   providers/crosschain/rango/  Rango Basic API quote, swap and status adapter
   providers/crosschain/bungee/ Bungee (Socket Swap V3) quote, swap and status adapter
   providers/crosschain/relay/  Relay v3 quote, step-building and status adapter
+  providers/crosschain/thorchain/ THORChain quote-only native cross-chain adapter
   providers/dex/jupiter/       Jupiter Solana quote, swap and status adapter
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
@@ -88,7 +89,10 @@ The cross-chain providers are registered by `cmd/httpapi/crosschain_hub.go` at
 startup. LI.FI is enabled by default; Rango is added when `SWAP_RANGO_API_KEY`
 is configured, Bungee when `SWAP_BUNGEE_API_KEY` or `SWAP_BUNGEE_AFFILIATE` is
 configured, and Relay when `SWAP_RELAY_API_KEY` is configured (or providers can
-be listed explicitly in `SWAP_CROSSCHAIN_PROVIDERS`).
+be listed explicitly in `SWAP_CROSSCHAIN_PROVIDERS`). THORChain is an explicit
+opt-in quote-only provider (`SWAP_CROSSCHAIN_PROVIDERS=...,thorchain`) backed by
+the public THORNode gateway; its quotes are marked non-executable and skipped for
+halted pools or unsupported assets.
 `SWAP_CROSSCHAIN_PROVIDERS=none` disables all cross-chain providers.
 
 Same-chain Solana support is registered by `cmd/httpapi/dex_hub.go`. Jupiter is
@@ -427,7 +431,7 @@ rejected during build. Relay's `requestId` is preserved as
 
 ## Planned modules (not yet implemented)
 
-- `internal/providers/crosschain/thorchain`, `chainflip` — future native-asset cross-chain providers
+- `internal/providers/crosschain/thorchain` inbound execution + status tracking, and `chainflip` — future native-asset cross-chain execution
 - Bitcoin wallet signing
 - Server-side authentication/retention policies for shared history deployments
 - External security audit and production TLS/edge rate-limit configuration

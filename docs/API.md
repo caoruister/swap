@@ -649,6 +649,7 @@ admin API.
 | Rango | Cross-chain | Requires `SWAP_RANGO_API_KEY`; `provider_request_id` required for tracking |
 | Bungee (Socket) | Cross-chain | Requires API key/affiliate; supports EVM and Solana instructions; tracking needs `provider_request_id` |
 | Relay | Cross-chain | Requires `SWAP_RELAY_API_KEY`; tracking needs `provider_request_id` |
+| THORChain | Cross-chain | Opt-in via `SWAP_CROSSCHAIN_PROVIDERS=thorchain`; public THORNode gateway; comparison-only quotes (`executable: false`) until native inbound execution is implemented |
 | Jupiter | Solana same-chain | Enabled by default on the lite API; optional API key, RPC and platform fee |
 | 0x / 1inch / ParaSwap / OpenOcean / Odos | EVM same-chain DEX | Configured via `SWAP_QUOTE_PROVIDER` and provider credentials |
 

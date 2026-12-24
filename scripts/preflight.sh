@@ -216,6 +216,10 @@ fetch "/providers/changenow"
 expect_status "ChangeNOW provider page" 200
 expect_body "ChangeNOW provider page heading" "ChangeNOW provider profile"
 
+fetch "/providers/thorchain"
+expect_status "THORChain provider page" 200
+expect_body "THORChain provider page heading" "THORChain provider profile"
+
 fetch "/rates"
 expect_status "Rates page" 200
 expect_body "Rates page heading" "Crypto swap rates"

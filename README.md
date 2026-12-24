@@ -328,13 +328,13 @@ Pass `strategy` in the quote request to rank routes according to the user's prio
 
 The Web widget exposes the same five strategies as a selector, resets manual route selection when the strategy changes, and the embed widget accepts it as a `strategy` query parameter / `data-strategy` attribute. Quote snapshots also record the strategy used.
 - Mock provider quotes are marked `provider_type: "mock"` and `executable: false` with a risk flag; they are never selected as `best_quote_id`.
-- Cross-chain requests are routed through the cross-chain aggregator. LI.FI is enabled by default; Rango, Bungee and Relay are added automatically when their credentials are configured (or list them explicitly). If no provider is configured the response is `200` with an empty `quotes` list and a warning.
+- Cross-chain requests are routed through the cross-chain aggregator. LI.FI is enabled by default; Rango, Bungee and Relay are added automatically when their credentials are configured (or list them explicitly). THORChain is available as an explicit opt-in comparison provider. If no provider is configured the response is `200` with an empty `quotes` list and a warning.
 
 ### LI.FI cross-chain quotes
 
 LI.FI is enabled by default (`SWAP_CROSSCHAIN_PROVIDERS=lifi`). Configuration:
 
-- `SWAP_CROSSCHAIN_PROVIDERS=lifi` — comma-separated cross-chain providers (`lifi`, `rango`, `bungee`, `relay`); set to `none` to disable. Default: `lifi` (+ `rango` when `SWAP_RANGO_API_KEY` is set, `bungee` when `SWAP_BUNGEE_API_KEY`/`SWAP_BUNGEE_AFFILIATE` is set, `relay` when `SWAP_RELAY_API_KEY` is set).
+- `SWAP_CROSSCHAIN_PROVIDERS=lifi` — comma-separated cross-chain providers (`lifi`, `rango`, `bungee`, `relay`, `thorchain`); set to `none` to disable. Default: `lifi` (+ `rango` when `SWAP_RANGO_API_KEY` is set, `bungee` when `SWAP_BUNGEE_API_KEY`/`SWAP_BUNGEE_AFFILIATE` is set, `relay` when `SWAP_RELAY_API_KEY` is set). `thorchain` is opt-in and comparison-only.
 - `SWAP_LIFI_BASE_URL=https://li.quest` — LI.FI API base URL.
 - `SWAP_LIFI_API_KEY=<key>` — optional `x-lifi-api-key` header (LI.FI Partner Portal).
 - `SWAP_LIFI_INTEGRATOR=<name>` — integrator identifier sent to LI.FI.
@@ -396,6 +396,18 @@ Relay uses `POST https://api.relay.link/quote/v3` and `GET /intents/status/v3`. 
 - `SWAP_RELAY_TIMEOUT_MS=20000` — request timeout.
 
 Relay quotes map `details.currencyIn/currencyOut`, fees, ETA and transaction steps. Standard `approve` → `deposit`/`swap` flows are supported; signature-based steps are marked non-executable and rejected at build time. `/v1/swap/build` returns the approval (when present) plus swap transaction and stores Relay `requestId` in `provider_request_id` for status tracking.
+
+### THORChain native cross-chain quotes (comparison-only)
+
+THORChain quotes are fetched from a public THORNode gateway (`GET /thorchain/quote/swap`). The integration is quote-only in SwapMesh today: quotes are marked non-executable with a `quote_only`/`not_executable` risk signal and are never selected as the best executable route. Supported assets include native BTC, LTC, ETH, SOL, BNB, AVAX plus selected assets on Ethereum, BSC, Base and Avalanche when the THORChain pool exists. Halted pools and unsupported assets are skipped without adding provider warnings.
+
+- `SWAP_CROSSCHAIN_PROVIDERS=thorchain` — opt in explicitly (not auto-enabled).
+- `SWAP_THORCHAIN_BASE_URL=https://gateway.liquify.com/chain/thorchain_api` — public THORNode gateway base URL.
+- `SWAP_THORCHAIN_AFFILIATE=<thorname/address>` — optional affiliate address or THORName.
+- `SWAP_THORCHAIN_AFFILIATE_BPS=0` — optional affiliate fee in basis points (max 1000); requires an affiliate.
+- `SWAP_THORCHAIN_TIMEOUT_MS=20000` — request timeout.
+
+THORChain quotes include expected output, ETA, expiry and route metadata. Native inbound transaction building and status tracking are not implemented yet; use the quote for comparison only.
 
 ### Jupiter Solana same-chain quotes
 

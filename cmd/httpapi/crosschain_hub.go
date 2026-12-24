@@ -10,13 +10,14 @@ import (
 	"github.com/lfaoro/swap/internal/providers/crosschain/lifi"
 	"github.com/lfaoro/swap/internal/providers/crosschain/rango"
 	"github.com/lfaoro/swap/internal/providers/crosschain/relay"
+	"github.com/lfaoro/swap/internal/providers/crosschain/thorchain"
 )
 
 // newCrossChainAggregatorFromEnv builds the configured cross-chain provider set.
 // LI.FI is enabled by default; Rango, Bungee and Relay are added automatically
 // when their credentials are configured. Set SWAP_CROSSCHAIN_PROVIDERS=none to
 // disable all providers or provide a comma-separated list
-// (supported: lifi, rango, bungee, relay).
+// (supported: lifi, rango, bungee, relay, thorchain).
 func newCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 	raw := strings.ToLower(strings.TrimSpace(os.Getenv("SWAP_CROSSCHAIN_PROVIDERS")))
 	switch raw {
@@ -70,6 +71,11 @@ func newCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 			providers = append(providers, aggregator.NamedProvider{
 				Name:     "relay",
 				Provider: relay.New(cfg),
+			})
+		case "thorchain":
+			providers = append(providers, aggregator.NamedProvider{
+				Name:     "thorchain",
+				Provider: thorchain.New(thorchain.ConfigFromEnv()),
 			})
 		default:
 			log.Printf("unknown cross-chain provider %q; skipping", name)
