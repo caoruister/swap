@@ -82,8 +82,9 @@ hides this panel.
 `/v1/direct/*`. Users enter an amount, recipient address and optional refund
 address, compare direct transfer providers (output, limits, ETA, KYC, refund
 policy, third-party custody), create a deposit order, copy the deposit address
-and memo/tag, see the expiry and disclosures, refresh order status and resume
-the last order stored in browser `localStorage` (`swap:direct:order:v1`).
+and memo/tag, expand a QR code for the deposit address (`DepositAddressQr`), see
+the expiry and disclosures, refresh order status and resume the last order
+stored in browser `localStorage` (`swap:direct:order:v1`).
 Direct transfer orders are custodial while in progress and non-atomic. The page
 is linked from the header, home page, footer, `/swap/[pair]` and `/rates` entry
 links, included in the sitemap and exposes FAQ JSON-LD. `/direct` accepts query
@@ -281,7 +282,7 @@ npm run test:e2e
 
 ```
 app/             App Router page, /swap and /swap/[pair] SEO routes, /direct, /direct/order/[id], /embed, /admin, layout, robots, sitemap and global styles
-components/      SwapWidget, DirectSwapWidget, DirectOrderTracker, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkWorkspace, WalletQuoteComparator, BenchmarkEvidence, BenchmarkBoard, CompareBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
+components/      SwapWidget, DirectSwapWidget, DirectOrderTracker, DepositAddressQr, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkWorkspace, WalletQuoteComparator, BenchmarkEvidence, BenchmarkBoard, CompareBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable), useSwapHistory (polling)
 lib/             typed API client, swap/bridge pair and routing strategy definitions, brand/theme helpers, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
 public/          embed.js partner SDK served at /embed.js; openapi.yaml served at /openapi.yaml

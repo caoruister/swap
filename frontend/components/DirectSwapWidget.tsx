@@ -18,6 +18,7 @@ import {
 import { useChains } from "@/hooks/useChains";
 import { useTokens } from "@/hooks/useTokens";
 import { formatAmount, formatEta, formatUsd, providerLabel } from "@/lib/format";
+import DepositAddressQr from "@/components/DepositAddressQr";
 import SwapPanel from "@/components/SwapPanel";
 import type {
   Chain,
@@ -601,6 +602,11 @@ export default function DirectSwapWidget() {
                     </button>
                   </div>
                 ) : null}
+                <DepositAddressQr
+                  value={order.deposit.address}
+                  network={order.deposit.network}
+                  memo={order.deposit.memo}
+                />
                 {order.deposit.memo_required ? (
                   <p className="mt-2 text-[11px] text-amber-200/80">
                     A memo/tag is required for this deposit. Omitting it can result in lost funds.

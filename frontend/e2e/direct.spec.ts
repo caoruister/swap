@@ -71,6 +71,11 @@ test("direct swap compares providers, creates an order and tracks status", async
   await expect(page.getByText("E2E-123")).toBeVisible();
   await expect(page.getByText("A memo/tag is required for this deposit")).toBeVisible();
 
+  await page.getByText("Show QR code").click();
+  const depositQr = page.getByAltText(/QR code for deposit address/);
+  await expect(depositQr).toBeVisible();
+  await expect(depositQr).toHaveAttribute("src", /^data:image\/png;base64,/);
+
   await page.getByRole("button", { name: "Copy", exact: true }).first().click();
   await expect(page.getByRole("button", { name: "Copied", exact: true }).first()).toBeVisible();
 

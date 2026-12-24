@@ -10,6 +10,7 @@ import {
   directOrderTrackingUrl,
 } from "@/lib/directOrder";
 import { formatAmount, formatEta, formatUsd, providerLabel } from "@/lib/format";
+import DepositAddressQr from "@/components/DepositAddressQr";
 import type { DirectSwapOrderResponse } from "@/types/api";
 
 const POLL_INTERVAL_MS = 15_000;
@@ -198,6 +199,13 @@ export default function DirectOrderTracker({ orderId }: { orderId: string }) {
                   {copiedField === "memo" ? "Copied" : "Copy"}
                 </button>
               </div>
+            ) : null}
+            {order.status === "awaiting_deposit" ? (
+              <DepositAddressQr
+                value={order.deposit.address}
+                network={order.deposit.network}
+                memo={order.deposit.memo}
+              />
             ) : null}
             {order.deposit.memo_required ? (
               <p className="mt-2 text-[11px] text-amber-200/80">
