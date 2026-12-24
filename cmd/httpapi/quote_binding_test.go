@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -107,6 +108,37 @@ func TestSwapBuildQuoteBindingSuccessAndDrift(t *testing.T) {
 		swapBuildHandler(w, httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(bodyTemplate)))
 		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "worse than the selected quote") {
 			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("expected output meeting displayed minimum tolerates tiny min drift", func(t *testing.T) {
+		resetQuoteCache(t)
+		bindTestQuote(t, "Q-BIND", "lifi", "145")
+		withCrossChainAggregator(t, aggregator.NamedProvider{
+			Name: "lifi",
+			Provider: &stubSwapProvider{
+				name: "lifi",
+				response: models.SwapBuildResponse{
+					AmountIn:     "0.1",
+					AmountOut:    "145.2",
+					AmountOutMin: "144.9",
+				},
+			},
+		})
+		w := httptest.NewRecorder()
+		swapBuildHandler(w, httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(bodyTemplate)))
+		if w.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+		}
+		var resp models.SwapBuildResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if resp.AmountOutMin != "144.9" {
+			t.Fatalf("amount_out_min = %q, want re-quoted minimum", resp.AmountOutMin)
+		}
+		if joined := strings.Join(resp.Warnings, " "); !strings.Contains(joined, "quote drifted during build") {
+			t.Fatalf("warnings = %v, want drift warning", resp.Warnings)
 		}
 	})
 

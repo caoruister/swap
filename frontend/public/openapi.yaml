@@ -838,8 +838,12 @@ paths:
         their respective chains. Passing `quote_id` binds the build to the
         selected quote: if the fresh provider response is worse than the quoted
         minimum output, the request fails with `409 Conflict` and the client
-        should refresh quotes. Provider-built EVM/Solana transactions are
-        validated server-side before being returned (`502` on invalid payloads).
+        should refresh quotes; tiny re-quote drift is accepted with a warning
+        when the fresh expected output still meets the displayed minimum.
+        Provider-built EVM/Solana transactions are validated server-side before
+        being returned (`502` on invalid payloads). Providers that cannot execute
+        in the wallet flow (for example same-chain DEX aggregators) return `400`,
+        and provider rate limits return `429`.
       parameters:
         - $ref: "#/components/parameters/RequestIdHeader"
       requestBody:

@@ -93,6 +93,7 @@ export default function ExecuteSwap({
   const [pendingTrack, setPendingTrack] = useState<SwapTrackRequest | null>(null);
   const [trackingBusy, setTrackingBusy] = useState(false);
   const [buildRisk, setBuildRisk] = useState<RiskAssessment | null>(null);
+  const [buildWarnings, setBuildWarnings] = useState<string[]>([]);
   const [approvalHash, setApprovalHash] = useState("");
   const [swapHash, setSwapHash] = useState("");
 
@@ -179,6 +180,7 @@ export default function ExecuteSwap({
     setPendingTrack(null);
     setTrackingBusy(false);
     setBuildRisk(null);
+    setBuildWarnings([]);
     setApprovalHash("");
     setSwapHash("");
     setStep("building");
@@ -192,6 +194,7 @@ export default function ExecuteSwap({
         recipient: trimmedRecipient,
       });
       setBuildRisk(built.risk ?? null);
+      setBuildWarnings(built.warnings ?? []);
       let approvalTxHash = "";
       let swapTxHash = "";
 
@@ -408,6 +411,17 @@ export default function ExecuteSwap({
             ? ` · ${riskFlagsLabel(buildRisk.flags)}`
             : ""}
         </p>
+      ) : null}
+
+      {buildWarnings.length > 0 ? (
+        <ul
+          role="status"
+          className="mt-2 list-disc space-y-1 rounded-xl border border-amber-400/15 bg-amber-400/[0.06] px-4 py-2 text-[11px] leading-relaxed text-amber-200/80"
+        >
+          {buildWarnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
       ) : null}
 
       {error ? (

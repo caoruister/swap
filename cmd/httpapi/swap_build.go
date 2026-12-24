@@ -123,6 +123,9 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 	} else if fromChain.Family != chains.FamilyEVM {
 		writeJSONError(w, http.StatusBadRequest, "wallet execution currently supports EVM and Solana source chains")
 		return
+	} else if !isWalletExecutionProvider(providerName) {
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("wallet execution is not available for provider %q", req.Provider))
+		return
 	}
 
 	recipient := strings.TrimSpace(req.Recipient)
@@ -187,6 +190,10 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 		if isCancellationErr(err) || isCancellationErr(ctx.Err()) {
 			return
 		}
+		if isProviderRateLimited(err) {
+			writeJSONError(w, http.StatusTooManyRequests, fmt.Sprintf("provider rate limited the build request; try again shortly: %v", err))
+			return
+		}
 		writeJSON(w, http.StatusBadGateway, models.ErrorResponse{
 			Error:    fmt.Sprintf("failed to build swap: %v", err),
 			Warnings: uniqueStrings(warnings),
@@ -231,8 +238,22 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			cmp, err := pricing.Compare(builtMin, selectedMin)
 			if err != nil || cmp < 0 {
-				writeJSONError(w, http.StatusConflict, fmt.Sprintf("re-quoted route is worse than the selected quote (min %s < %s); refresh quotes and try again", builtMin, selectedMin))
-				return
+				// Fresh quotes can drift slightly between the quote and build
+				// calls. Accept the re-quoted route when its expected output
+				// still meets the minimum shown to the user and surface the
+				// drift instead of failing every build on market noise.
+				builtOut := strings.TrimSpace(resp.AmountOut)
+				acceptable := false
+				if err == nil && builtOut != "" {
+					if outCmp, outErr := pricing.Compare(builtOut, selectedMin); outErr == nil && outCmp >= 0 {
+						acceptable = true
+					}
+				}
+				if !acceptable {
+					writeJSONError(w, http.StatusConflict, fmt.Sprintf("re-quoted route is worse than the selected quote (min %s < %s); refresh quotes and try again", builtMin, selectedMin))
+					return
+				}
+				warnings = append(warnings, fmt.Sprintf("quote drifted during build: re-quoted minimum %s is slightly below the displayed minimum %s; expected output %s still meets the displayed minimum", builtMin, selectedMin, builtOut))
 			}
 		}
 	}
@@ -240,6 +261,26 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 	resp.RequestID = reqID
 	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// isWalletExecutionProvider reports whether the named provider is supported by
+// the wallet-signed execution flow (cross-chain providers build EVM
+// transactions; Jupiter handles Solana same-chain swaps).
+func isWalletExecutionProvider(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "lifi", "rango", "bungee", "relay":
+		return true
+	default:
+		return false
+	}
+}
+
+func isProviderRateLimited(err error) bool {
+	if err == nil {
+		return false
+	}
+	message := strings.ToLower(err.Error())
+	return strings.Contains(message, "rate limited") || strings.Contains(message, "too many requests")
 }
 
 func validAddressForFamily(family chains.Family, address string) bool {

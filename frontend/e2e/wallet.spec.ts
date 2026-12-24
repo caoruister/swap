@@ -544,3 +544,31 @@ test("Relay cross-chain quote builds, signs and tracks history", async ({
   expect(record?.approval_tx_hash).toBe(sentTxs[0].hash);
   expect(record?.provider_request_id).toBe("0xe2e-relay-request");
 });
+
+test("build drift warnings are shown before the wallet signs", async ({ page }) => {
+  const address = randomEvmAddress();
+  await page.addInitScript(installMockWallet, { address });
+  await page.route("**/api/v1/swap/build", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.warnings = [
+      "quote drifted during build: re-quoted minimum 99.9 is slightly below the displayed minimum 100; expected output 100.2 still meets the displayed minimum",
+    ];
+    await route.fulfill({ response, json: body });
+  });
+
+  await page.goto("/");
+  await selectLifiCrossChainRoute(page);
+  await page.getByRole("button", { name: "Connect Wallet to Execute" }).click();
+  await expect(page.getByText("Wallet connected")).toBeVisible();
+  const executeButton = page.getByRole("button", { name: "Execute Swap" });
+  await expect(executeButton).toBeEnabled();
+  await executeButton.click();
+
+  await expect(page.getByText(/quote drifted during build/)).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText(/Source transaction confirmed/)).toBeVisible({
+    timeout: 30_000,
+  });
+});

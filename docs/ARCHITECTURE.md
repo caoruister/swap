@@ -184,6 +184,11 @@ rejected during build. Relay's `requestId` is preserved as
    selected `quote_id`, provider and real sender/recipient. Returned quotes are
    cached briefly by id; the build handler verifies provider/chains/tokens and
    rejects re-quotes whose `amount_out_min` is worse than the selected quote.
+   When a fresh quote drifts only slightly (its minimum dips below the displayed
+   quote) but its expected output still meets the displayed minimum, the build
+   succeeds with a `quote drifted during build` warning instead of failing on
+   market noise. Providers that cannot execute in the wallet flow (same-chain
+   DEX aggregators) return `400`; provider rate limits return `429`.
    The handler validates the request (source chain family, destination address
    family, amount/slippage). EVM cross-chain routes call the selected aggregator
    provider and return an unsigned EVM transaction plus optional ERC20 approval;

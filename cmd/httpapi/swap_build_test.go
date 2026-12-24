@@ -200,6 +200,26 @@ func TestSwapBuildHandlerProviderErrors(t *testing.T) {
 		}
 	})
 
+	t.Run("provider rate limit maps to 429", func(t *testing.T) {
+		withCrossChainAggregator(t, aggregator.NamedProvider{
+			Name: "bungee",
+			Provider: &stubSwapProvider{
+				name: "bungee",
+				err:  errors.New("bungee: rate limited (status 429): Error 1015: You are being rate limited"),
+			},
+		})
+		body := `{"from_chain_id":"eip155:1","to_chain_id":"solana","from_token":"ETH","to_token":"USDC","amount":"0.1","provider":"bungee","sender":"` + validEvmSender + `","recipient":"` + validSolanaRecipient + `"}`
+		req := httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(body))
+		w := httptest.NewRecorder()
+		swapBuildHandler(w, req)
+		if w.Code != http.StatusTooManyRequests {
+			t.Fatalf("status=%d want 429 body=%s", w.Code, w.Body.String())
+		}
+		if !strings.Contains(w.Body.String(), "rate limited the build request") {
+			t.Fatalf("body = %s", w.Body.String())
+		}
+	})
+
 	t.Run("provider build error", func(t *testing.T) {
 		withCrossChainAggregator(t, aggregator.NamedProvider{
 			Name: "lifi",
@@ -228,6 +248,23 @@ func TestSwapBuildHandlerProviderErrors(t *testing.T) {
 			t.Fatalf("status=%d want 502", w.Code)
 		}
 	})
+}
+
+func TestSwapBuildHandlerRejectsNonExecutionProviders(t *testing.T) {
+	withCrossChainAggregator(t, aggregator.NamedProvider{
+		Name:     "lifi",
+		Provider: &stubSwapProvider{name: "lifi"},
+	})
+	body := `{"from_chain_id":"eip155:1","to_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"0.1","provider":"paraswap","sender":"` + validEvmSender + `","recipient":"` + validEvmSender + `"}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(body))
+	w := httptest.NewRecorder()
+	swapBuildHandler(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d want 400 body=%s", w.Code, w.Body.String())
+	}
+	if body := w.Body.String(); !strings.Contains(body, "wallet execution is not available for provider") || !strings.Contains(body, "paraswap") {
+		t.Fatalf("body = %s", body)
+	}
 }
 
 func TestRecipientAddressValidation(t *testing.T) {

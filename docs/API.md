@@ -579,7 +579,12 @@ v0 payload or structured `solana_instructions` with optional lookup tables and
 ephemeral signers, compiled client-side. Server-side validation checks chain IDs,
 target addresses, calldata/instruction structure and quote drift; invalid
 provider payloads return `502`, and a re-quote worse than the selected minimum
-returns `409`.
+returns `409`. When a fresh re-quote drifts only slightly (its minimum is below
+the displayed quote) but its expected output still meets the displayed minimum,
+the build succeeds and includes a `quote drifted during build` warning in
+`warnings`. Providers that cannot execute in the wallet flow (for example
+same-chain DEX aggregators such as ParaSwap/0x/1inch) return `400`, and provider
+rate limits return `429`.
 
 Wallet execution currently supports EVM and Solana source chains; Bitcoin
 signing is planned for a later milestone. Solana same-chain swaps use `jupiter`;
