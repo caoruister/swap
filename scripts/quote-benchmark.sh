@@ -14,6 +14,8 @@
 #   TIMEOUT_SECONDS   curl timeout per request (default 45).
 #   SHOW_STATS=1      Also print recorded provider history stats per route
 #                     (requires a backend with quote history enabled).
+#   DIRECT=1          Also benchmark POST /v1/direct/quotes and record
+#                     source=direct quote history (default 1; set 0 to skip).
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-${1:-http://127.0.0.1:8081}}"
@@ -73,9 +75,27 @@ with open(path, "w", encoding="utf-8") as handle:
 PY
 }
 
+write_direct_body() {
+  local from_chain="$1" from_token="$2" to_chain="$3" to_token="$4" amount="$5"
+  python3 - "$BODY_FILE" "$from_chain" "$from_token" "$to_chain" "$to_token" "$amount" <<'PY'
+import json, sys
+
+path, from_chain, from_token, to_chain, to_token, amount = sys.argv[1:7]
+payload = {
+    "from_chain_id": from_chain,
+    "to_chain_id": to_chain,
+    "from_token": from_token,
+    "to_token": to_token,
+    "amount": amount,
+}
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump(payload, handle)
+PY
+}
+
 render_result() {
-  local status="$1" duration="$2" from_chain="$3" from_token="$4" to_chain="$5" to_token="$6" amount="$7"
-  python3 - "$RESP_FILE" "$status" "$duration" "$from_chain" "$from_token" "$to_chain" "$to_token" "$amount" "$OUTPUT" <<'PY'
+  local status="$1" duration="$2" from_chain="$3" from_token="$4" to_chain="$5" to_token="$6" amount="$7" source="${8:-wallet}"
+  python3 - "$RESP_FILE" "$status" "$duration" "$from_chain" "$from_token" "$to_chain" "$to_token" "$amount" "$source" "$OUTPUT" <<'PY'
 import json, sys
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -89,8 +109,9 @@ from decimal import Decimal, InvalidOperation
     to_chain,
     to_token,
     amount,
+    source,
     output_path,
-) = sys.argv[1:10]
+) = sys.argv[1:11]
 
 try:
     duration_ms = round(float(duration) * 1000)
@@ -103,11 +124,12 @@ try:
 except Exception:
     payload = None
 
-header = f"{from_token} ({from_chain}) -> {to_token} ({to_chain}) amount {amount}"
+header = f"[{source}] {from_token} ({from_chain}) -> {to_token} ({to_chain}) amount {amount}"
 print(header)
 
 record = {
     "timestamp": datetime.now(timezone.utc).isoformat(),
+    "source": source,
     "route": {
         "from_chain_id": from_chain,
         "from_token": from_token,
@@ -136,6 +158,8 @@ record["quotes"] = [
         "provider": q.get("provider", ""),
         "provider_type": q.get("provider_type", ""),
         "executable": bool(q.get("executable")),
+        "fixed": bool(q.get("fixed")),
+        "kyc_rating": q.get("kyc_rating", ""),
         "amount_out": q.get("amount_out", ""),
         "amount_out_usd": q.get("amount_out_usd", ""),
         "eta_seconds": q.get("eta_seconds", 0),
@@ -203,11 +227,16 @@ PY
 }
 
 show_stats() {
-  local from_chain="$1" from_token="$2" to_chain="$3" to_token="$4"
+  local from_chain="$1" from_token="$2" to_chain="$3" to_token="$4" source="${5:-wallet}"
   local stats_file="$TMP_DIR/stats.json"
-  curl -sS --max-time "$TIMEOUT_SECONDS" -o "$stats_file" \
-    "$BASE_URL/v1/quotes/stats?from_chain_id=$from_chain&to_chain_id=$to_chain&from_token=$from_token&to_token=$to_token" >/dev/null 2>&1 || return 0
-  python3 - "$stats_file" <<'PY'
+  local stats_url="$BASE_URL/v1/quotes/stats?from_chain_id=$from_chain&to_chain_id=$to_chain&from_token=$from_token&to_token=$to_token"
+  if [[ "$source" == "direct" ]]; then
+    stats_url="$stats_url&source=direct"
+  else
+    stats_url="$stats_url&source=wallet"
+  fi
+  curl -sS --max-time "$TIMEOUT_SECONDS" -o "$stats_file" "$stats_url" >/dev/null 2>&1 || return 0
+  python3 - "$stats_file" "$source" <<'PY'
 import json, sys
 
 try:
@@ -215,13 +244,14 @@ try:
         payload = json.load(handle)
 except Exception:
     sys.exit(0)
+source = sys.argv[2]
 summary = payload.get("summary") or {}
 providers = payload.get("providers") or []
 if not summary.get("samples"):
-    print("  history: no recorded snapshots for this route yet")
+    print(f"  {source} history: no recorded snapshots for this route yet")
     sys.exit(0)
 print(
-    f"  history: samples={summary.get('samples')}"
+    f"  {source} history: samples={summary.get('samples')}"
     f" avg_spread={summary.get('average_spread', '-')}"
     f" avg_spread_pct={summary.get('average_spread_percent', '-')}%"
 )
@@ -253,9 +283,20 @@ for ((iteration = 1; iteration <= ITERATIONS; iteration++)); do
       -H 'Content-Type: application/json' -X POST --data-binary @"$BODY_FILE" \
       "$BASE_URL/v1/quotes" || echo "000 0")"
     read -r STATUS DURATION <<< "$response"
-    render_result "$STATUS" "$DURATION" "$FROM_CHAIN" "$FROM_TOKEN" "$TO_CHAIN" "$TO_TOKEN" "$AMOUNT"
+    render_result "$STATUS" "$DURATION" "$FROM_CHAIN" "$FROM_TOKEN" "$TO_CHAIN" "$TO_TOKEN" "$AMOUNT" "wallet"
     if [[ "${SHOW_STATS:-0}" == "1" ]]; then
-      show_stats "$FROM_CHAIN" "$FROM_TOKEN" "$TO_CHAIN" "$TO_TOKEN"
+      show_stats "$FROM_CHAIN" "$FROM_TOKEN" "$TO_CHAIN" "$TO_TOKEN" "wallet"
+    fi
+    if [[ "${DIRECT:-1}" != "0" ]]; then
+      write_direct_body "$FROM_CHAIN" "$FROM_TOKEN" "$TO_CHAIN" "$TO_TOKEN" "$AMOUNT"
+      response="$(curl -sS --max-time "$TIMEOUT_SECONDS" -o "$RESP_FILE" -w '%{http_code} %{time_total}' \
+        -H 'Content-Type: application/json' -X POST --data-binary @"$BODY_FILE" \
+        "$BASE_URL/v1/direct/quotes" || echo "000 0")"
+      read -r STATUS DURATION <<< "$response"
+      render_result "$STATUS" "$DURATION" "$FROM_CHAIN" "$FROM_TOKEN" "$TO_CHAIN" "$TO_TOKEN" "$AMOUNT" "direct"
+      if [[ "${SHOW_STATS:-0}" == "1" ]]; then
+        show_stats "$FROM_CHAIN" "$FROM_TOKEN" "$TO_CHAIN" "$TO_TOKEN" "direct"
+      fi
     fi
   done
 done

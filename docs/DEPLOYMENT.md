@@ -136,6 +136,10 @@ sudo systemctl start swapmesh-backup.service
 sudo journalctl -u swapmesh-backup.service -n 20 --no-pager
 ```
 
+The benchmark script also calls `/v1/direct/quotes` (set `DIRECT=0` to skip)
+so `/compare?source=direct` and direct-provider scores collect history every 30
+minutes too.
+
 Install the quote-history benchmark timer so `/rates` trend charts have
 continuous data. It calls the local API every 30 minutes for the tracked `/rates` pairs:
 
