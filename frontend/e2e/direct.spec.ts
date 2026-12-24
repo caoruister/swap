@@ -152,3 +152,54 @@ test("swap pair page links to prefilled direct swap flow", async ({ page }) => {
   expect(payload.amount).toBe("1");
   await expect(directMain.getByText("1 provider compared")).toBeVisible({ timeout: 15_000 });
 });
+
+test("shareable direct order tracking page loads and refreshes status", async ({
+  page,
+  request,
+}) => {
+  const created = await request.post(`${API_URL}/v1/direct/orders`, {
+    data: {
+      from_chain_id: "bip122:000000000019d6689c085ae165831e93",
+      from_token: "BTC",
+      to_chain_id: "tron:728126428",
+      to_token: "USDT",
+      amount: "0.1",
+      recipient: "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
+    },
+  });
+  expect(created.status()).toBe(201);
+  const createdBody = (await created.json()) as {
+    order: { id: string };
+  };
+  const orderId = createdBody.order.id;
+
+  await page.goto(`/direct/order/${orderId}`);
+  await expect(
+    page.getByRole("heading", { name: "Direct order tracking" }),
+  ).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    "noindex, nofollow",
+  );
+  await expect(page.getByText(orderId)).toBeVisible();
+  await expect(page.getByText("Confirming deposit")).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.getByText("bc1qdirecte2edepositaddress0000000000000000"),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Refresh status" }).click();
+  await expect(page.getByText("Completed", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("0xdirecte2epayouttx")).toBeVisible();
+  await page.getByRole("button", { name: "Copy tracking link" }).click();
+  await expect(
+    page.getByRole("button", { name: "Tracking link copied" }),
+  ).toBeVisible();
+
+  await page.goto(`/direct?order=${orderId}`);
+  await expect(page.getByRole("heading", { name: "Transfer order" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("Completed", { exact: true })).toBeVisible();
+});

@@ -72,7 +72,7 @@ internal/
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
   app/                       page, /swap, /bridge, /direct, /providers, /providers/[provider], /rates, /compare, /developers routes, /embed, /admin, layout, global styles, robots/sitemap
-  components/                SwapWidget, DirectSwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
+  components/                SwapWidget, DirectSwapWidget, DirectOrderTracker, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
   e2e/                       Playwright specs + deterministic quote stub and cross-origin SDK host page
   playwright.config.ts       starts stub, Go API and built Next.js app for E2E
   hooks/                     useChains, useTokens, useQuotes (debounce + abort), useSwapHistory (polling)
@@ -349,7 +349,11 @@ rejected during build. Relay's `requestId` is preserved as
     concurrency cap 5 and one-interval failure backoff, so direct order outcomes
     accumulate for Provider Score even when no browser is polling. Blocklisted
     providers are excluded. The `/direct` page renders `DirectSwapWidget`, which stores the
-    last order id in browser `localStorage` and polls non-terminal orders. The
+    last order id in browser `localStorage` and polls non-terminal orders. Each
+    order also has a shareable noindex status page at `/direct/order/{id}`
+    (`DirectOrderTracker`) that loads the order on another device, refreshes
+    provider status and polls non-terminal orders; `/direct?order=...` restores
+    the same order id from a query parameter. The
     main `SwapWidget` also requests `/v1/direct/quotes` in parallel through
     `useDirectQuotes` and shows `DirectSwapPanel` beneath `QuotePanel` (except
     compact embeds), with an **Open direct transfer** link that presets `/direct`

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
@@ -7,6 +8,13 @@ import {
   getDirectOrder,
   getDirectQuotes,
 } from "@/lib/api";
+import {
+  DIRECT_ORDER_TERMINAL_STATUSES,
+  directOrderStatusClass,
+  directOrderStatusLabel,
+  directOrderTrackingPath,
+  directOrderTrackingUrl,
+} from "@/lib/directOrder";
 import { useChains } from "@/hooks/useChains";
 import { useTokens } from "@/hooks/useTokens";
 import { formatAmount, formatEta, formatUsd, providerLabel } from "@/lib/format";
@@ -22,18 +30,6 @@ import type {
 
 const ORDER_STORAGE_KEY = "swap:direct:order:v1";
 const POLL_INTERVAL_MS = 15_000;
-const TERMINAL_STATUSES = new Set(["completed", "failed", "expired", "refunded"]);
-
-const STATUS_LABELS: Record<string, string> = {
-  awaiting_deposit: "Awaiting deposit",
-  confirming: "Confirming deposit",
-  processing: "Processing exchange",
-  sending: "Sending to recipient",
-  completed: "Completed",
-  failed: "Failed",
-  expired: "Expired",
-  refunded: "Refunded",
-};
 
 const PREFERRED_TO = ["USDT", "USDC", "USDC.e", "DAI", "ETH", "BTC"];
 
@@ -71,24 +67,6 @@ function pickToken(tokens: Token[], preferred: string[], exclude?: string): stri
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   return error instanceof Error ? error.message : "Request failed";
-}
-
-function statusLabel(status: string): string {
-  return STATUS_LABELS[status] ?? status.replaceAll("_", " ");
-}
-
-function statusClass(status: string): string {
-  switch (status) {
-    case "completed":
-      return "border-emerald-400/30 bg-emerald-400/10 text-emerald-300";
-    case "failed":
-    case "expired":
-      return "border-rose-400/30 bg-rose-400/10 text-rose-300";
-    case "refunded":
-      return "border-sky-400/30 bg-sky-400/10 text-sky-300";
-    default:
-      return "border-amber-400/30 bg-amber-400/10 text-amber-200";
-  }
 }
 
 function recipientPlaceholder(chain?: Chain): string {
@@ -248,7 +226,7 @@ export default function DirectSwapWidget() {
 
   const order = orderResponse?.order ?? null;
   const pollOrderId =
-    order && !TERMINAL_STATUSES.has(order.status) ? order.id : "";
+    order && !DIRECT_ORDER_TERMINAL_STATUSES.has(order.status) ? order.id : "";
 
   useEffect(() => {
     if (!pollOrderId) return;
@@ -272,17 +250,31 @@ export default function DirectSwapWidget() {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       let saved = "";
+      let fromQuery = false;
       try {
-        saved = window.localStorage.getItem(ORDER_STORAGE_KEY) ?? "";
+        const orderParam = new URLSearchParams(window.location.search).get("order")?.trim();
+        if (orderParam) {
+          saved = orderParam;
+          fromQuery = true;
+        } else {
+          saved = window.localStorage.getItem(ORDER_STORAGE_KEY) ?? "";
+        }
       } catch {
         saved = "";
       }
       if (!saved) return;
       void getDirectOrder(saved)
         .then((response) => {
-          if (!cancelled) setOrderResponse(response);
+          if (cancelled) return;
+          setOrderResponse(response);
+          try {
+            window.localStorage.setItem(ORDER_STORAGE_KEY, response.order.id);
+          } catch {
+            // Storage may be unavailable; the order remains tracked in memory.
+          }
         })
         .catch(() => {
+          if (fromQuery) return;
           try {
             window.localStorage.removeItem(ORDER_STORAGE_KEY);
           } catch {
@@ -567,9 +559,9 @@ export default function DirectSwapWidget() {
                 </p>
               </div>
               <span
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusClass(order.status)}`}
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${directOrderStatusClass(order.status)}`}
               >
-                {statusLabel(order.status)}
+                {directOrderStatusLabel(order.status)}
               </span>
             </div>
 
@@ -701,6 +693,21 @@ export default function DirectSwapWidget() {
                 className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {refreshingOrder ? "Checking…" : "Refresh status"}
+              </button>
+              <Link
+                href={directOrderTrackingPath(order.id)}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+              >
+                Open tracking page
+              </Link>
+              <button
+                type="button"
+                onClick={() => void copyValue("tracking-link", directOrderTrackingUrl(order.id))}
+                className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+              >
+                {copiedField === "tracking-link" ? "Tracking link copied" : "Copy tracking link"}
               </button>
               <button
                 type="button"

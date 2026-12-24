@@ -78,7 +78,10 @@ Direct transfer orders are custodial while in progress and non-atomic. The page
 is linked from the header, home page, footer, `/swap/[pair]` and `/rates` entry
 links, included in the sitemap and exposes FAQ JSON-LD. `/direct` accepts query
 presets (`from_chain`, `to_chain`, `from_token`, `to_token`, `amount`, optional
-`recipient`/`refund_to`) so pair pages can open a prefilled direct-transfer flow.
+`recipient`/`refund_to`) so pair pages can open a prefilled direct-transfer flow,
+and `?order=dso-...` restores an existing order. The order card can copy or open
+a shareable noindex tracking page at `/direct/order/{id}` which loads the order
+on another device, refreshes provider status and polls non-terminal orders.
 The main `SwapWidget` also calls `useDirectQuotes` alongside `useQuotes` and
 renders `DirectSwapPanel` below `QuotePanel` (not in compact embed mode), so
 users compare wallet routes and direct transfer providers on one screen before
@@ -263,8 +266,8 @@ npm run test:e2e
 ## Structure
 
 ```
-app/             App Router page, /swap and /swap/[pair] SEO routes, /direct, /embed, /admin, layout, robots, sitemap and global styles
-components/      SwapWidget, DirectSwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkBoard, CompareBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
+app/             App Router page, /swap and /swap/[pair] SEO routes, /direct, /direct/order/[id], /embed, /admin, layout, robots, sitemap and global styles
+components/      SwapWidget, DirectSwapWidget, DirectOrderTracker, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkBoard, CompareBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable), useSwapHistory (polling)
 lib/             typed API client, swap/bridge pair and routing strategy definitions, brand/theme helpers, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
 public/          embed.js partner SDK served at /embed.js; openapi.yaml served at /openapi.yaml
