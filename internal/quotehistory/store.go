@@ -26,6 +26,10 @@ const (
 	DefaultMaxSnapshots = 5000
 	// DefaultRetention is the default age limit for retained snapshots.
 	DefaultRetention = 7 * 24 * time.Hour
+	// SourceWallet marks snapshots recorded from wallet-signable swap quotes.
+	SourceWallet = "wallet"
+	// SourceDirect marks snapshots recorded from direct-transfer quotes.
+	SourceDirect = "direct"
 )
 
 // Observation is a single provider quote captured within a snapshot.
@@ -51,6 +55,7 @@ type Observation struct {
 type Snapshot struct {
 	ID             string           `json:"id"`
 	RecordedAt     time.Time        `json:"recorded_at"`
+	Source         string           `json:"source,omitempty"`
 	FromChainID    string           `json:"from_chain_id"`
 	ToChainID      string           `json:"to_chain_id"`
 	FromToken      models.TokenRef  `json:"from_token"`
@@ -70,6 +75,7 @@ type Snapshot struct {
 func FromResponse(req models.QuoteRequest, resp models.QuoteResponse) Snapshot {
 	snapshot := Snapshot{
 		RecordedAt:  time.Now().UTC(),
+		Source:      SourceWallet,
 		FromChainID: resp.FromChainID,
 		ToChainID:   resp.ToChainID,
 		FromToken:   resp.FromToken,
@@ -104,6 +110,20 @@ func FromResponse(req models.QuoteRequest, resp models.QuoteResponse) Snapshot {
 			RouteSteps:      len(q.Route),
 		})
 	}
+	snapshot.computeSpread()
+	return snapshot
+}
+
+// NewSnapshot finalizes a snapshot built from normalized observations by
+// assigning a timestamp when missing and computing best/worst output and
+// spread across executable quotes.
+func NewSnapshot(snapshot Snapshot) Snapshot {
+	if snapshot.RecordedAt.IsZero() {
+		snapshot.RecordedAt = time.Now().UTC()
+	}
+	snapshot.RecordedAt = snapshot.RecordedAt.UTC()
+	snapshot.Source = strings.ToLower(strings.TrimSpace(snapshot.Source))
+	snapshot.Quotes = append([]Observation(nil), snapshot.Quotes...)
 	snapshot.computeSpread()
 	return snapshot
 }
@@ -355,6 +375,7 @@ type Filter struct {
 	FromToken   string
 	ToToken     string
 	Provider    string
+	Source      string
 	Since       time.Time
 }
 
@@ -377,7 +398,18 @@ func (f Filter) matches(snapshot Snapshot) bool {
 	if f.Provider != "" && !snapshotHasProvider(snapshot, f.Provider) {
 		return false
 	}
+	if source := strings.ToLower(strings.TrimSpace(f.Source)); source != "" && snapshotSource(snapshot) != source {
+		return false
+	}
 	return true
+}
+
+func snapshotSource(snapshot Snapshot) string {
+	source := strings.ToLower(strings.TrimSpace(snapshot.Source))
+	if source == "" {
+		return SourceWallet
+	}
+	return source
 }
 
 func tokenMatches(ref models.TokenRef, want string) bool {

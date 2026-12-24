@@ -95,9 +95,9 @@ export default function ComparePage() {
         <section className="mt-10">
           <h2 className="text-base font-semibold text-white">Recorded route comparison</h2>
           <p className="mt-1.5 max-w-3xl text-xs leading-relaxed text-slate-500">
-            Historical quote snapshots are grouped by route and normalized so you can compare the
-            best provider, win rates, average output, spread and executable rates over 24h, 7d or
-            all recorded history.
+            Historical quote snapshots are grouped by route and normalized so you can compare
+            wallet-signable routes and direct-transfer providers by best provider, win rates,
+            average output, spread and executable rates over 24h, 7d or all recorded history.
           </p>
           <CompareBoard />
         </section>

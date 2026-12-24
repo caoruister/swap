@@ -84,6 +84,56 @@ const comparePayload = {
   ],
 };
 
+const directComparePayload = {
+  source: "direct",
+  pairs: [
+    {
+      from_chain_id: "bip122:000000000019d6689c085ae165831e93",
+      to_chain_id: "tron:728126428",
+      from_token: "BTC",
+      to_token: "USDT",
+      from_chain_name: "Bitcoin",
+      to_chain_name: "Tron",
+      summary: {
+        samples: 3,
+        first_recorded_at: "2026-12-23T16:00:00.000Z",
+        last_recorded_at: recordedAt,
+        best_amount_out: "4677.49",
+        average_best_amount_out: "4665.20",
+        lowest_best_amount_out: "4650.12",
+        average_spread: "20.5",
+        max_spread: "30",
+        average_spread_percent: "0.44",
+        best_provider: "changenow",
+      },
+      providers: [
+        {
+          provider: "changenow",
+          observations: 3,
+          quotes: 3,
+          wins: 2,
+          win_rate: "66.67",
+          best_amount_out: "4677.49",
+          average_amount_out: "4664.10",
+          average_eta_seconds: 720,
+          executable_rate: "100",
+        },
+        {
+          provider: "sideshift",
+          observations: 3,
+          quotes: 3,
+          wins: 1,
+          win_rate: "33.33",
+          best_amount_out: "4654.52",
+          average_amount_out: "4648.20",
+          average_eta_seconds: 600,
+          executable_rate: "100",
+        },
+      ],
+    },
+  ],
+};
+
 test("quote compare API responds with per-route comparison", async ({ request }) => {
   const response = await request.get("/api/v1/quotes/compare");
   expect(response.status()).toBe(200);
@@ -97,11 +147,14 @@ test("quote compare API responds with per-route comparison", async ({ request })
 test("compare page renders recorded route comparison with filters", async ({ page }) => {
   const compareRequests: string[] = [];
   await page.route("**/api/v1/quotes/compare**", async (route) => {
-    compareRequests.push(route.request().url());
+    const requestUrl = route.request().url();
+    compareRequests.push(requestUrl);
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify(comparePayload),
+      body: JSON.stringify(
+        requestUrl.includes("source=direct") ? directComparePayload : comparePayload,
+      ),
     });
   });
 
@@ -136,4 +189,16 @@ test("compare page renders recorded route comparison with filters", async ({ pag
   await expect(page.getByText("24h window")).toBeVisible();
   await expect.poll(() => compareRequests.length).toBeGreaterThan(before);
   expect(compareRequests.at(-1)).toContain("since=");
+
+  const beforeSource = compareRequests.length;
+  await page.getByRole("radio", { name: "Route source Direct transfers" }).click();
+  await expect(
+    page.getByRole("radio", { name: "Route source Direct transfers" }),
+  ).toBeChecked();
+  await expect.poll(() => compareRequests.length).toBeGreaterThan(beforeSource);
+  expect(compareRequests.at(-1)).toContain("source=direct");
+  await expect(page.getByText("1 recorded route")).toBeVisible();
+  const directCard = page.locator("article").filter({ hasText: "BTC → USDT" }).first();
+  await expect(directCard.getByText("ChangeNOW").first()).toBeVisible();
+  await expect(directCard.getByText("SideShift")).toBeVisible();
 });

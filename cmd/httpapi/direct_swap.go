@@ -16,6 +16,7 @@ import (
 	"github.com/lfaoro/swap/internal/directswap"
 	"github.com/lfaoro/swap/internal/models"
 	"github.com/lfaoro/swap/internal/pricing"
+	"github.com/lfaoro/swap/internal/quotehistory"
 	"github.com/lfaoro/swap/internal/tokens"
 )
 
@@ -337,6 +338,80 @@ func directAllowedProviders() ([]directswap.Provider, []string) {
 	return providers, warnings
 }
 
+type observedDirectProvider struct {
+	directswap.Provider
+}
+
+func (p observedDirectProvider) Quote(ctx context.Context, req directswap.QuoteRequest) (directswap.ProviderQuote, error) {
+	start := time.Now()
+	quote, err := p.Provider.Quote(ctx, req)
+	if appMetrics != nil {
+		appMetrics.ObserveProvider(p.Name(), "quote", time.Since(start), err)
+	}
+	return quote, err
+}
+
+func observeDirectProviderCall(provider, operation string, start time.Time, err error) {
+	if appMetrics == nil {
+		return
+	}
+	appMetrics.ObserveProvider(provider, operation, time.Since(start), err)
+}
+
+func observedDirectProviders(providers []directswap.Provider) []directswap.Provider {
+	if appMetrics == nil || len(providers) == 0 {
+		return providers
+	}
+	wrapped := make([]directswap.Provider, 0, len(providers))
+	for _, provider := range providers {
+		if provider == nil {
+			continue
+		}
+		wrapped = append(wrapped, observedDirectProvider{Provider: provider})
+	}
+	return wrapped
+}
+
+func recordDirectQuoteSnapshot(reqID string, resolved directswap.ResolvedRequest, quotes []directswap.Quote, recordedAt time.Time) {
+	store := quoteHistoryStore
+	if store == nil || len(quotes) == 0 {
+		return
+	}
+	observations := make([]quotehistory.Observation, 0, len(quotes))
+	for _, quote := range quotes {
+		var riskFlags []string
+		if len(quote.Risk.Flags) > 0 {
+			riskFlags = append([]string(nil), quote.Risk.Flags...)
+		}
+		observations = append(observations, quotehistory.Observation{
+			Provider:     quote.Provider,
+			ProviderType: quote.ProviderType,
+			Executable:   quote.Executable,
+			Fixed:        quote.Fixed,
+			KycRating:    quote.KycRating,
+			AmountOut:    quote.AmountOut,
+			AmountOutUSD: quote.AmountOutUSD,
+			ETA:          quote.ETA,
+			RiskLevel:    quote.Risk.Level,
+			RiskFlags:    riskFlags,
+		})
+	}
+	snapshot := quotehistory.NewSnapshot(quotehistory.Snapshot{
+		ID:          "DS-" + strings.TrimPrefix(reqID, "RQ-"),
+		RecordedAt:  recordedAt,
+		Source:      quotehistory.SourceDirect,
+		FromChainID: resolved.FromChain.ID,
+		ToChainID:   resolved.ToChain.ID,
+		FromToken:   tokenRef(resolved.FromToken),
+		ToToken:     tokenRef(resolved.ToToken),
+		AmountIn:    resolved.Amount,
+		Quotes:      observations,
+	})
+	if err := store.Record(snapshot); err != nil {
+		log.Printf("direct quote history: record failed: %v", err)
+	}
+}
+
 func directQuotesHandler(w http.ResponseWriter, r *http.Request) {
 	reqID := newRequestID()
 	w.Header().Set("X-Request-Id", reqID)
@@ -362,12 +437,13 @@ func directQuotesHandler(w http.ResponseWriter, r *http.Request) {
 	if len(providers) == 0 {
 		warnings = append(warnings, "no direct transfer providers are configured")
 	} else {
-		fetched, quoteWarnings := directswap.FetchQuotes(ctx, providers, resolved)
+		fetched, quoteWarnings := directswap.FetchQuotes(ctx, observedDirectProviders(providers), resolved)
 		if fetched != nil {
 			quotes = fetched
 		}
 		warnings = append(warnings, quoteWarnings...)
 	}
+	recordDirectQuoteSnapshot(reqID, resolved, quotes, time.Now().UTC())
 	bestProvider := ""
 	if best := directswap.BestQuote(quotes); best != nil {
 		bestProvider = best.Provider
@@ -470,6 +546,7 @@ func directOrderCreateHandler(w http.ResponseWriter, r *http.Request, ctx contex
 		writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("direct provider %s is not configured", selected.Provider))
 		return
 	}
+	orderStart := time.Now()
 	providerOrder, err := provider.CreateOrder(ctx, directswap.ProviderOrderRequest{
 		QuoteID:     selected.QuoteID,
 		FromChainID: resolved.FromChain.ID,
@@ -484,6 +561,7 @@ func directOrderCreateHandler(w http.ResponseWriter, r *http.Request, ctx contex
 		Recipient:   resolved.Recipient,
 		RefundTo:    resolved.RefundTo,
 	})
+	observeDirectProviderCall(selected.Provider, "order", orderStart, err)
 	if err != nil {
 		if isCancellationErr(err) || isCancellationErr(ctx.Err()) {
 			return
@@ -554,7 +632,9 @@ func directOrderGetHandler(w http.ResponseWriter, r *http.Request, ctx context.C
 		case isProviderBlocked(order.Provider):
 			warnings = append(warnings, fmt.Sprintf("direct provider %s is disabled; showing last known order status", order.Provider))
 		default:
+			statusStart := time.Now()
 			status, err := provider.OrderStatus(ctx, order.ProviderOrderID)
+			observeDirectProviderCall(order.Provider, "status", statusStart, err)
 			checked := now
 			order.LastCheckedAt = &checked
 			changed = true

@@ -92,6 +92,7 @@ type TrackingSummary struct {
 	Pending           int     `json:"pending"`
 	Completed         int     `json:"completed"`
 	Failed            int     `json:"failed"`
+	Expired           int     `json:"expired,omitempty"`
 	RefundRecovered   int     `json:"refund_recovered"`
 	DriftSamples      int     `json:"drift_samples"`
 	AverageDriftPct   float64 `json:"average_drift_percent,omitempty"`

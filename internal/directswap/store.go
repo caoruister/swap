@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -176,6 +177,26 @@ func (s *Store) Update(order Order) error {
 	order.UpdatedAt = now
 	s.orders[order.ID] = order
 	return s.saveLocked()
+}
+
+// All returns copies of stored orders ordered by creation time then id.
+func (s *Store) All() []Order {
+	if s == nil {
+		return []Order{}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]Order, 0, len(s.orders))
+	for _, order := range s.orders {
+		out = append(out, order)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.Before(out[j].CreatedAt)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
 }
 
 func (s *Store) expiredLocked(order Order, now time.Time) bool {

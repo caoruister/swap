@@ -87,6 +87,13 @@ opening the prefilled `/direct` flow. Providers that return quote-only estimates
 keeps the order button disabled and explains that an executable provider should
 be selected.
 
+### Compare board
+
+`/compare` renders `CompareBoard` from `GET /v1/quotes/compare`, with a
+**Route source** filter for All routes / Wallet routes / Direct transfers and a
+24h/7d/All time range. Direct transfer quote snapshots are recorded from
+`/v1/direct/quotes` and shown with the same summary cards and provider tables.
+
 ### Rates trend charts
 
 `/rates` renders a per-pair SVG trend chart (`RateTrendChart`) from

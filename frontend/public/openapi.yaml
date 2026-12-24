@@ -341,6 +341,12 @@ paths:
           schema:
             type: string
           description: Only snapshots that include this provider.
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum: [wallet, direct, all]
+          description: Filter by quote source (`wallet` or `direct`; omit or `all` for both).
         - name: since
           in: query
           schema:
@@ -407,6 +413,11 @@ paths:
           in: query
           schema:
             type: string
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum: [wallet, direct, all]
         - name: since
           in: query
           schema:
@@ -458,6 +469,11 @@ paths:
           in: query
           schema:
             type: string
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum: [wallet, direct, all]
         - name: since
           in: query
           schema:
@@ -516,6 +532,11 @@ paths:
           in: query
           schema:
             type: string
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum: [wallet, direct, all]
         - name: since
           in: query
           schema:
@@ -1970,6 +1991,9 @@ components:
           type: string
         amount_out:
           type: string
+        quoted_amount_out:
+          type: string
+          description: Original quoted output amount, used to measure direct-provider output accuracy after completion.
         amount_out_usd:
           type: string
         rate:
@@ -2101,6 +2125,10 @@ components:
         recorded_at:
           type: string
           format: date-time
+        source:
+          type: string
+          enum: [wallet, direct]
+          description: Quote source (`wallet` for /v1/quotes, `direct` for /v1/direct/quotes).
         from_chain_id:
           type: string
         to_chain_id:
@@ -2270,6 +2298,9 @@ components:
         since:
           type: string
           format: date-time
+        source:
+          type: string
+          enum: [wallet, direct]
         pairs:
           type: array
           items:

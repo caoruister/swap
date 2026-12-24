@@ -15,6 +15,14 @@ const TIME_RANGES = [
 
 type TimeRange = (typeof TIME_RANGES)[number]["value"];
 
+const SOURCES = [
+  { value: "all", label: "All routes" },
+  { value: "wallet", label: "Wallet routes" },
+  { value: "direct", label: "Direct transfers" },
+] as const;
+
+type RouteSource = (typeof SOURCES)[number]["value"];
+
 function rangeSince(range: TimeRange): string | undefined {
   const hours = TIME_RANGES.find((item) => item.value === range)?.hours ?? 0;
   if (hours <= 0) return undefined;
@@ -52,13 +60,17 @@ function pairKey(entry: QuoteComparePair): string {
 export default function CompareBoard() {
   const [pairs, setPairs] = useState<QuoteComparePair[]>([]);
   const [range, setRange] = useState<TimeRange>("7d");
+  const [source, setSource] = useState<RouteSource>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const since = rangeSince(range);
-    getQuoteCompare(since ? { since } : {})
+    getQuoteCompare({
+      ...(since ? { since } : {}),
+      ...(source === "all" ? {} : { source }),
+    })
       .then((response: QuoteCompareResponse) => {
         if (cancelled) return;
         setPairs(response.pairs ?? []);
@@ -75,12 +87,18 @@ export default function CompareBoard() {
     return () => {
       cancelled = true;
     };
-  }, [range]);
+  }, [range, source]);
 
   const handleRangeChange = (next: TimeRange) => {
     if (next === range) return;
     setLoading(true);
     setRange(next);
+  };
+
+  const handleSourceChange = (next: RouteSource) => {
+    if (next === source) return;
+    setLoading(true);
+    setSource(next);
   };
 
   const stats = useMemo(() => {
@@ -116,39 +134,69 @@ export default function CompareBoard() {
 
   const activeRange =
     TIME_RANGES.find((item) => item.value === range) ?? TIME_RANGES[1];
+  const activeSource = SOURCES.find((item) => item.value === source) ?? SOURCES[0];
 
   return (
     <div className="mt-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-slate-500">
           {pairs.length} recorded {pairs.length === 1 ? "route" : "routes"} ·{" "}
-          {activeRange.label} {range === "all" ? "history" : "window"}
+          {activeSource.label} · {activeRange.label}{" "}
+          {range === "all" ? "history" : "window"}
         </p>
-        <div
-          role="radiogroup"
-          aria-label="Time range"
-          className="flex flex-wrap gap-1.5"
-        >
-          {TIME_RANGES.map((option) => {
-            const active = option.value === range;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                aria-label={`Time range ${option.label}`}
-                onClick={() => handleRangeChange(option.value)}
-                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] ${
-                  active
-                    ? "border-[var(--brand-accent-border-strong)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]"
-                    : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-white"
-                }`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-3">
+          <div
+            role="radiogroup"
+            aria-label="Route source"
+            className="flex flex-wrap gap-1.5"
+          >
+            {SOURCES.map((option) => {
+              const active = option.value === source;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={`Route source ${option.label}`}
+                  onClick={() => handleSourceChange(option.value)}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] ${
+                    active
+                      ? "border-[var(--brand-accent-border-strong)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]"
+                      : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-white"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Time range"
+            className="flex flex-wrap gap-1.5"
+          >
+            {TIME_RANGES.map((option) => {
+              const active = option.value === range;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={`Time range ${option.label}`}
+                  onClick={() => handleRangeChange(option.value)}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] ${
+                    active
+                      ? "border-[var(--brand-accent-border-strong)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]"
+                      : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-white"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -173,11 +221,15 @@ export default function CompareBoard() {
         </p>
       ) : pairs.length === 0 ? (
         <p className="mt-4 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-6 text-center text-xs leading-relaxed text-slate-500">
-          No recorded quote history yet. The benchmark collector records
-          multi-provider quotes every 30 minutes, and this page will fill in as
-          snapshots accumulate. For a live route, open the{" "}
-          <Link href="/swap" className="text-slate-300 underline hover:text-white">
-            swap comparison
+          {source === "direct"
+            ? "No recorded direct transfer quote history yet. Every /v1/direct/quotes request records a sanitized provider comparison snapshot without recipient or refund addresses; snapshots will appear here as they accumulate. "
+            : "No recorded quote history yet. The benchmark collector records multi-provider quotes every 30 minutes, and this page will fill in as snapshots accumulate. "}
+          For a live route, open the{" "}
+          <Link
+            href={source === "direct" ? "/direct" : "/swap"}
+            className="text-slate-300 underline hover:text-white"
+          >
+            {source === "direct" ? "direct swap" : "swap comparison"}
           </Link>{" "}
           or the{" "}
           <Link href="/" className="text-slate-300 underline hover:text-white">

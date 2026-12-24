@@ -140,5 +140,12 @@ func quoteHistoryFilterFromQuery(r *http.Request) (quotehistory.Filter, error) {
 		}
 		filter.Since = since
 	}
+	switch source := strings.ToLower(strings.TrimSpace(query.Get("source"))); source {
+	case "", "all":
+	case quotehistory.SourceWallet, quotehistory.SourceDirect:
+		filter.Source = source
+	default:
+		return filter, fmt.Errorf("unsupported source %q; use wallet or direct", query.Get("source"))
+	}
 	return filter, nil
 }

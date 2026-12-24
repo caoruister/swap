@@ -136,6 +136,13 @@ func collectProviderScores() []providerscore.ProviderScore {
 			kinds[key] = "same_chain"
 		}
 	}
+	if directSwapRegistry != nil {
+		for _, name := range directSwapRegistry.Names() {
+			if key := strings.ToLower(strings.TrimSpace(name)); key != "" {
+				kinds[key] = "direct"
+			}
+		}
+	}
 	candidates := make(map[string]struct{}, len(kinds)+len(providerBlocklist))
 	for name := range kinds {
 		candidates[name] = struct{}{}
@@ -146,21 +153,42 @@ func collectProviderScores() []providerscore.ProviderScore {
 
 	quoteStats := map[string]quotehistory.ProviderStats{}
 	if quoteHistoryStore != nil {
-		stats := quoteHistoryStore.Stats(quotehistory.Filter{})
-		for _, item := range stats.Providers {
-			key := strings.ToLower(strings.TrimSpace(item.Provider))
-			if key == "" {
-				continue
+		for _, source := range []string{quotehistory.SourceWallet, quotehistory.SourceDirect} {
+			stats := quoteHistoryStore.Stats(quotehistory.Filter{Source: source})
+			for _, item := range stats.Providers {
+				key := strings.ToLower(strings.TrimSpace(item.Provider))
+				if key == "" {
+					continue
+				}
+				quoteStats[key] = item
+				candidates[key] = struct{}{}
 			}
-			quoteStats[key] = item
-			candidates[key] = struct{}{}
 		}
 	}
 
 	trackingSummaries := map[string]providerscore.TrackingSummary{}
 	if trackingService != nil {
-		trackingSummaries = providerscore.SummarizeTracking(trackingService.All())
-		for name := range trackingSummaries {
+		for name, summary := range providerscore.SummarizeTracking(trackingService.All()) {
+			trackingSummaries[name] = summary
+			candidates[name] = struct{}{}
+		}
+	}
+	if directOrderStore != nil {
+		orders := directOrderStore.All()
+		outcomes := make([]providerscore.OrderOutcome, 0, len(orders))
+		for _, order := range orders {
+			outcomes = append(outcomes, providerscore.OrderOutcome{
+				Provider:        order.Provider,
+				Status:          order.Status,
+				CreatedAt:       order.CreatedAt,
+				UpdatedAt:       order.UpdatedAt,
+				QuotedAmountOut: order.QuotedAmountOut,
+				AmountOut:       order.AmountOut,
+				RefundTXHash:    order.RefundTXHash,
+			})
+		}
+		for name, summary := range providerscore.SummarizeOrderOutcomes(outcomes) {
+			trackingSummaries[name] = summary
 			candidates[name] = struct{}{}
 		}
 	}

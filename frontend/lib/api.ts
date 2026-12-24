@@ -223,12 +223,14 @@ export async function getQuoteCompare(
   params: {
     since?: string;
     provider?: string;
+    source?: string;
   } = {},
   signal?: AbortSignal,
 ): Promise<QuoteCompareResponse> {
   const query = new URLSearchParams();
   if (params.since) query.set("since", params.since);
   if (params.provider) query.set("provider", params.provider);
+  if (params.source) query.set("source", params.source);
   const suffix = query.toString();
   return request<QuoteCompareResponse>(
     `/v1/quotes/compare${suffix ? `?${suffix}` : ""}`,

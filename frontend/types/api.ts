@@ -516,6 +516,7 @@ export interface QuoteComparePair {
 
 export interface QuoteCompareResponse {
   since?: string;
+  source?: string;
   pairs: QuoteComparePair[];
 }
 
@@ -690,6 +691,7 @@ export interface DirectSwapOrder {
   to_token: TokenRef;
   amount_in: string;
   amount_out: string;
+  quoted_amount_out?: string;
   amount_out_usd?: string;
   rate?: string;
   recipient: string;

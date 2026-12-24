@@ -316,10 +316,12 @@ provider before enabling it in production.
 
 ### Quote history and provider stats
 
-Each successful quote response is stored as a sanitized snapshot for historical
-comparison. Sender, recipient and refund addresses and raw provider payloads
-are never stored; only normalized amounts, fees, ETA, risk flags, chain/token
-references and provider names are kept. Retention is controlled by
+Each successful `POST /v1/quotes` response and each successful
+`POST /v1/direct/quotes` response is stored as a sanitized snapshot for
+historical comparison. Snapshots carry `source: "wallet"` or
+`source: "direct"`; sender, recipient and refund addresses and raw provider
+payloads are never stored. Only normalized amounts, fees, ETA, risk flags,
+chain/token references and provider names are kept. Retention is controlled by
 `SWAP_QUOTE_HISTORY_FILE`, `SWAP_QUOTE_HISTORY_MAX` (default 5000) and
 `SWAP_QUOTE_HISTORY_TTL_HOURS` (default 168; `0` disables age pruning).
 
@@ -335,11 +337,17 @@ curl -sS "$API/v1/quotes/trend?from_chain_id=bitcoin&to_chain_id=tron&from_token
 
 # All recorded routes grouped by chain/token pair
 curl -sS "$API/v1/quotes/compare?since=2026-12-01T00:00:00Z"
+
+# Direct-transfer quote comparison (SideShift, ChangeNOW, ...)
+curl -sS "$API/v1/quotes/compare?source=direct"
+curl -sS "$API/v1/quotes/stats?source=direct&from_chain_id=bitcoin&to_chain_id=tron&from_token=BTC&to_token=USDT"
 ```
 
 `GET /v1/quotes/history` filters: `from_chain_id`, `to_chain_id` (CAIP-2 id,
 short name, EVM chain id or alias), `from_token`, `to_token` (symbol or
-address), `provider`, `since` (RFC3339) and `limit` (default 50, max 200).
+address), `provider`, `source` (`wallet` or `direct`; omit or use `all` for
+both), `since` (RFC3339) and `limit` (default 50, max 200). Legacy snapshots
+without a source are treated as `wallet`.
 
 `GET /v1/quotes/stats` accepts the same filters and returns:
 
@@ -371,12 +379,14 @@ page renders these points as highest/average/lowest charts and the
 `deploy/systemd/swapmesh-benchmark.*` timer populates history every 30 minutes.
 
 `GET /v1/quotes/compare` accepts the same filters as `/v1/quotes/stats`
-(including `since`) and groups matching snapshots by chain/token route. It
-returns `pairs[]` ordered by sample count and most recent snapshot, each with
+(including `since` and `source`) and groups matching snapshots by chain/token
+route. It returns an optional echoed `source` and `pairs[]` ordered by sample
+count and most recent snapshot, each with
 `from_chain_id`, `to_chain_id`, `from_token`, `to_token`, optional
 `from_chain_name`/`to_chain_name`, `summary` and `providers[]`. Routes without
 executable quotes are omitted. The `/compare` page renders this as a live
-comparison board with 24h/7d/All filters and provider tables.
+comparison board with All / Wallet routes / Direct transfers source filters,
+24h/7d/All time filters and provider tables.
 
 ### Price alerts
 
@@ -427,7 +437,10 @@ rated), `coverage_percent`, sample counts (`quote_samples`, `tracked_swaps`,
 `completed_swaps`, `failed_swaps`), `reason` and `dimensions[]`. Each
 dimension reports `key`, `label`, `weight`, `score` (when rated), `rated`,
 `samples` and `detail`. The response also includes the `weights` and
-`minimum_samples` used for scoring.
+`minimum_samples` used for scoring. Direct providers are scored from
+`source=direct` quote history, direct order outcomes (completed, failed,
+refunded, expired, pending), quoted-vs-received drift (`quoted_amount_out`),
+arrival timing and provider API metrics.
 
 Weights: `transaction_success` 25%, `safety` 25%, `output_accuracy` 20%,
 `exception_handling` 15%, `arrival_speed` 10%, `api_stability` 5%. A provider is

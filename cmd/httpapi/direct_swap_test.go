@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/lfaoro/swap/internal/directswap"
+	"github.com/lfaoro/swap/internal/quotehistory"
 )
 
 const (
@@ -224,6 +225,46 @@ func TestDirectQuotesHandlerComparesProviders(t *testing.T) {
 	}
 }
 
+func TestDirectQuotesHandlerRecordsSanitizedHistory(t *testing.T) {
+	store := withQuoteHistoryStore(t)
+	slow := newDirectQuoteProvider("slow", "9800", 900)
+	best := newDirectQuoteProvider("best", "9842.16", 720)
+	withDirectRegistry(t, slow, best)
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/direct/quotes", strings.NewReader(directQuoteBody(`"refund_to":"`+testBTCRefund+`"`)))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	directQuotesHandler(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+
+	snapshots := store.List(quotehistory.Filter{Source: quotehistory.SourceDirect}, 10)
+	if len(snapshots) != 1 {
+		t.Fatalf("direct snapshots=%d want 1", len(snapshots))
+	}
+	snapshot := snapshots[0]
+	if snapshot.Source != quotehistory.SourceDirect || !strings.HasPrefix(snapshot.ID, "DS-") {
+		t.Fatalf("snapshot source/id = %q / %q", snapshot.Source, snapshot.ID)
+	}
+	if snapshot.BestProvider != "best" || snapshot.BestAmountOut != "9842.16" || len(snapshot.Quotes) != 2 {
+		t.Fatalf("snapshot = %+v", snapshot)
+	}
+	if snapshot.FromChainID != "bip122:000000000019d6689c085ae165831e93" || snapshot.ToChainID != "tron:728126428" || snapshot.AmountIn != "0.1" {
+		t.Fatalf("snapshot context = %+v", snapshot)
+	}
+	if walletSnapshots := store.List(quotehistory.Filter{Source: quotehistory.SourceWallet}, 10); len(walletSnapshots) != 0 {
+		t.Fatalf("direct snapshot should not appear in wallet source: %+v", walletSnapshots)
+	}
+	encoded, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatalf("marshal snapshot: %v", err)
+	}
+	if strings.Contains(string(encoded), testTronRecipient) || strings.Contains(string(encoded), testBTCRefund) {
+		t.Fatalf("direct snapshot leaked recipient/refund address: %s", encoded)
+	}
+}
+
 func TestDirectQuotesHandlerWithoutProviders(t *testing.T) {
 	withDirectRegistry(t)
 
@@ -272,7 +313,7 @@ func TestDirectOrderCreateAndStatusLifecycle(t *testing.T) {
 	if !strings.HasPrefix(order.ID, "dso-") || order.Status != directswap.StatusAwaitingDeposit {
 		t.Fatalf("order = %+v", order)
 	}
-	if order.Provider != "acme" || order.ProviderOrderID != "po-acme" {
+	if order.Provider != "acme" || order.ProviderOrderID != "po-acme" || order.QuotedAmountOut != "9842.16" {
 		t.Fatalf("order provider = %+v", order)
 	}
 	if order.Deposit.Address != "bc1qdepositacme" || order.Deposit.Memo != "memo-acme" || !order.Deposit.MemoRequired || order.Deposit.Amount != "0.1" || order.Deposit.Asset != "BTC" || order.Deposit.Network != "Bitcoin" {

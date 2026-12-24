@@ -100,6 +100,7 @@ func TestQuoteCompareHandler(t *testing.T) {
 	for _, path := range []string{
 		"/v1/quotes/compare?from_chain_id=unknown",
 		"/v1/quotes/compare?since=yesterday",
+		"/v1/quotes/compare?source=unknown",
 	} {
 		w := httptest.NewRecorder()
 		quoteCompareHandler(w, httptest.NewRequest(http.MethodGet, path, nil))

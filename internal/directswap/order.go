@@ -51,6 +51,7 @@ type Order struct {
 	ToToken         models.TokenRef     `json:"to_token"`
 	AmountIn        string              `json:"amount_in"`
 	AmountOut       string              `json:"amount_out"`
+	QuotedAmountOut string              `json:"quoted_amount_out,omitempty"`
 	AmountOutUSD    string              `json:"amount_out_usd,omitempty"`
 	Rate            string              `json:"rate,omitempty"`
 	Recipient       string              `json:"recipient"`
@@ -171,6 +172,7 @@ func BuildOrder(req ResolvedRequest, quote Quote, provider ProviderOrder, now ti
 		ToToken:         tokenRef(req.ToToken),
 		AmountIn:        amountIn,
 		AmountOut:       amountOut,
+		QuotedAmountOut: normalizeOptionalDecimal(quote.AmountOut),
 		AmountOutUSD:    firstNonEmpty(normalizeOptionalDecimal(provider.AmountOutUSD), normalizeOptionalDecimal(quote.AmountOutUSD)),
 		Rate:            rate,
 		Recipient:       strings.TrimSpace(req.Recipient),

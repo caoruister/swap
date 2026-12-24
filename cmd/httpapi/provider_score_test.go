@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/lfaoro/swap/internal/aggregator"
+	"github.com/lfaoro/swap/internal/directswap"
 	"github.com/lfaoro/swap/internal/metrics"
 	"github.com/lfaoro/swap/internal/models"
 	"github.com/lfaoro/swap/internal/providers/dex/jupiter"
@@ -73,6 +74,91 @@ func seedQuoteHistory(t *testing.T, store *quotehistory.Store, provider string, 
 		if err := store.Record(snapshot); err != nil {
 			t.Fatalf("record snapshot: %v", err)
 		}
+	}
+}
+
+func TestProviderScoreIncludesDirectProviders(t *testing.T) {
+	store := withQuoteHistoryStore(t)
+	oldMetrics := appMetrics
+	appMetrics = metrics.New()
+	t.Cleanup(func() { appMetrics = oldMetrics })
+	orderStore := withDirectRegistry(t,
+		newDirectQuoteProvider("sideshift", "9840", 600),
+		newDirectQuoteProvider("changenow", "9842", 600),
+	)
+
+	base := time.Now().UTC().Add(-10 * time.Minute)
+	for i := 0; i < 5; i++ {
+		if err := store.Record(quotehistory.NewSnapshot(quotehistory.Snapshot{
+			RecordedAt:  base.Add(time.Duration(i) * time.Second),
+			Source:      quotehistory.SourceDirect,
+			FromChainID: "bip122:000000000019d6689c085ae165831e93",
+			ToChainID:   "tron:728126428",
+			FromToken:   models.TokenRef{Symbol: "BTC", Decimals: 8},
+			ToToken:     models.TokenRef{Symbol: "USDT", Decimals: 6},
+			Quotes: []quotehistory.Observation{{
+				Provider:   "changenow",
+				Executable: true,
+				AmountOut:  "9842",
+				ETA:        600,
+				RiskLevel:  "low",
+			}},
+		})); err != nil {
+			t.Fatalf("record direct snapshot: %v", err)
+		}
+	}
+	for i := 0; i < 3; i++ {
+		if _, err := orderStore.Create(directswap.Order{
+			Provider:        "changenow",
+			Status:          directswap.StatusCompleted,
+			FromChainID:     "bip122:000000000019d6689c085ae165831e93",
+			ToChainID:       "tron:728126428",
+			QuotedAmountOut: "9842",
+			AmountOut:       "9835",
+			CreatedAt:       base,
+		}); err != nil {
+			t.Fatalf("create completed order: %v", err)
+		}
+	}
+	if _, err := orderStore.Create(directswap.Order{
+		Provider:    "changenow",
+		Status:      directswap.StatusRefunded,
+		FromChainID: "bip122:000000000019d6689c085ae165831e93",
+		ToChainID:   "tron:728126428",
+		CreatedAt:   base,
+	}); err != nil {
+		t.Fatalf("create refunded order: %v", err)
+	}
+	for i := 0; i < 10; i++ {
+		appMetrics.ObserveProvider("changenow", "quote", time.Millisecond, nil)
+	}
+
+	w := httptest.NewRecorder()
+	providerScoreHandler(w, httptest.NewRequest(http.MethodGet, "/v1/providers/score", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var resp providerScoreResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	byName := map[string]providerscore.ProviderScore{}
+	for _, item := range resp.Providers {
+		byName[item.Provider] = item
+	}
+	changenow, ok := byName["changenow"]
+	if !ok {
+		t.Fatalf("missing changenow score: %+v", resp.Providers)
+	}
+	if changenow.Kind != "direct" || changenow.QuoteSamples != 5 || changenow.TrackedSwaps != 4 || changenow.CompletedSwaps != 3 || changenow.FailedSwaps != 1 {
+		t.Fatalf("changenow score = %+v", changenow)
+	}
+	if !changenow.Rated || changenow.Score <= 80 {
+		t.Fatalf("expected rated direct provider score, got %+v", changenow)
+	}
+	sideshift, ok := byName["sideshift"]
+	if !ok || sideshift.Kind != "direct" || sideshift.Rated {
+		t.Fatalf("sideshift score = %+v (ok=%v)", sideshift, ok)
 	}
 }
 

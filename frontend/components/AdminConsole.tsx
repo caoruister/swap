@@ -614,7 +614,9 @@ export default function AdminConsole() {
                                 ? "Cross-chain"
                                 : provider.kind === "same_chain"
                                   ? "Same-chain"
-                                  : provider.kind}
+                                  : provider.kind === "direct"
+                                    ? "Direct transfer"
+                                    : provider.kind}
                             </span>
                             <span
                               className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
@@ -740,7 +742,9 @@ export default function AdminConsole() {
                                 ? "Cross-chain"
                                 : item.kind === "same_chain"
                                   ? "Same-chain"
-                                  : item.kind}
+                                  : item.kind === "direct"
+                                    ? "Direct transfer"
+                                    : item.kind}
                             </span>
                           ) : null}
                           <span

@@ -20,8 +20,9 @@ type quoteComparePair struct {
 }
 
 type quoteCompareResponse struct {
-	Since string             `json:"since,omitempty"`
-	Pairs []quoteComparePair `json:"pairs"`
+	Since  string             `json:"since,omitempty"`
+	Source string             `json:"source,omitempty"`
+	Pairs  []quoteComparePair `json:"pairs"`
 }
 
 func quoteCompareHandler(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +58,7 @@ func quoteCompareHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		pairs = append(pairs, pair)
 	}
-	resp := quoteCompareResponse{Pairs: pairs}
+	resp := quoteCompareResponse{Source: filter.Source, Pairs: pairs}
 	if !filter.Since.IsZero() {
 		resp.Since = filter.Since.UTC().Format(time.RFC3339)
 	}

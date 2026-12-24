@@ -312,6 +312,12 @@ rejected during build. Relay's `requestId` is preserved as
     average spread and top provider points, rendered as SVG charts on `/rates`.
     `GET /v1/quotes/compare` groups snapshots by chain/token route and returns
     per-route summary/provider stats, rendered as the live `/compare` board.
+    Snapshots carry `source: "wallet"` or `source: "direct"`; successful
+    `/v1/direct/quotes` requests are recorded with source `direct` (never
+    recipient/refund addresses), and `?source=direct` filters `/v1/quotes/*`
+    for direct-provider comparison. Direct providers (`kind: "direct"`) are
+    included in `/v1/providers/score` using direct quote history, direct order
+    outcomes and `quoted_amount_out` drift, plus observed direct API metrics.
     `deploy/systemd/swapmesh-benchmark.service` + `.timer` run
     `scripts/quote-benchmark.sh` against the local API every 30 minutes for the
     tracked rates pairs to accumulate history continuously.

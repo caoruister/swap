@@ -30,6 +30,7 @@ function ratingClass(item: ProviderScoreItem): string {
 function kindLabel(kind?: string): string {
   if (kind === "crosschain") return "Cross-chain";
   if (kind === "same_chain") return "Same-chain";
+  if (kind === "direct") return "Direct transfer";
   return "Provider";
 }
 

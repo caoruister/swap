@@ -518,12 +518,12 @@ Chain ids accepted by the API include CAIP-2 (`eip155:1`, `eip155:42161`, `solan
 
 ### Quote history, provider stats and benchmarking
 
-Every successful `POST /v1/quotes` fan-out is recorded as a sanitized snapshot for historical comparison. Snapshots contain normalized quote metrics only (chain/token references, amounts, fees, ETA, risk flags, provider names); sender/recipient/refund addresses and raw provider payloads are never stored.
+Every successful `POST /v1/quotes` fan-out and every successful `POST /v1/direct/quotes` request is recorded as a sanitized snapshot for historical comparison. Snapshots carry `source: "wallet"` or `source: "direct"` and contain normalized quote metrics only (chain/token references, amounts, fees, ETA, risk flags, provider names); sender/recipient/refund addresses and raw provider payloads are never stored.
 
-- `GET /v1/quotes/history` — recent snapshots, newest first. Optional filters: `from_chain_id`, `to_chain_id`, `from_token`, `to_token` (symbol or address), `provider`, `since` (RFC3339) and `limit` (default 50, max 200).
+- `GET /v1/quotes/history` — recent snapshots, newest first. Optional filters: `from_chain_id`, `to_chain_id`, `from_token`, `to_token` (symbol or address), `provider`, `source` (`wallet` or `direct`), `since` (RFC3339) and `limit` (default 50, max 200).
 - `GET /v1/quotes/stats` — per-provider comparison for the same filters: `summary` (sample count, best/average/lowest best output, average/max spread and spread percent) and `providers[]` (executable quote count, wins, win rate, best/average output, average ETA, executable rate, last quoted time). Only executable quotes contribute to win and output metrics.
 - `GET /v1/quotes/trend` — time-bucketed history for the same filters: `bucket_seconds`, `samples`, `first_recorded_at`/`last_recorded_at` and `points[]` (`bucket_start`, `samples`, `highest_amount_out`, `average_amount_out`, `lowest_amount_out`, `average_best_amount_out`, `average_spread_percent`, `best_provider`). Buckets without executable quotes are omitted; `bucket=auto` picks a resolution from the observed span. The `/rates` page renders these points as highest/average/lowest trend charts for all tracked swap pairs with a 1h/24h/7d/All time range selector.
-- `GET /v1/quotes/compare` — groups matching snapshots by route and returns `pairs[]` with `from_chain_id`, `to_chain_id`, `from_token`, `to_token`, optional chain names, `summary` and `providers[]`. Routes with executable quotes are sorted by sample count and most recent snapshot; the `/compare` page renders this as a live recorded comparison with 24h/7d/All filters, route summary cards and provider tables.
+- `GET /v1/quotes/compare` — groups matching snapshots by route and returns `pairs[]` with `from_chain_id`, `to_chain_id`, `from_token`, `to_token`, optional chain names, `summary` and `providers[]`. Routes with executable quotes are sorted by sample count and most recent snapshot; the `/compare` page renders this as a live recorded comparison with All / Wallet routes / Direct transfers source filters, 24h/7d/All time filters, route summary cards and provider tables. Direct transfer quotes from SideShift, ChangeNOW and other direct providers appear in the direct source view and are recorded automatically from `/v1/direct/quotes` without recipient or refund addresses.
 
 Persistence and retention:
 
@@ -586,9 +586,9 @@ Litecoin and TON chains are supported for direct transfers (LTC native, TON nati
 
 ### Provider credit rating
 
-`GET /v1/providers/score` returns evidence-based Provider Scores for configured providers plus any provider seen in quote history, tracking records or provider metrics. Weights:
+`GET /v1/providers/score` returns evidence-based Provider Scores for configured wallet and direct-transfer providers plus any provider seen in quote history, tracking records, direct orders or provider metrics. Direct providers (`kind: "direct"`) use direct quote snapshots, direct order outcomes (completed/failed/refunded/expired), quoted-vs-received drift from `quoted_amount_out` and order tracking, and observed API call metrics. Weights:
 
-- Historical transaction success — 25% (completed vs failed tracked swaps)
+- Historical transaction success — 25% (completed vs failed tracked swaps or direct transfer orders)
 - Safety record — 25% (share of executable quotes without medium/high risk flags; blocklisted providers are disabled instead of scored)
 - Quoted vs received accuracy — 20% (average absolute output deviation on completed tracked swaps)
 - Refund and exception handling — 15% (failed swaps recovered through a refund)

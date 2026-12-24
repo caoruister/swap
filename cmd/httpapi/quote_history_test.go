@@ -35,6 +35,7 @@ func TestQuoteHistoryHandlersValidateQuery(t *testing.T) {
 		"/v1/quotes/history?limit=0",
 		"/v1/quotes/history?since=yesterday",
 		"/v1/quotes/stats?from_chain_id=unknown",
+		"/v1/quotes/history?source=unknown",
 	}
 	for _, path := range badRequests {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
