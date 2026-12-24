@@ -19,9 +19,9 @@ const FEATURES = [
     icon: RouteIcon,
   },
   {
-    title: "Non-custodial by design",
+    title: "Clear custody boundaries",
     description:
-      "Your wallet signs every transaction. The platform never holds or controls funds.",
+      "Wallet-signed routes keep funds in your wallet until you sign each transaction. Direct transfer orders send funds to a temporary third-party deposit address, which is disclosed before you send.",
     icon: ShieldIcon,
   },
   {

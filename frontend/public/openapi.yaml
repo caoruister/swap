@@ -201,6 +201,11 @@ paths:
         Relay) and same-chain EVM requests use configured DEX aggregators.
         Solana same-chain requests use Jupiter. Amounts are decimal strings in
         human-readable token units.
+
+        When no configured provider can route the pair (unsupported chains or
+        assets, no route, or amount outside route limits) the response is `200`
+        with an empty `quotes` list and provider reasons in `warnings`; `502`
+        is reserved for upstream provider failures.
       parameters:
         - $ref: "#/components/parameters/RequestIdHeader"
       requestBody:

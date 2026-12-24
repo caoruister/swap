@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -409,6 +410,57 @@ func TestGetQuotesErrors(t *testing.T) {
 				t.Fatalf("error = %v, want substring %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestGetQuotesMarksRouteGapsAsNoRoute(t *testing.T) {
+	fromChain, toChain, fromToken, toToken := testChainsAndTokens(t)
+	validReq := models.QuoteRequest{
+		Amount:    "0.1",
+		Sender:    "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0",
+		Recipient: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+	}
+
+	cases := []struct {
+		name        string
+		status      int
+		body        string
+		wantNoRoute bool
+	}{
+		{"no route", http.StatusUnprocessableEntity, `{"message":"None of the available routes could successfully generate a tx","code":1001}`, true},
+		{"quote failed", http.StatusFailedDependency, `{"message":"Failed to get quote","code":1008}`, true},
+		{"upstream down", http.StatusInternalServerError, `oops`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			p := New(Config{BaseURL: srv.URL})
+			_, _, err := p.GetQuotes(context.Background(), validReq, fromChain, toChain, fromToken, toToken)
+			if err == nil {
+				t.Fatal("expected error")
+			}
+			if got := errors.Is(err, models.ErrNoRoute); got != tc.wantNoRoute {
+				t.Fatalf("errors.Is(ErrNoRoute) = %v, want %v (err=%v)", got, tc.wantNoRoute, err)
+			}
+		})
+	}
+
+	tonChain, ok := chains.Resolve("ton")
+	if !ok {
+		t.Fatal("resolve ton")
+	}
+	tonToken, ok := tokens.Find(tonChain.ID, "TON")
+	if !ok {
+		t.Fatal("find TON")
+	}
+	p := New(Config{BaseURL: "http://127.0.0.1:1"})
+	_, _, err := p.GetQuotes(context.Background(), validReq, tonChain, toChain, tonToken, toToken)
+	if !errors.Is(err, models.ErrNoRoute) {
+		t.Fatalf("unsupported chain err = %v, want ErrNoRoute", err)
 	}
 }
 

@@ -113,15 +113,27 @@ LI.FI quotes are mapped into the unified `models.Quote` format, including
 normalized amounts, fee/gas USD breakdown, route steps from `includedSteps`,
 ETA, raw transaction request, risk flags and expiry. When the caller omits
 sender/recipient addresses, chain-specific placeholder addresses are used for
-quote-only requests and warnings are returned.
+quote-only requests and warnings are returned. Placeholders must be valid wallet
+addresses (LI.FI rejects token mints as recipients and skips routes for empty
+addresses), so the Solana placeholder is a wallet address rather than wrapped
+SOL and the Bitcoin placeholder has on-chain history.
+
+Routing gaps are separated from provider outages through `models.ErrNoRoute`.
+LI.FI/Rango/Bungee/Relay mark unsupported chains, HTTP 4xx route failures and
+no-route results with `models.NoRoute(...)`; the cross-chain aggregator keeps
+these out of its failure list and returns `ErrNoRoute` when no provider quoted
+the pair. `/v1/quotes` answers such routing gaps with `200`, an empty `quotes`
+list and the provider reasons in `warnings`, so proxies and CDNs do not replace
+the body with an opaque error page; `502` is reserved for genuine upstream
+provider failures.
 
 Rango maps Tron (`tron:728126428` → Rango `TRON`, asset `TRON` or
 `TRON--<trc20-address>`) in addition to EVM chains, Solana and Bitcoin.
 
 Rango quotes are mapped from the Basic API `route` object: output/base-unit
 amounts, `feeUsd`, `estimatedTimeInSeconds`, `path` steps, `priceImpact` and
-`resultType` (`OK`/`HIGH_IMPACT`; `NO_ROUTE` and `INPUT_LIMIT_ISSUE` become
-provider errors). Numeric fields accept both JSON numbers and strings because
+`resultType` (`OK`/`HIGH_IMPACT`; `NO_ROUTE` and `INPUT_LIMIT_ISSUE` are marked
+as `models.ErrNoRoute` routing gaps). Numeric fields accept both JSON numbers and strings because
 Rango returns some numeric values as strings. Rango's Basic quote does not
 include a transaction payload; `/v1/swap/build` calls `/basic/swap` with
 `disableEstimate=true` to construct it. The raw Rango `requestId` is preserved

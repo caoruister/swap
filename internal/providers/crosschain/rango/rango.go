@@ -305,7 +305,11 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 		if resp.StatusCode == http.StatusTooManyRequests {
 			return nil, warnings, fmt.Errorf("rango: rate limited (status 429): %s", msg)
 		}
-		return nil, warnings, fmt.Errorf("rango quote error status=%d code=%d message=%s", resp.StatusCode, er.ErrorCode, msg)
+		err := fmt.Errorf("rango quote error status=%d code=%d message=%s", resp.StatusCode, er.ErrorCode, msg)
+		if rangoNoRouteStatus(resp.StatusCode) {
+			return nil, warnings, models.NoRoute(err)
+		}
+		return nil, warnings, err
 	}
 
 	var out rangoQuoteResponse
@@ -319,7 +323,7 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 	resultType := strings.ToUpper(strings.TrimSpace(out.ResultType))
 	switch resultType {
 	case "NO_ROUTE":
-		return nil, warnings, fmt.Errorf("rango: no route found (resultType=%s)", resultType)
+		return nil, warnings, models.NoRoute(fmt.Errorf("rango: no route found (resultType=%s)", resultType))
 	case "INPUT_LIMIT_ISSUE":
 		details := ""
 		if out.Route != nil {
@@ -328,7 +332,7 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 				details = fmt.Sprintf(" (min=%s max=%s)", r.Min, r.Max)
 			}
 		}
-		return nil, warnings, fmt.Errorf("rango: input amount outside route limits%s", details)
+		return nil, warnings, models.NoRoute(fmt.Errorf("rango: input amount outside route limits%s", details))
 	case "HIGH_IMPACT":
 		warnings = append(warnings, "rango: route flagged HIGH_IMPACT")
 	case "OK", "":
@@ -1091,4 +1095,15 @@ func rangoBridgeChainID(id flexInt, fallback string) string {
 		return strconv.Itoa(int(id))
 	}
 	return strings.TrimSpace(fallback)
+}
+
+// rangoNoRouteStatus reports Rango responses that mean no route exists for the
+// pair rather than an outage, auth problem or rate limit.
+func rangoNoRouteStatus(status int) bool {
+	if status >= 400 && status < 500 {
+		return status != http.StatusUnauthorized &&
+			status != http.StatusForbidden &&
+			status != http.StatusTooManyRequests
+	}
+	return false
 }

@@ -34,6 +34,28 @@ test("embed page applies presets, branding, theme and hides the disclaimer", asy
   await expect(page.getByRole("button", { name: /E2EStub2/ })).toBeVisible();
 });
 
+test("embed page replaces CDN error pages with a friendly outage message", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/quotes", async (route) => {
+    await route.fulfill({
+      status: 502,
+      contentType: "text/plain; charset=UTF-8",
+      body: "error code: 502",
+    });
+  });
+
+  await page.goto(
+    "/embed?from_chain=ethereum&to_chain=ethereum&from_token=ETH&to_token=USDC&amount=1",
+  );
+  await expect(
+    page
+      .getByText("The swap API is temporarily unavailable. Please try again shortly.")
+      .first(),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("error code: 502")).toHaveCount(0);
+});
+
 test("embed page ignores invalid brand and theme parameters", async ({ page }) => {
   await page.goto(
     "/embed?from_chain=ethereum&to_chain=ethereum&from_token=ETH&to_token=USDC&amount=1&brand_logo=javascript%3Aalert(1)&accent=red&accent2=nothex",

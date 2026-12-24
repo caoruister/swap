@@ -328,7 +328,7 @@ Pass `strategy` in the quote request to rank routes according to the user's prio
 
 The Web widget exposes the same five strategies as a selector, resets manual route selection when the strategy changes, and the embed widget accepts it as a `strategy` query parameter / `data-strategy` attribute. Quote snapshots also record the strategy used.
 - Mock provider quotes are marked `provider_type: "mock"` and `executable: false` with a risk flag; they are never selected as `best_quote_id`.
-- Cross-chain requests are routed through the cross-chain aggregator. LI.FI is enabled by default; Rango, Bungee and Relay are added automatically when their credentials are configured (or list them explicitly). THORChain is available as an explicit opt-in comparison provider. If no provider is configured the response is `200` with an empty `quotes` list and a warning.
+- Cross-chain requests are routed through the cross-chain aggregator. LI.FI is enabled by default; Rango, Bungee and Relay are added automatically when their credentials are configured (or list them explicitly). THORChain is available as an explicit opt-in comparison provider. If no provider is configured, or no configured provider can route the pair (unsupported chains/assets, no route or amount outside route limits), the response is `200` with an empty `quotes` list and provider details in `warnings`; `502` is reserved for upstream provider failures. When `sender` or `recipient` is omitted, providers quote with placeholder wallet addresses.
 
 ### LI.FI cross-chain quotes
 

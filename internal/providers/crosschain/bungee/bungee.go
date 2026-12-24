@@ -367,18 +367,26 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 		if status == http.StatusTooManyRequests {
 			return nil, warnings, fmt.Errorf("bungee: rate limited (status 429): %s", msg)
 		}
-		return nil, warnings, fmt.Errorf("bungee: quote status %d: %s", status, msg)
+		err := fmt.Errorf("bungee: quote status %d: %s", status, msg)
+		if bungeeNoRouteStatus(status) {
+			return nil, warnings, models.NoRoute(err)
+		}
+		return nil, warnings, err
 	}
 	var out socketEnvelope
 	if err := json.Unmarshal(body, &out); err != nil {
 		return nil, warnings, fmt.Errorf("bungee: invalid quote response: %w", err)
 	}
 	if !out.Success {
-		return nil, warnings, fmt.Errorf("bungee: quote error: %s", firstNonEmpty(out.Message, "unknown error"))
+		err := fmt.Errorf("bungee: quote error: %s", firstNonEmpty(out.Message, "unknown error"))
+		if strings.Contains(strings.ToLower(out.Message), "no route") {
+			return nil, warnings, models.NoRoute(err)
+		}
+		return nil, warnings, err
 	}
 	route, ok := selectSocketRoute(out.Result.Routes)
 	if !ok {
-		return nil, warnings, fmt.Errorf("bungee: no routes available")
+		return nil, warnings, models.NoRoute(fmt.Errorf("bungee: no routes available"))
 	}
 	q, err := routeToQuote(route, out, req, fromChain, toChain, fromToken, toToken, amountBase, warnings, body)
 	if err != nil {
@@ -1077,6 +1085,17 @@ func findRouteFromQuoteRaw(raw json.RawMessage, quoteID string) (socketRoute, bo
 
 func socketChainSupported(c chains.Chain) bool {
 	return c.Family == chains.FamilyEVM || c.Family == chains.FamilySolana
+}
+
+// bungeeNoRouteStatus reports Socket responses that mean no route exists for
+// the pair rather than an outage, auth problem or rate limit.
+func bungeeNoRouteStatus(status int) bool {
+	if status >= 400 && status < 500 {
+		return status != http.StatusUnauthorized &&
+			status != http.StatusForbidden &&
+			status != http.StatusTooManyRequests
+	}
+	return false
 }
 
 func socketChainID(c chains.Chain) (string, error) {

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -434,6 +436,65 @@ func TestQuotesV2HandlerCrossChainLifiAndRango(t *testing.T) {
 	}
 	if resp.Quotes[0].AmountOut != "146.5" || resp.Quotes[1].AmountOut != "146" {
 		t.Fatalf("amounts = %q / %q", resp.Quotes[0].AmountOut, resp.Quotes[1].AmountOut)
+	}
+}
+
+type stubCrossChainProvider struct {
+	name string
+	fn   func() ([]models.Quote, []string, error)
+}
+
+func (s stubCrossChainProvider) Name() string { return s.name }
+
+func (s stubCrossChainProvider) GetQuotes(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+	return s.fn()
+}
+
+func TestQuotesV2HandlerCrossChainNoRouteReturnsEmptyQuotes(t *testing.T) {
+	old := crossChainAggregator
+	crossChainAggregator = aggregator.NewCrossChainAggregator(aggregator.NamedProvider{
+		Name: "lifi",
+		Provider: stubCrossChainProvider{name: "lifi", fn: func() ([]models.Quote, []string, error) {
+			return nil, nil, models.NoRoute(fmt.Errorf("lifi: chain TON (ton:-239) is not supported"))
+		}},
+	})
+	t.Cleanup(func() { crossChainAggregator = old })
+
+	body := `{"from_chain_id":"ton:-239","to_chain_id":"tron:728126428","from_token":"TON","to_token":"USDT","amount":"5"}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/quotes", strings.NewReader(body))
+	w := httptest.NewRecorder()
+	quotesV2Handler(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d want 200 body=%s", w.Code, w.Body.String())
+	}
+	var resp models.QuoteResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if resp.Quotes == nil || len(resp.Quotes) != 0 {
+		t.Fatalf("quotes = %+v, want empty non-nil slice", resp.Quotes)
+	}
+	if joined := strings.Join(resp.Warnings, " "); !strings.Contains(joined, "chain TON") {
+		t.Fatalf("warnings = %v, want provider routing detail", resp.Warnings)
+	}
+}
+
+func TestQuotesV2HandlerCrossChainFailureReturnsBadGateway(t *testing.T) {
+	old := crossChainAggregator
+	crossChainAggregator = aggregator.NewCrossChainAggregator(aggregator.NamedProvider{
+		Name: "lifi",
+		Provider: stubCrossChainProvider{name: "lifi", fn: func() ([]models.Quote, []string, error) {
+			return nil, nil, errors.New("lifi quote error status=500 code=0 message=upstream down")
+		}},
+	})
+	t.Cleanup(func() { crossChainAggregator = old })
+
+	body := `{"from_chain_id":"ton:-239","to_chain_id":"tron:728126428","from_token":"TON","to_token":"USDT","amount":"5"}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/quotes", strings.NewReader(body))
+	w := httptest.NewRecorder()
+	quotesV2Handler(w, req)
+	if w.Code != http.StatusBadGateway {
+		t.Fatalf("status=%d want 502 body=%s", w.Code, w.Body.String())
 	}
 }
 

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -298,6 +299,17 @@ func handleCrossChainQuotes(ctx context.Context, w http.ResponseWriter, req mode
 	quotes, warnings, err := crossChainAggregator.GetQuotes(ctx, req, fromChain, toChain, fromToken, toToken)
 	if err != nil {
 		if isCancellationErr(err) || isCancellationErr(ctx.Err()) {
+			return
+		}
+		if errors.Is(err, models.ErrNoRoute) {
+			// Routing gaps are a normal answer for unsupported pairs: return an
+			// empty quote list with provider notices instead of a 502 that
+			// proxies and CDNs replace with an opaque error page.
+			resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
+			if len(resp.Warnings) == 0 {
+				resp.Warnings = append(resp.Warnings, "no cross-chain route is available for this pair with the configured providers")
+			}
+			writeJSON(w, http.StatusOK, resp)
 			return
 		}
 		writeJSON(w, http.StatusBadGateway, models.ErrorResponse{

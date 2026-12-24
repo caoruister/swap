@@ -139,6 +139,37 @@ test("TON swap page falls back to direct transfer when wallet routes fail", asyn
   await expect(directPanel).toContainText("e2e-direct");
 });
 
+test("TON swap page promotes direct transfer when quotes return no route", async ({ page }) => {
+  await page.route("**/api/v1/quotes", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        request_id: "RQ-no-route",
+        from_chain_id: "tron:728126428",
+        to_chain_id: "ton:-239",
+        from_token: { chain_id: "tron:728126428", address: "native", symbol: "USDT", decimals: 6 },
+        to_token: { chain_id: "ton:-239", address: "native", symbol: "TON", decimals: 9 },
+        side: "exact_in",
+        quotes: [],
+        warnings: ["lifi unavailable: lifi: chain TON (ton:-239) is not supported"],
+        strategy: "best_output",
+      }),
+    });
+  });
+
+  await page.goto("/swap/usdt-to-ton");
+  await expect(page.getByText("Wallet-signed routes unavailable")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("Unable to fetch quotes")).toHaveCount(0);
+  await expect(page.getByText("No routes available for this pair")).toBeVisible();
+  await expect(page.getByText(/LI\.FI unavailable/i)).toBeVisible();
+  const directPanel = page.locator("section").filter({ hasText: "Direct transfer (no wallet)" });
+  await expect(directPanel).toBeVisible({ timeout: 15_000 });
+  await expect(directPanel.getByText("Recommended for this pair")).toBeVisible();
+});
+
 test("TON fallback price alerts use direct transfer quotes", async ({ page }) => {
   await page.route("**/api/v1/quotes", async (route) => {
     await route.fulfill({

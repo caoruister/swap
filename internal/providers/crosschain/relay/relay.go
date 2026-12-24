@@ -247,7 +247,11 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 		if status == http.StatusTooManyRequests {
 			return nil, warnings, fmt.Errorf("relay: rate limited (status 429): %s", msg)
 		}
-		return nil, warnings, fmt.Errorf("relay: quote status %d: %s", status, msg)
+		err := fmt.Errorf("relay: quote status %d: %s", status, msg)
+		if relayNoRouteStatus(status) {
+			return nil, warnings, models.NoRoute(err)
+		}
+		return nil, warnings, err
 	}
 	var out relayQuoteResponse
 	if err := json.Unmarshal(body, &out); err != nil {
@@ -853,4 +857,15 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// relayNoRouteStatus reports Relay responses that mean no route exists for the
+// pair rather than an outage, auth problem or rate limit.
+func relayNoRouteStatus(status int) bool {
+	if status >= 400 && status < 500 {
+		return status != http.StatusUnauthorized &&
+			status != http.StatusForbidden &&
+			status != http.StatusTooManyRequests
+	}
+	return false
 }

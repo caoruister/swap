@@ -92,6 +92,68 @@ func TestCrossChainAggregatorAllFail(t *testing.T) {
 	}
 }
 
+func TestCrossChainAggregatorReportsNoRoute(t *testing.T) {
+	unsupported := fakeCrossChainProvider{
+		name: "lifi",
+		fn: func(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+			return nil, nil, models.NoRoute(errors.New("lifi: chain TON (ton:-239) is not supported"))
+		},
+	}
+	silent := fakeCrossChainProvider{
+		name: "bungee",
+		fn: func(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+			return nil, nil, nil
+		},
+	}
+	a := NewCrossChainAggregator(
+		NamedProvider{Name: "lifi", Provider: unsupported},
+		NamedProvider{Name: "bungee", Provider: silent},
+	)
+	quotes, warnings, err := a.GetQuotes(context.Background(), models.QuoteRequest{}, chains.Chain{}, chains.Chain{}, tokens.Token{}, tokens.Token{})
+	if len(quotes) != 0 {
+		t.Fatalf("quotes = %+v, want none", quotes)
+	}
+	if !errors.Is(err, models.ErrNoRoute) {
+		t.Fatalf("err = %v, want models.ErrNoRoute", err)
+	}
+	if strings.Contains(err.Error(), "all cross-chain providers failed") {
+		t.Fatalf("routing gap should not be reported as provider failure: %v", err)
+	}
+	joined := strings.Join(warnings, " ")
+	if !strings.Contains(joined, "lifi unavailable") || !strings.Contains(joined, "chain TON") {
+		t.Fatalf("warnings = %v, want provider routing detail", warnings)
+	}
+}
+
+func TestCrossChainAggregatorKeepsProviderFailureWhenNoRouteExists(t *testing.T) {
+	unsupported := fakeCrossChainProvider{
+		name: "lifi",
+		fn: func(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+			return nil, nil, models.NoRoute(errors.New("lifi: no route found"))
+		},
+	}
+	failing := fakeCrossChainProvider{
+		name: "bungee",
+		fn: func(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+			return nil, nil, errors.New("bungee: quote status 500")
+		},
+	}
+	a := NewCrossChainAggregator(
+		NamedProvider{Name: "lifi", Provider: unsupported},
+		NamedProvider{Name: "bungee", Provider: failing},
+	)
+	_, _, err := a.GetQuotes(context.Background(), models.QuoteRequest{}, chains.Chain{}, chains.Chain{}, tokens.Token{}, tokens.Token{})
+	if err == nil {
+		t.Fatal("expected error when a provider fails")
+	}
+	if errors.Is(err, models.ErrNoRoute) {
+		t.Fatalf("err = %v, want provider failure rather than ErrNoRoute", err)
+	}
+	if !strings.Contains(err.Error(), "all cross-chain providers failed") {
+		t.Fatalf("err = %v, want aggregated failure", err)
+	}
+}
+
 func TestCrossChainAggregatorIgnoresCancellation(t *testing.T) {
 	canceled := fakeCrossChainProvider{
 		name: "canceled",

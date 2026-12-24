@@ -197,7 +197,7 @@ export default function QuotePanel({
         </div>
       </div>
 
-      {error && fallbackNotice ? (
+      {fallbackNotice ? (
         <div
           role="status"
           className="mt-4 rounded-2xl border border-sky-400/20 bg-sky-400/[0.06] p-3.5 text-xs text-sky-100"

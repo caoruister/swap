@@ -81,12 +81,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       detail?: string;
       cloudflare_error?: boolean;
     };
+    const cdnErrorPage = !data && /^error code: 5\d\d$/i.test(text.trim());
     let message =
       body.error?.trim() ||
       (body.cloudflare_error ? body.title?.trim() : "") ||
       body.message?.trim() ||
       [body.title?.trim(), body.detail?.trim()].filter(Boolean).join(": ") ||
-      text.trim() ||
+      (cdnErrorPage ? "The swap API is temporarily unavailable. Please try again shortly." : text.trim()) ||
       `Request failed with status ${response.status}`;
     if (message.length > 300) {
       message = `${message.slice(0, 300)}…`;

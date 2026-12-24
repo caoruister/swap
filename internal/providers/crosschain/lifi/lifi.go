@@ -27,12 +27,15 @@ const (
 	defaultTimeout = 20 * time.Second
 	userAgent      = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) swap-backend/1.0"
 
-	evmNativeAddress  = "0x0000000000000000000000000000000000000000"
-	evmPlaceholder    = "0x000000000000000000000000000000000000dEaD"
-	solNativeAddress  = "11111111111111111111111111111111"
-	solPlaceholder    = "So11111111111111111111111111111111111111112"
+	evmNativeAddress = "0x0000000000000000000000000000000000000000"
+	evmPlaceholder   = "0x000000000000000000000000000000000000dEaD"
+	solNativeAddress = "11111111111111111111111111111111"
+	// Placeholders are only used when the user quotes without a wallet. They
+	// must be valid wallet addresses: LI.FI rejects token mints as recipients
+	// and skips some routes for addresses without on-chain activity.
+	solPlaceholder    = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
 	btcNativeAddress  = "bitcoin"
-	btcPlaceholder    = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"
+	btcPlaceholder    = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"
 	tronNativeAddress = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 	tronPlaceholder   = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 )
@@ -306,7 +309,11 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 		if resp.StatusCode == http.StatusTooManyRequests {
 			return nil, warnings, fmt.Errorf("lifi: rate limited (status 429): %s", msg)
 		}
-		return nil, warnings, fmt.Errorf("lifi quote error status=%d code=%d message=%s", resp.StatusCode, er.Code, msg)
+		err := fmt.Errorf("lifi quote error status=%d code=%d message=%s", resp.StatusCode, er.Code, msg)
+		if lifiNoRouteStatus(resp.StatusCode) {
+			return nil, warnings, models.NoRoute(err)
+		}
+		return nil, warnings, err
 	}
 
 	var out quoteResponse
@@ -749,7 +756,19 @@ func lifiChainID(c chains.Chain) (string, error) {
 	case "tron:728126428":
 		return "728126428", nil
 	default:
-		return "", fmt.Errorf("lifi: chain %s (%s) is not supported", c.Name, c.ID)
+		return "", models.NoRoute(fmt.Errorf("lifi: chain %s (%s) is not supported", c.Name, c.ID))
+	}
+}
+
+// lifiNoRouteStatus reports LI.FI quote responses that mean the pair cannot be
+// routed (no route, no route tx, insufficient sender activity) rather than an
+// upstream outage or rate limit.
+func lifiNoRouteStatus(status int) bool {
+	switch status {
+	case http.StatusBadRequest, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusFailedDependency:
+		return true
+	default:
+		return false
 	}
 }
 

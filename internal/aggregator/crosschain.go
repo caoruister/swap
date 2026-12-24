@@ -197,8 +197,11 @@ func (a *CrossChainAggregator) GetQuotes(ctx context.Context, req models.QuoteRe
 			if errors.Is(r.err, context.Canceled) || errors.Is(r.err, context.DeadlineExceeded) {
 				continue
 			}
-			errMsgs = append(errMsgs, fmt.Sprintf("%s: %v", r.name, r.err))
 			warnings = append(warnings, fmt.Sprintf("%s unavailable: %v", r.name, r.err))
+			if errors.Is(r.err, models.ErrNoRoute) {
+				continue
+			}
+			errMsgs = append(errMsgs, fmt.Sprintf("%s: %v", r.name, r.err))
 			continue
 		}
 		quotes = append(quotes, r.quotes...)
@@ -210,7 +213,7 @@ func (a *CrossChainAggregator) GetQuotes(ctx context.Context, req models.QuoteRe
 			return nil, warnings, ctxErr
 		}
 		if len(errMsgs) == 0 {
-			return nil, warnings, fmt.Errorf("all cross-chain providers returned no quotes")
+			return nil, warnings, models.NoRoute(fmt.Errorf("no cross-chain route available: no provider returned a quote"))
 		}
 		return nil, warnings, fmt.Errorf("all cross-chain providers failed: %s", strings.Join(errMsgs, " | "))
 	}

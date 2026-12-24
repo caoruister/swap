@@ -262,8 +262,10 @@ export default function SwapWidget({
   const showDirectComparison = showDirectSwap && !compact;
   const directQuotes = useDirectQuotes(showDirectComparison ? directQuoteRequest : null);
   const directQuotesAvailable = (directQuotes.data?.quotes.length ?? 0) > 0;
+  const walletRoutesUnavailable =
+    Boolean(error) || (!loading && data !== null && quotes.length === 0);
   const directFallback =
-    showDirectComparison && Boolean(error) && (directQuotes.loading || directQuotesAvailable);
+    showDirectComparison && walletRoutesUnavailable && (directQuotes.loading || directQuotesAvailable);
   const directFirst = directFallback && directQuotesAvailable;
   const walletFallbackNotice = directFallback
     ? directQuotesAvailable
@@ -623,7 +625,9 @@ export default function SwapWidget({
                       : "Checking direct transfer providers…"
                     : quotes.length > 0
                       ? `${quotes.length} ${quotes.length === 1 ? "route" : "routes"} compared`
-                      : "Quotes refresh automatically as you type"}
+                      : data
+                        ? "No wallet routes available"
+                        : "Quotes refresh automatically as you type"}
             </span>
             {selectedQuote ? (
               <span className="whitespace-nowrap text-slate-400">

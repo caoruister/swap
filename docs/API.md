@@ -119,6 +119,12 @@ Mock/demo quotes are marked `executable: false` and are never chosen as best.
 Pass the selected `quote.id` as `quote_id` to `/v1/swap/build` to bind execution
 to the quote.
 
+When no configured cross-chain provider can route the pair (unsupported chains
+or assets, no available route, or the amount is outside route limits), the
+endpoint returns `200` with an empty `quotes` list and the provider reasons in
+`warnings`; `502` is reserved for upstream provider failures. If `sender` or
+`recipient` is omitted, providers quote with placeholder wallet addresses.
+
 ### Split route planning
 
 ```bash
