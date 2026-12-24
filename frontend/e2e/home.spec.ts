@@ -21,6 +21,14 @@ test("home page compares routes and switches the selected quote", async ({ page 
   const secondRoute = page.getByRole("button", { name: /^E2EStub2 DEX/ });
   await expect(bestRoute).toContainText("2,000");
   await expect(secondRoute).toContainText("1,990");
+  await expect(bestRoute.getByText("Best", { exact: true })).toBeVisible();
+  await expect(bestRoute.getByText("Fastest", { exact: true })).toBeVisible();
+  await expect(
+    secondRoute.getByText("−10 USDC (−0.50%) vs highest output"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^E2EStub/ }).getByText("Fewest steps"),
+  ).toHaveCount(0);
   await expect(bestRoute).toHaveAttribute("aria-pressed", "true");
 
   await secondRoute.click();

@@ -51,18 +51,61 @@ function chainName(chains: Chain[], chainId: string): string {
   return chains.find((chain) => chain.id === chainId)?.name ?? chainId;
 }
 
+function uniqueFastestQuote(quotes: Quote[]): Quote | null {
+  const withEta = quotes.filter((quote) => quote.eta_seconds > 0);
+  if (withEta.length < 2) return null;
+  const minEta = Math.min(...withEta.map((quote) => quote.eta_seconds));
+  const fastest = withEta.filter((quote) => quote.eta_seconds === minEta);
+  return fastest.length === 1 ? fastest[0] : null;
+}
+
+function uniqueFewestStepsQuote(quotes: Quote[]): Quote | null {
+  if (quotes.length < 2) return null;
+  const steps = (quote: Quote) => quote.route?.length ?? 1;
+  const minSteps = Math.min(...quotes.map(steps));
+  const fewest = quotes.filter((quote) => steps(quote) === minSteps);
+  return fewest.length === 1 ? fewest[0] : null;
+}
+
+function highestOutputQuote(quotes: Quote[]): Quote | null {
+  return quotes.reduce<Quote | null>((best, quote) => {
+    if (!best) return quote;
+    return Number(quote.amount_out) > Number(best.amount_out) ? quote : best;
+  }, null);
+}
+
 function QuoteRow({
   quote,
   selected,
   best,
+  fastest,
+  fewestSteps,
+  bestOutputQuote,
   onSelect,
 }: {
   quote: Quote;
   selected: boolean;
   best: boolean;
+  fastest: boolean;
+  fewestSteps: boolean;
+  bestOutputQuote: Quote | null;
   onSelect: (quote: Quote) => void;
 }) {
   const disabled = !quote.executable;
+  const bestOut = bestOutputQuote ? Number(bestOutputQuote.amount_out) : Number.NaN;
+  const out = Number(quote.amount_out);
+  const showDelta =
+    quote.id !== bestOutputQuote?.id &&
+    Number.isFinite(bestOut) &&
+    bestOut > 0 &&
+    Number.isFinite(out) &&
+    out > 0 &&
+    out < bestOut;
+  const deltaAmount = showDelta ? bestOut - out : 0;
+  const deltaPercent = showDelta ? (deltaAmount / bestOut) * 100 : 0;
+  const minOut = quote.amount_out_min
+    ? formatAmount(quote.amount_out_min, 6)
+    : null;
   return (
     <button
       type="button"
@@ -89,6 +132,16 @@ function QuoteRow({
             {best ? (
               <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
                 Best
+              </span>
+            ) : null}
+            {fastest ? (
+              <span className="rounded-full border border-sky-400/25 bg-sky-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-sky-300">
+                Fastest
+              </span>
+            ) : null}
+            {fewestSteps ? (
+              <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-300">
+                Fewest steps
               </span>
             ) : null}
             {quote.risk.level !== "low" ? (
@@ -132,6 +185,20 @@ function QuoteRow({
           {disabled ? "Not executable" : selected ? "Selected" : "Select"}
         </span>
       </div>
+      {showDelta || minOut ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+          {showDelta ? (
+            <span className="text-amber-300/80">
+              {`−${formatAmount(deltaAmount, 6)} ${quote.to_token.symbol} (−${deltaPercent.toFixed(2)}%) vs highest output`}
+            </span>
+          ) : null}
+          {minOut ? (
+            <span className="truncate">
+              Min {minOut} {quote.to_token.symbol}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
     </button>
   );
 }
@@ -175,6 +242,10 @@ export default function QuotePanel({
     ? riskFlagsLabel(selectedQuote.risk.flags)
     : "";
   const quoteExpiry = useQuoteExpiry(selectedQuote?.expires_at);
+  const executableQuotes = quotes.filter((quote) => quote.executable);
+  const bestOutputQuote = highestOutputQuote(executableQuotes);
+  const fastestQuote = uniqueFastestQuote(executableQuotes);
+  const fewestStepsQuote = uniqueFewestStepsQuote(executableQuotes);
 
   return (
     <section className="min-w-0 rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
@@ -386,6 +457,9 @@ export default function QuotePanel({
                 quote={quote}
                 selected={selectedQuote?.id === quote.id}
                 best={quote.id === response?.best_quote_id}
+                fastest={fastestQuote?.id === quote.id}
+                fewestSteps={fewestStepsQuote?.id === quote.id}
+                bestOutputQuote={bestOutputQuote}
                 onSelect={onSelect}
               />
             ))}

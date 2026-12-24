@@ -365,8 +365,12 @@ Recent swaps history panel. Active swaps poll `/v1/swap/status` and show
 explorer links, failures and recovery guides when available. If tracking
 registration fails after a confirmed transaction, the UI offers a Retry
 tracking action paired with backend idempotency so retries cannot duplicate
-history records. Selected quotes
-show a live expiry countdown; execution is disabled once a quote expires until
+history records. The route comparison panel labels the best executable route (`Best`), the
+unique fastest route (`Fastest`) and the unique fewest-steps route when
+multiple executable routes are compared, and shows each route's shortfall
+against the highest executable output (amount and percent) plus its minimum
+received amount when the provider supplies one. Selected quotes show a live
+expiry countdown; execution is disabled once a quote expires until
 the user refreshes quotes. Build risk flags from the backend are shown before
 execution, and Next.js sets security headers
 with `X-Powered-By` disabled. EVM and Solana source signing are supported;
