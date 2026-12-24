@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import BenchmarkBoard from "@/components/BenchmarkBoard";
+import BenchmarkEvidence from "@/components/BenchmarkEvidence";
 import WalletQuoteComparator from "@/components/WalletQuoteComparator";
 
 export default function BenchmarkWorkspace() {
@@ -10,6 +11,7 @@ export default function BenchmarkWorkspace() {
     <>
       <WalletQuoteComparator onSampleSubmitted={() => setRefreshKey((value) => value + 1)} />
       <BenchmarkBoard refreshKey={refreshKey} />
+      <BenchmarkEvidence />
     </>
   );
 }

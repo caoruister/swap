@@ -582,10 +582,11 @@ multiple liquidity levels actually improves the amount a user receives.
   `SWAP_BENCHMARK_MAX` bounds stored samples (default `5000`).
 - `/benchmark` is a public SEO/methodology page with a `Compare your wallet
   quote` tool (no wallet connection; copyable comparison links; optional
-  anonymous sample contribution), the live sample summary and explicit caveats
-  about account tiers, regions, slippage defaults and point-in-time
-  observations; the summary refreshes immediately after a contribution, and
-  `/admin` still includes a manual capture form.
+  anonymous sample contribution), the live sample summary, a provider-spread
+  evidence panel computed from recorded quote history (`GET /v1/quotes/compare`)
+  and explicit caveats about account tiers, regions, slippage defaults and
+  point-in-time observations; the summary refreshes immediately after a
+  contribution, and `/admin` still includes a manual capture form.
 
 ### Direct transfer swaps (deposit address orders)
 

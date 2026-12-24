@@ -58,6 +58,11 @@ const FAQ = [
     answer:
       "A positive difference means SwapMesh showed a higher output than the wallet quote. Samples with no executable comparison quote are still recorded but excluded from averages. SwapMesh reports sample counts and averages alongside each result so insufficient data never looks like a proven advantage.",
   },
+  {
+    question: "What does the provider spread panel show?",
+    answer:
+      "It summarizes SwapMesh's recorded quote history: how many providers competed on each route, which provider won, and the average spread between the best and worst executable quote. It is provider-level evidence rather than a wallet quote sample, and it updates automatically as quote history accumulates.",
+  },
 ];
 
 function formatJsonLd() {

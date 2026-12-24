@@ -155,7 +155,8 @@ and provider tables;
 `POST /v1/benchmark/compare`, shareable comparison links, optional anonymous
 sample contribution via `POST /v1/benchmark/samples`) plus anonymized
 wallet-vs-SwapMesh benchmark samples from `GET /v1/benchmark/summary` with
-methodology, P0 route matrix, sample counts and wallet/route tables;
+methodology, P0 route matrix, sample counts and wallet/route tables, plus a
+provider-spread evidence panel from recorded quote history (`GET /v1/quotes/compare`);
 `/developers` documents the open API endpoints, quickstart
 examples and the `/embed.js` widget SDK options, linking to `/openapi.yaml`,
 `/embed` and `/admin`.
@@ -270,7 +271,7 @@ npm run test:e2e
 
 ```
 app/             App Router page, /swap and /swap/[pair] SEO routes, /direct, /direct/order/[id], /embed, /admin, layout, robots, sitemap and global styles
-components/      SwapWidget, DirectSwapWidget, DirectOrderTracker, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkWorkspace, WalletQuoteComparator, BenchmarkBoard, CompareBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
+components/      SwapWidget, DirectSwapWidget, DirectOrderTracker, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkWorkspace, WalletQuoteComparator, BenchmarkEvidence, BenchmarkBoard, CompareBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable), useSwapHistory (polling)
 lib/             typed API client, swap/bridge pair and routing strategy definitions, brand/theme helpers, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
 public/          embed.js partner SDK served at /embed.js; openapi.yaml served at /openapi.yaml

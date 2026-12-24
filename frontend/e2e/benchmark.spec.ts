@@ -61,3 +61,68 @@ test("wallet quote comparator compares live quotes and contributes anonymous sam
   await expect(sharedResult).toBeVisible({ timeout: 20_000 });
   await expect(sharedResult.getByText("in favour of SwapMesh")).toBeVisible();
 });
+
+test("benchmark page shows provider spread evidence from recorded quotes", async ({ page }) => {
+  await page.route("**/api/v1/quotes/compare**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        pairs: [
+          {
+            from_chain_id: "eip155:1",
+            to_chain_id: "eip155:1",
+            from_token: "ETH",
+            to_token: "USDC",
+            from_chain_name: "Ethereum",
+            to_chain_name: "Ethereum",
+            summary: {
+              samples: 5,
+              first_recorded_at: "2026-12-23T17:00:00.000Z",
+              last_recorded_at: "2026-12-23T18:00:00.000Z",
+              best_amount_out: "2010",
+              average_best_amount_out: "2005",
+              lowest_best_amount_out: "2000",
+              average_spread: "12",
+              max_spread: "15",
+              average_spread_percent: "0.60",
+              best_provider: "lifi",
+            },
+            providers: [
+              {
+                provider: "lifi",
+                observations: 5,
+                quotes: 5,
+                wins: 3,
+                win_rate: "60",
+                best_amount_out: "2010",
+                average_amount_out: "2005",
+                average_eta_seconds: 30,
+                executable_rate: "100",
+              },
+              {
+                provider: "paraswap",
+                observations: 5,
+                quotes: 5,
+                wins: 2,
+                win_rate: "40",
+                best_amount_out: "2002",
+                average_amount_out: "2000",
+                average_eta_seconds: 20,
+                executable_rate: "100",
+              },
+            ],
+          },
+        ],
+      }),
+    });
+  });
+
+  await page.goto("/benchmark");
+  const evidence = page.getByRole("region", { name: "Provider spread evidence" });
+  await expect(evidence).toBeVisible();
+  await expect(evidence.getByText("ETH → USDC")).toBeVisible();
+  await expect(evidence.getByText("Ethereum to Ethereum")).toBeVisible();
+  await expect(evidence.getByRole("cell", { name: "0.60%" })).toBeVisible();
+  await expect(evidence.getByRole("cell", { name: "LI.FI" })).toBeVisible();
+});
