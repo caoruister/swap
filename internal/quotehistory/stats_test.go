@@ -183,3 +183,25 @@ func TestStatsCountsRiskyExecutableQuotes(t *testing.T) {
 		t.Fatalf("quotes=%d risky=%d want 2/1", lifi.Quotes, lifi.RiskyQuotes)
 	}
 }
+
+func TestStatsSeparatesProviderSpecificRiskFlags(t *testing.T) {
+	store, err := NewStore(Options{})
+	if err != nil {
+		t.Fatalf("new store: %v", err)
+	}
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	snapshot := pairSnapshot(base,
+		Observation{Provider: "changenow", Executable: true, AmountOut: "100", RiskLevel: "medium", RiskFlags: []string{"third_party_custody", "non_atomic"}},
+		Observation{Provider: "changenow", Executable: true, AmountOut: "99", RiskLevel: "medium", RiskFlags: []string{"third_party_custody", "non_atomic", "high_kyc"}},
+		Observation{Provider: "changenow", Executable: true, AmountOut: "98", RiskLevel: "medium"},
+		Observation{Provider: "changenow", Executable: true, AmountOut: "97", RiskLevel: "low", RiskFlags: []string{"high_kyc"}},
+	)
+	if err := store.Record(snapshot); err != nil {
+		t.Fatalf("record: %v", err)
+	}
+	stats := store.Stats(Filter{})
+	provider := stats.Providers[0]
+	if provider.Quotes != 4 || provider.RiskyQuotes != 3 || provider.ProviderRiskQuotes != 2 {
+		t.Fatalf("quotes=%d risky=%d provider_risk=%d want 4/3/2", provider.Quotes, provider.RiskyQuotes, provider.ProviderRiskQuotes)
+	}
+}

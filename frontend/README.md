@@ -142,7 +142,7 @@ schema.org `FAQPage`/`BreadcrumbList` JSON-LD. Pair definitions live in
 (`/bridge/ethereum-to-solana`, `/bridge/tron-to-ethereum`, and more) from
 `lib/bridgeRoutes.ts`, reusing the same widget, FAQ JSON-LD and sitemap flow.
 `/providers` renders evidence-based provider ratings from
-`GET /v1/providers/score`; `/rates` shows recorded quote-history statistics from
+`GET /v1/providers/score`, including direct order outcomes (pending/expired/refunded), average quote drift and arrival time; `/rates` shows recorded quote-history statistics from
 `GET /v1/quotes/stats` and highest/average/lowest trend charts from
 `GET /v1/quotes/trend` for every tracked swap pair, with a 1h/24h/7d/All time
 range selector, without live provider calls; `/compare` renders a live

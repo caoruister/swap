@@ -16,6 +16,7 @@ cmd/httpapi/                 HTTP API (package main)
   quote_multihop.go          /v1/quotes/multihop non-atomic multi-hop route planning
   quote_plan_input.go        shared split/multihop request validation
   direct_swap.go             /v1/direct/* direct transfer quotes, orders and status refresh
+  direct_order_checker.go    background direct order reconciliation + retry backoff
   quote_fetch.go             shared provider fan-out helper (quotes, risk, blocklist)
   provider_score.go          /v1/providers/score, provider blocklist env parsing
   alerts.go                  /v1/alerts CRUD, /v1/alerts/check, /v1/alerts/rearm
@@ -341,8 +342,12 @@ rejected during build. Relay's `requestId` is preserved as
     order (in memory or `SWAP_DIRECT_ORDERS_FILE`, bounded by
     `SWAP_DIRECT_ORDERS_MAX` and `SWAP_DIRECT_ORDER_TTL_HOURS`). Status reads
     refresh non-terminal orders, normalize provider statuses, apply local expiry
-    and keep the last known status on refresh failures. Blocklisted providers
-    are excluded. The `/direct` page renders `DirectSwapWidget`, which stores the
+    and keep the last known status on refresh failures. `direct_order_checker.go`
+    runs the same refresh in the background every
+    `SWAP_DIRECT_ORDER_CHECK_INTERVAL_SECONDS` (default 300s, 0 disables) with
+    concurrency cap 5 and one-interval failure backoff, so direct order outcomes
+    accumulate for Provider Score even when no browser is polling. Blocklisted
+    providers are excluded. The `/direct` page renders `DirectSwapWidget`, which stores the
     last order id in browser `localStorage` and polls non-terminal orders. The
     main `SwapWidget` also requests `/v1/direct/quotes` in parallel through
     `useDirectQuotes` and shows `DirectSwapPanel` beneath `QuotePanel` (except

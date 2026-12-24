@@ -2,6 +2,7 @@ package providerscore
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -275,4 +276,73 @@ func TestSortOrdersRatedThenUnratedThenDisabled(t *testing.T) {
 			t.Fatalf("order = %v want %v", got, want)
 		}
 	}
+}
+
+func TestEvaluateDirectSafetySeparatesInherentCustodyRisk(t *testing.T) {
+	inherentOnly := Evaluate(Input{
+		Provider: "changenow",
+		Kind:     "direct",
+		Quotes: quotehistory.ProviderStats{
+			Provider:    "changenow",
+			Quotes:      10,
+			RiskyQuotes: 10,
+		},
+	})
+	dim := dimensionByKey(inherentOnly, "safety")
+	if !dim.Rated || !approx(dim.Score, directSafetyCeiling) {
+		t.Fatalf("inherent-only safety = %+v want rated %.0f", dim, directSafetyCeiling)
+	}
+	if !strings.Contains(dim.Detail, "custody/non-atomic disclosures cover 10/10") {
+		t.Fatalf("detail = %q", dim.Detail)
+	}
+
+	providerRisk := Evaluate(Input{
+		Provider: "changenow",
+		Kind:     "direct",
+		Quotes: quotehistory.ProviderStats{
+			Provider:           "changenow",
+			Quotes:             10,
+			RiskyQuotes:        10,
+			ProviderRiskQuotes: 4,
+		},
+	})
+	dim = dimensionByKey(providerRisk, "safety")
+	if !approx(dim.Score, 60) {
+		t.Fatalf("provider-specific risk safety = %+v want 60", dim)
+	}
+}
+
+func TestEvaluateExposesOrderOutcomeMetrics(t *testing.T) {
+	score := Evaluate(Input{
+		Provider: "changenow",
+		Kind:     "direct",
+		Quotes:   quotehistory.ProviderStats{Provider: "changenow", Quotes: 5},
+		Tracking: TrackingSummary{
+			Total:             9,
+			Completed:         4,
+			Failed:            2,
+			Pending:           1,
+			Expired:           1,
+			RefundRecovered:   1,
+			DriftSamples:      4,
+			AverageDriftPct:   0.75,
+			SpeedSamples:      4,
+			AverageArrivalSec: 420,
+		},
+	})
+	if score.PendingSwaps != 1 || score.ExpiredSwaps != 1 || score.RefundedSwaps != 1 {
+		t.Fatalf("order outcome counts = %+v", score)
+	}
+	if !approx(score.AverageDriftPct, 0.75) || !approx(score.AverageArrivalSeconds, 420) {
+		t.Fatalf("order outcome metrics = %+v", score)
+	}
+}
+
+func dimensionByKey(score ProviderScore, key string) Dimension {
+	for _, dim := range score.Dimensions {
+		if dim.Key == key {
+			return dim
+		}
+	}
+	return Dimension{}
 }

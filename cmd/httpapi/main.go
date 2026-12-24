@@ -72,6 +72,7 @@ func main() {
 	http.HandleFunc("/v1/admin/api-keys", api(adminAPIKeysHandler))
 
 	startAlertCheckerFromEnv()
+	startDirectOrderCheckerFromEnv()
 
 	addr := listenAddrFromEnv()
 	srv := &http.Server{

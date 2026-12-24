@@ -25,17 +25,18 @@ type Summary struct {
 
 // ProviderStats summarizes one provider's quotes across matching snapshots.
 type ProviderStats struct {
-	Provider         string    `json:"provider"`
-	Observations     int       `json:"observations"`
-	Quotes           int       `json:"quotes"`
-	RiskyQuotes      int       `json:"risky_quotes,omitempty"`
-	Wins             int       `json:"wins"`
-	WinRate          string    `json:"win_rate"`
-	BestAmountOut    string    `json:"best_amount_out,omitempty"`
-	AverageAmountOut string    `json:"average_amount_out,omitempty"`
-	AverageETA       int       `json:"average_eta_seconds,omitempty"`
-	ExecutableRate   string    `json:"executable_rate,omitempty"`
-	LastQuotedAt     time.Time `json:"last_quoted_at,omitempty"`
+	Provider           string    `json:"provider"`
+	Observations       int       `json:"observations"`
+	Quotes             int       `json:"quotes"`
+	RiskyQuotes        int       `json:"risky_quotes,omitempty"`
+	ProviderRiskQuotes int       `json:"provider_risk_quotes,omitempty"`
+	Wins               int       `json:"wins"`
+	WinRate            string    `json:"win_rate"`
+	BestAmountOut      string    `json:"best_amount_out,omitempty"`
+	AverageAmountOut   string    `json:"average_amount_out,omitempty"`
+	AverageETA         int       `json:"average_eta_seconds,omitempty"`
+	ExecutableRate     string    `json:"executable_rate,omitempty"`
+	LastQuotedAt       time.Time `json:"last_quoted_at,omitempty"`
 }
 
 // Stats is the response payload for historical provider comparison.
@@ -45,16 +46,17 @@ type Stats struct {
 }
 
 type providerAccumulator struct {
-	provider     string
-	observations int
-	quotes       int
-	risky        int
-	wins         int
-	sumAmount    *big.Rat
-	bestAmount   *big.Rat
-	sumETA       int
-	etaCount     int
-	lastQuotedAt time.Time
+	provider      string
+	observations  int
+	quotes        int
+	risky         int
+	providerRisky int
+	wins          int
+	sumAmount     *big.Rat
+	bestAmount    *big.Rat
+	sumETA        int
+	etaCount      int
+	lastQuotedAt  time.Time
 }
 
 // PairComparison groups historical summary and provider stats for one route.
@@ -233,6 +235,9 @@ func statsFromSnapshots(snapshots []Snapshot) Stats {
 			if isRiskyObservation(obs) {
 				acc.risky++
 			}
+			if isProviderRiskObservation(obs) {
+				acc.providerRisky++
+			}
 			acc.sumAmount.Add(acc.sumAmount, amount)
 			if acc.bestAmount == nil || amount.Cmp(acc.bestAmount) > 0 {
 				acc.bestAmount = new(big.Rat).Set(amount)
@@ -308,13 +313,14 @@ func statsFromSnapshots(snapshots []Snapshot) Stats {
 	ranked := make([]rankedProvider, 0, len(accumulators))
 	for _, acc := range accumulators {
 		stats := ProviderStats{
-			Provider:     acc.provider,
-			Observations: acc.observations,
-			Quotes:       acc.quotes,
-			RiskyQuotes:  acc.risky,
-			Wins:         acc.wins,
-			WinRate:      formatRat(ratioPercent(acc.wins, samples), 2),
-			LastQuotedAt: acc.lastQuotedAt,
+			Provider:           acc.provider,
+			Observations:       acc.observations,
+			Quotes:             acc.quotes,
+			RiskyQuotes:        acc.risky,
+			ProviderRiskQuotes: acc.providerRisky,
+			Wins:               acc.wins,
+			WinRate:            formatRat(ratioPercent(acc.wins, samples), 2),
+			LastQuotedAt:       acc.lastQuotedAt,
 		}
 		var avg *big.Rat
 		if acc.quotes > 0 {
@@ -353,6 +359,33 @@ func statsFromSnapshots(snapshots []Snapshot) Stats {
 func isRiskyObservation(obs Observation) bool {
 	level := strings.ToLower(strings.TrimSpace(obs.RiskLevel))
 	return level == "medium" || level == "high"
+}
+
+var inherentDirectRiskFlags = map[string]struct{}{
+	"third_party_custody": {},
+	"non_atomic":          {},
+}
+
+// isProviderRiskObservation reports whether a risky quote carries risk signals
+// specific to the provider rather than the expected custody/non-atomic
+// disclosures shared by all direct-transfer quotes.
+func isProviderRiskObservation(obs Observation) bool {
+	if !isRiskyObservation(obs) {
+		return false
+	}
+	if len(obs.RiskFlags) == 0 {
+		return true
+	}
+	for _, flag := range obs.RiskFlags {
+		key := strings.ToLower(strings.TrimSpace(flag))
+		if key == "" {
+			continue
+		}
+		if _, inherent := inherentDirectRiskFlags[key]; !inherent {
+			return true
+		}
+	}
+	return false
 }
 
 func providerKey(name string) string {

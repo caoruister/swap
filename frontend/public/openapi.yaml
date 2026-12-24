@@ -2193,6 +2193,12 @@ components:
           type: integer
         quotes:
           type: integer
+        risky_quotes:
+          type: integer
+          description: Executable quotes carrying medium/high risk flags.
+        provider_risk_quotes:
+          type: integer
+          description: Executable quotes carrying provider-specific risk flags beyond expected custody/non-atomic disclosures.
         wins:
           type: integer
         win_rate:
@@ -3007,7 +3013,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [crosschain, same_chain]
+          enum: [crosschain, same_chain, direct]
         status:
           type: string
           enum: [active, disabled]
@@ -3030,6 +3036,16 @@ components:
           type: integer
         failed_swaps:
           type: integer
+        pending_swaps:
+          type: integer
+        expired_swaps:
+          type: integer
+        refunded_swaps:
+          type: integer
+        average_drift_percent:
+          type: number
+        average_arrival_seconds:
+          type: number
         dimensions:
           type: array
           items:

@@ -112,20 +112,25 @@ type Input struct {
 
 // ProviderScore is the computed credit rating for one provider.
 type ProviderScore struct {
-	Provider       string      `json:"provider"`
-	Kind           string      `json:"kind,omitempty"`
-	Status         string      `json:"status"`
-	Rating         string      `json:"rating"`
-	Rated          bool        `json:"rated"`
-	Score          float64     `json:"score,omitempty"`
-	CoveragePct    float64     `json:"coverage_percent"`
-	QuoteSamples   int         `json:"quote_samples"`
-	TrackedSwaps   int         `json:"tracked_swaps"`
-	CompletedSwaps int         `json:"completed_swaps"`
-	FailedSwaps    int         `json:"failed_swaps"`
-	Dimensions     []Dimension `json:"dimensions"`
-	Reason         string      `json:"reason,omitempty"`
-	EvaluatedAt    time.Time   `json:"evaluated_at"`
+	Provider              string      `json:"provider"`
+	Kind                  string      `json:"kind,omitempty"`
+	Status                string      `json:"status"`
+	Rating                string      `json:"rating"`
+	Rated                 bool        `json:"rated"`
+	Score                 float64     `json:"score,omitempty"`
+	CoveragePct           float64     `json:"coverage_percent"`
+	QuoteSamples          int         `json:"quote_samples"`
+	TrackedSwaps          int         `json:"tracked_swaps"`
+	CompletedSwaps        int         `json:"completed_swaps"`
+	FailedSwaps           int         `json:"failed_swaps"`
+	PendingSwaps          int         `json:"pending_swaps,omitempty"`
+	ExpiredSwaps          int         `json:"expired_swaps,omitempty"`
+	RefundedSwaps         int         `json:"refunded_swaps,omitempty"`
+	AverageDriftPct       float64     `json:"average_drift_percent,omitempty"`
+	AverageArrivalSeconds float64     `json:"average_arrival_seconds,omitempty"`
+	Dimensions            []Dimension `json:"dimensions"`
+	Reason                string      `json:"reason,omitempty"`
+	EvaluatedAt           time.Time   `json:"evaluated_at"`
 }
 
 // SummarizeTracking groups all tracked swap records by provider and computes
@@ -233,7 +238,7 @@ func evaluate(input Input, weights Weights, minimums MinimumSamples) ProviderSco
 
 	dimensions := []Dimension{
 		transactionSuccessDimension(tracking, weights.TransactionSuccess, minimums.TransactionSuccess),
-		safetyDimension(quotes, weights.Safety, minimums.Safety),
+		safetyDimension(quotes, input.Kind, weights.Safety, minimums.Safety),
 		outputAccuracyDimension(tracking, weights.OutputAccuracy, minimums.OutputAccuracy),
 		exceptionHandlingDimension(tracking, weights.ExceptionHandling, minimums.ExceptionHandling),
 		arrivalSpeedDimension(tracking, weights.ArrivalSpeed, minimums.ArrivalSpeed),
@@ -257,17 +262,22 @@ func evaluate(input Input, weights Weights, minimums MinimumSamples) ProviderSco
 	}
 
 	score := ProviderScore{
-		Provider:       provider,
-		Kind:           strings.TrimSpace(input.Kind),
-		Status:         StatusActive,
-		Rating:         RatingUnrated,
-		CoveragePct:    coveragePct,
-		QuoteSamples:   quotes.Quotes,
-		TrackedSwaps:   tracking.Total,
-		CompletedSwaps: tracking.Completed,
-		FailedSwaps:    tracking.Failed,
-		Dimensions:     dimensions,
-		EvaluatedAt:    time.Now().UTC(),
+		Provider:              provider,
+		Kind:                  strings.TrimSpace(input.Kind),
+		Status:                StatusActive,
+		Rating:                RatingUnrated,
+		CoveragePct:           coveragePct,
+		QuoteSamples:          quotes.Quotes,
+		TrackedSwaps:          tracking.Total,
+		CompletedSwaps:        tracking.Completed,
+		FailedSwaps:           tracking.Failed,
+		PendingSwaps:          tracking.Pending,
+		ExpiredSwaps:          tracking.Expired,
+		RefundedSwaps:         tracking.RefundRecovered,
+		AverageDriftPct:       tracking.AverageDriftPct,
+		AverageArrivalSeconds: tracking.AverageArrivalSec,
+		Dimensions:            dimensions,
+		EvaluatedAt:           time.Now().UTC(),
 	}
 
 	if input.Blocked {
@@ -305,7 +315,9 @@ func transactionSuccessDimension(tracking TrackingSummary, weight float64, minim
 	return dim
 }
 
-func safetyDimension(quotes quotehistory.ProviderStats, weight float64, minimum int) Dimension {
+const directSafetyCeiling = 75.0
+
+func safetyDimension(quotes quotehistory.ProviderStats, kind string, weight float64, minimum int) Dimension {
 	dim := Dimension{
 		Key:    "safety",
 		Label:  "Safety record (quote risk signals)",
@@ -314,6 +326,35 @@ func safetyDimension(quotes quotehistory.ProviderStats, weight float64, minimum 
 	dim.Samples = quotes.Quotes
 	if quotes.Quotes < minimum {
 		dim.Detail = "insufficient executable quote risk samples yet"
+		return dim
+	}
+	if strings.EqualFold(strings.TrimSpace(kind), "direct") {
+		dim.Label = "Safety record (custodial disclosures + provider risk signals)"
+		providerRisky := quotes.ProviderRiskQuotes
+		if providerRisky < 0 {
+			providerRisky = 0
+		}
+		if providerRisky > quotes.Quotes {
+			providerRisky = quotes.Quotes
+		}
+		inherent := quotes.RiskyQuotes - providerRisky
+		if inherent < 0 {
+			inherent = 0
+		}
+		if inherent > quotes.Quotes {
+			inherent = quotes.Quotes
+		}
+		score := (1 - float64(providerRisky)/float64(quotes.Quotes)) * 100
+		if inherent > 0 && score > directSafetyCeiling {
+			score = directSafetyCeiling
+		}
+		dim.Score = round2(score)
+		dim.Rated = true
+		if inherent > 0 {
+			dim.Detail = strconv.Itoa(providerRisky) + "/" + strconv.Itoa(quotes.Quotes) + " executable direct quotes had provider-specific risk signals; custody/non-atomic disclosures cover " + strconv.Itoa(inherent) + "/" + strconv.Itoa(quotes.Quotes) + " quotes (safety capped at " + formatFloat(directSafetyCeiling, 0) + ")"
+		} else {
+			dim.Detail = strconv.Itoa(providerRisky) + "/" + strconv.Itoa(quotes.Quotes) + " executable direct quotes had provider-specific risk signals"
+		}
 		return dim
 	}
 	risky := quotes.RiskyQuotes

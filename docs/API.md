@@ -248,7 +248,13 @@ curl -sS "$API/v1/direct/orders?id=dso-..."
 
 Endpoints:
 
-- `GET /v1/direct/providers` — configured providers with `name`, `status`
+- Background reconciliation refreshes non-terminal orders every
+  `SWAP_DIRECT_ORDER_CHECK_INTERVAL_SECONDS` (default `300`, `0` disables).
+  The checker expires elapsed awaiting orders locally, refreshes open orders
+  with bounded concurrency, backs off failed orders for one interval and
+  records provider `status` calls in provider metrics so direct order outcomes
+  continue accumulating without a browser polling. `GET /v1/direct/providers`
+  returns configured providers with `name`, `status`
   (`active`/`disabled` when blocklisted), `custodial: true`,
   `direct_transfer: true` and platform `disclosures`.
 - `POST /v1/direct/quotes` — request fields: `from_chain_id`, optional
@@ -435,13 +441,17 @@ curl -sS "$API/v1/providers/score"
 Returns `providers[]` with `provider`, `kind`, `status` (`active`/`disabled`),
 `rating` (`A`–`E`, `unrated` or `disabled`), `rated`, `score` (omitted unless
 rated), `coverage_percent`, sample counts (`quote_samples`, `tracked_swaps`,
-`completed_swaps`, `failed_swaps`), `reason` and `dimensions[]`. Each
-dimension reports `key`, `label`, `weight`, `score` (when rated), `rated`,
-`samples` and `detail`. The response also includes the `weights` and
-`minimum_samples` used for scoring. Direct providers are scored from
-`source=direct` quote history, direct order outcomes (completed, failed,
-refunded, expired, pending), quoted-vs-received drift (`quoted_amount_out`),
-arrival timing and provider API metrics.
+`completed_swaps`, `failed_swaps`, plus optional `pending_swaps`,
+`expired_swaps`, `refunded_swaps`, `average_drift_percent` and
+`average_arrival_seconds`), `reason` and `dimensions[]`. Each dimension reports
+`key`, `label`, `weight`, `score` (when rated), `rated`, `samples` and `detail`.
+The response also includes the `weights` and `minimum_samples` used for
+scoring. Direct providers are scored from `source=direct` quote history, direct
+order outcomes (completed, failed, refunded, expired, pending), quoted-vs-received
+drift (`quoted_amount_out`), arrival timing and provider API metrics. Their
+safety dimension separates expected `third_party_custody`/`non_atomic`
+disclosures (capped at 75) from provider-specific risk flags such as
+`high_kyc`, `kyc_required` and `floating_rate`.
 
 Weights: `transaction_success` 25%, `safety` 25%, `output_accuracy` 20%,
 `exception_handling` 15%, `arrival_speed` 10%, `api_stability` 5%. A provider is

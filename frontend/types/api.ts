@@ -377,6 +377,11 @@ export interface ProviderScoreItem {
   tracked_swaps: number;
   completed_swaps: number;
   failed_swaps: number;
+  pending_swaps?: number;
+  expired_swaps?: number;
+  refunded_swaps?: number;
+  average_drift_percent?: number;
+  average_arrival_seconds?: number;
   dimensions: ProviderScoreDimension[];
   reason?: string;
   evaluated_at: string;

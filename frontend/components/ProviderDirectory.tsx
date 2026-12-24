@@ -137,9 +137,26 @@ export default function ProviderDirectory() {
 
             <p className="mt-2 text-xs leading-relaxed text-slate-500">
               Coverage {provider.coverage_percent.toFixed(0)}% ·{" "}
-              {provider.quote_samples} executable quotes · {provider.tracked_swaps} tracked
-              swaps ({provider.completed_swaps} completed, {provider.failed_swaps} failed)
+              {provider.quote_samples} executable quotes · {provider.tracked_swaps} tracked{" "}
+              {provider.kind === "direct" ? "direct orders" : "swaps"} (
+              {provider.completed_swaps} completed, {provider.failed_swaps} failed
+              {provider.pending_swaps ? `, ${provider.pending_swaps} pending` : ""}
+              {provider.expired_swaps ? `, ${provider.expired_swaps} expired` : ""}
+              {provider.refunded_swaps ? `, ${provider.refunded_swaps} refunded` : ""})
             </p>
+            {provider.kind === "direct" &&
+            (provider.average_drift_percent !== undefined ||
+              provider.average_arrival_seconds !== undefined) ? (
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                Direct order evidence:
+                {provider.average_drift_percent !== undefined
+                  ? ` avg quote deviation ${provider.average_drift_percent.toFixed(2)}%`
+                  : ""}
+                {provider.average_arrival_seconds !== undefined
+                  ? ` avg arrival ${Math.max(1, Math.round(provider.average_arrival_seconds / 60))} min`
+                  : ""}
+              </p>
+            ) : null}
             {provider.reason ? (
               <p className="mt-1 text-xs text-amber-200/80">{provider.reason}</p>
             ) : null}

@@ -31,6 +31,11 @@ const FAQ = [
       "A provider receives a numeric score and letter grade only when at least 60% of the rating weight is backed by real observations. Otherwise it is shown as unrated with its per-dimension sample counts, so missing data never looks like a high score.",
   },
   {
+    question: "How are direct transfer providers scored?",
+    answer:
+      "Direct providers use the same six dimensions. Because every direct transfer is custodial and non-atomic while in progress, those expected disclosures cap the safety dimension at 75 instead of zeroing it; provider-specific signals such as high KYC requirements or floating-rate quotes lower it further. Non-terminal orders are refreshed in the background so completed, failed, refunded, expired, drift and arrival-time evidence accumulates even if the user closes the browser.",
+  },
+  {
     question: "What happens when a provider has a security issue?",
     answer:
       "Providers with a known major security risk are disabled rather than scored. Disabled providers are excluded from quoting and shown here as disabled.",
@@ -89,7 +94,10 @@ export default function ProvidersPage() {
             <h2 className="text-sm font-semibold text-white">Understand the six dimensions</h2>
             <ul className="mt-3 space-y-2 text-xs leading-relaxed text-slate-500">
               <li>Historical transaction success — 25%</li>
-              <li>Safety record from quote risk flags — 25%</li>
+              <li>
+                Safety record from quote risk signals — 25% (direct providers are capped for
+                expected custody/non-atomic disclosures and penalized for provider-specific flags)
+              </li>
               <li>Quoted vs received accuracy — 20%</li>
               <li>Refund and exception handling — 15%</li>
               <li>Actual arrival speed — 10%</li>
