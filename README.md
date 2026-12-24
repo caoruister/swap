@@ -555,6 +555,31 @@ Anonymous users can save route alerts without an account or wallet identity. An 
 
 The background checker (`SWAP_ALERT_CHECK_INTERVAL_SECONDS`, default `300`, `0` disables) evaluates active alerts, grouping identical source/pair/amount/strategy requests so one quote fan-out serves multiple alerts. Alerts support `source: "wallet"` (default, wallet-signable routes) and `source: "direct"` (executable direct-transfer provider quotes, useful for TON/LTC and other pairs without wallet routes); direct alerts accept amount-out, rate and ETA conditions, record provider, fixed/variable rate, KYC rating and risk flags, and reject `max_fee_usd` because direct providers do not expose fee data. `SWAP_ALERTS_FILE=/path/to/alerts.json` enables atomic JSON persistence (Compose uses `/var/lib/swap/alerts.json` on the `swap-tracking` volume) and `SWAP_ALERTS_MAX` bounds stored alerts (default `500`). The Web UI manages alert ids in browser `localStorage` and exposes a **Price alerts** panel with creation, manual check, re-arm and removal actions; when wallet routes are unavailable and direct quotes are executable (for example TON/LTC pages) the panel switches to direct transfer alerts automatically. Triggered alerts show the source, provider, output, rate, fixed/variable status, KYC rating, fee/ETA and timestamp.
 
+### Wallet vs SwapMesh benchmark
+
+SwapMesh can compare observed wallet quotes (for example OKX Wallet, MetaMask,
+Trust Wallet or Phantom) with its own best wallet-signed and direct-transfer
+routes for the same pair, amount and time. This validates whether aggregating
+multiple liquidity levels actually improves the amount a user receives.
+
+- `scripts/wallet-benchmark.sh` runs the P0 route matrix (BTC→USDT TRON,
+  USDT→BTC, ETH→BTC, USDT TRON→USDC Solana, BTC→TON, BTC→LTC) and prints the
+  best SwapMesh wallet and direct-transfer quotes. In capture mode it records
+  one or more wallet quotes (`WALLET_QUOTES='okx=9842.5,metamask=9800'`) and
+  optionally submits them with `SUBMIT=1 ADMIN_TOKEN=...`.
+- `POST /v1/admin/benchmark/samples` stores an anonymized sample; if
+  SwapMesh amounts are omitted the API fetches current best executable wallet
+  and direct quotes. `GET /v1/benchmark/summary` aggregates totals, per-wallet
+  and per-pair averages, SwapMesh-better rates and recent samples.
+- Samples contain only a generic wallet label, chain/token identifiers, amount,
+  outputs, provider names and timestamp; no wallet addresses, emails, account
+  IDs or IPs are stored. `SWAP_BENCHMARK_FILE` persists samples as JSONL (Compose
+  uses `/var/lib/swap/benchmark.jsonl` on the `swap-tracking` volume) and
+  `SWAP_BENCHMARK_MAX` bounds stored samples (default `5000`).
+- `/benchmark` is a public SEO/methodology page with the live sample summary and
+  explicit caveats about account tiers, regions, slippage defaults and
+  point-in-time observations; `/admin` includes a manual capture form.
+
 ### Direct transfer swaps (deposit address orders)
 
 `/direct` (and `POST /v1/direct/*`) implements the **Direct Swap** flow: instead of connecting a wallet, the user enters a recipient address, creates an order and sends funds from a hardware wallet, exchange withdrawal or any other wallet to a third-party provider's temporary deposit address. The provider converts the asset and forwards the output to the recipient. This complements wallet-signed swaps for routes where wallet signing is impractical.

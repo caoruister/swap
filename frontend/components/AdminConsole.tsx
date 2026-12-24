@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import {
   ApiError,
   createAdminAPIKey,
+  createBenchmarkSample,
   deleteAdminAPIKey,
   getAdminAPIKeys,
   getAdminUsage,
@@ -126,6 +127,17 @@ export default function AdminConsole() {
   const [scoresLoading, setScoresLoading] = useState(false);
   const [scoresError, setScoresError] = useState<string | null>(null);
 
+  const [benchmarkWallet, setBenchmarkWallet] = useState("okx");
+  const [benchmarkFromChain, setBenchmarkFromChain] = useState("bitcoin");
+  const [benchmarkFromToken, setBenchmarkFromToken] = useState("BTC");
+  const [benchmarkToChain, setBenchmarkToChain] = useState("tron");
+  const [benchmarkToToken, setBenchmarkToToken] = useState("USDT");
+  const [benchmarkAmount, setBenchmarkAmount] = useState("0.1");
+  const [benchmarkWalletAmount, setBenchmarkWalletAmount] = useState("");
+  const [benchmarkSaving, setBenchmarkSaving] = useState(false);
+  const [benchmarkError, setBenchmarkError] = useState<string | null>(null);
+  const [benchmarkNotice, setBenchmarkNotice] = useState<string | null>(null);
+
   const activeLabels = useMemo(
     () => new Set(keys.map((item) => item.label)),
     [keys],
@@ -226,6 +238,9 @@ export default function AdminConsole() {
     setProvidersError(null);
     setProviderScores(null);
     setScoresError(null);
+    setBenchmarkWalletAmount("");
+    setBenchmarkError(null);
+    setBenchmarkNotice(null);
     setCreatedKey(null);
     setCopied(false);
     setCreateError(null);
@@ -307,6 +322,48 @@ export default function AdminConsole() {
   const handleAllTimeUsage = async () => {
     setMonthInput("");
     await refreshUsage(token, "");
+  };
+
+  const handleBenchmarkSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBenchmarkError(null);
+    setBenchmarkNotice(null);
+    const wallet = benchmarkWallet.trim();
+    const fromChain = benchmarkFromChain.trim();
+    const fromToken = benchmarkFromToken.trim();
+    const toChain = benchmarkToChain.trim();
+    const toToken = benchmarkToToken.trim();
+    const amount = benchmarkAmount.trim();
+    const walletAmountOut = benchmarkWalletAmount.trim();
+    if (!wallet || !fromChain || !fromToken || !toChain || !toToken || !amount || !walletAmountOut) {
+      setBenchmarkError("Fill in the wallet label, route, amount and observed wallet output.");
+      return;
+    }
+    setBenchmarkSaving(true);
+    try {
+      const response = await createBenchmarkSample(token, {
+        wallet,
+        from_chain_id: fromChain,
+        to_chain_id: toChain,
+        from_token: fromToken,
+        to_token: toToken,
+        amount,
+        wallet_amount_out: walletAmountOut,
+        method: "manual",
+      });
+      const warningText =
+        response.warnings && response.warnings.length > 0
+          ? ` Warnings: ${response.warnings.join("; ")}`
+          : "";
+      setBenchmarkNotice(
+        `Stored anonymous benchmark sample ${response.sample.id} for ${response.sample.wallet} ${response.sample.from_token} → ${response.sample.to_token}.${warningText}`,
+      );
+      setBenchmarkWalletAmount("");
+    } catch (error) {
+      setBenchmarkError(adminErrorMessage(error));
+    } finally {
+      setBenchmarkSaving(false);
+    }
   };
 
   return (
@@ -803,6 +860,124 @@ export default function AdminConsole() {
             ) : scoresLoading ? (
               <p className="mt-4 text-center text-xs text-slate-500">
                 Loading provider scores…
+              </p>
+            ) : null}
+          </section>
+
+          <section className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Wallet benchmark capture</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Record a wallet quote for the same pair and amount. The API fetches the current
+                  SwapMesh wallet and direct quotes, stores an anonymous sample and publishes it
+                  on the benchmark page.
+                </p>
+              </div>
+              <a
+                href="/benchmark"
+                target="_blank"
+                rel="noopener noreferrer"
+                className={SECONDARY_BUTTON}
+              >
+                Open benchmark page
+              </a>
+            </div>
+
+            <form
+              onSubmit={handleBenchmarkSubmit}
+              className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+            >
+              <label className="block text-[11px] text-slate-500">
+                Wallet label
+                <input
+                  type="text"
+                  value={benchmarkWallet}
+                  onChange={(event) => setBenchmarkWallet(event.target.value)}
+                  placeholder="okx, metamask, trust, phantom"
+                  className={`${INPUT_CLASS} mt-1`}
+                />
+              </label>
+              <label className="block text-[11px] text-slate-500">
+                From chain ID
+                <input
+                  type="text"
+                  value={benchmarkFromChain}
+                  onChange={(event) => setBenchmarkFromChain(event.target.value)}
+                  placeholder="bitcoin"
+                  className={`${INPUT_CLASS} mt-1`}
+                />
+              </label>
+              <label className="block text-[11px] text-slate-500">
+                From token
+                <input
+                  type="text"
+                  value={benchmarkFromToken}
+                  onChange={(event) => setBenchmarkFromToken(event.target.value)}
+                  placeholder="BTC"
+                  className={`${INPUT_CLASS} mt-1`}
+                />
+              </label>
+              <label className="block text-[11px] text-slate-500">
+                Amount
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={benchmarkAmount}
+                  onChange={(event) => setBenchmarkAmount(event.target.value)}
+                  placeholder="0.1"
+                  className={`${INPUT_CLASS} mt-1`}
+                />
+              </label>
+              <label className="block text-[11px] text-slate-500">
+                To chain ID
+                <input
+                  type="text"
+                  value={benchmarkToChain}
+                  onChange={(event) => setBenchmarkToChain(event.target.value)}
+                  placeholder="tron"
+                  className={`${INPUT_CLASS} mt-1`}
+                />
+              </label>
+              <label className="block text-[11px] text-slate-500">
+                To token
+                <input
+                  type="text"
+                  value={benchmarkToToken}
+                  onChange={(event) => setBenchmarkToToken(event.target.value)}
+                  placeholder="USDT"
+                  className={`${INPUT_CLASS} mt-1`}
+                />
+              </label>
+              <label className="block text-[11px] text-slate-500">
+                Observed wallet output
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={benchmarkWalletAmount}
+                  onChange={(event) => setBenchmarkWalletAmount(event.target.value)}
+                  placeholder="e.g. 9842.5"
+                  className={`${INPUT_CLASS} mt-1`}
+                />
+              </label>
+              <div className="flex items-end">
+                <button type="submit" disabled={benchmarkSaving} className={PRIMARY_BUTTON}>
+                  {benchmarkSaving ? "Capturing…" : "Capture benchmark sample"}
+                </button>
+              </div>
+            </form>
+
+            {benchmarkError ? (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+              >
+                {benchmarkError}
+              </p>
+            ) : null}
+            {benchmarkNotice ? (
+              <p className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-3 py-2 text-xs text-emerald-200">
+                {benchmarkNotice}
               </p>
             ) : null}
           </section>

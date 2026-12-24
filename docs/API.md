@@ -432,6 +432,51 @@ Response fields: `source`, `status` (`active`/`triggered`), `triggered_at`, `las
 
 Background checks run every `SWAP_ALERT_CHECK_INTERVAL_SECONDS` (default `300`, `0` disables) and group identical pair/amount/strategy requests into one quote fan-out. Alerts persist to `SWAP_ALERTS_FILE` (JSON) with `SWAP_ALERTS_MAX` (default `500`); creation returns `429` when the limit is reached.
 
+### Wallet vs SwapMesh benchmark
+
+```bash
+# Public aggregated benchmark summary
+curl -sS "$API/v1/benchmark/summary?limit=20"
+
+# Record an anonymous wallet quote sample (admin token required)
+curl -sS -X POST "$API/v1/admin/benchmark/samples" \
+  -H "X-Admin-Token: $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "wallet": "okx",
+    "from_chain_id": "bitcoin",
+    "from_token": "BTC",
+    "to_chain_id": "tron",
+    "to_token": "USDT",
+    "amount": "0.1",
+    "wallet_amount_out": "9842.5",
+    "method": "manual"
+  }'
+```
+
+`POST /v1/admin/benchmark/samples` accepts a generic wallet label (`okx`,
+`metamask`, `trust`, `phantom`, etc.), the pair, amount, observed wallet output
+and optional precomputed `swapmesh_wallet_amount_out` /
+`swapmesh_direct_amount_out` plus provider names. When SwapMesh quote fields are
+omitted, the API fetches the current best executable wallet and direct-transfer
+quotes for the same route and amount. Samples contain no wallet addresses,
+emails, account IDs or IPs; `method` is `manual` or `script`.
+
+`GET /v1/benchmark/summary` returns `generated_at`, `totals` (sample counts,
+wallet/pair counts, SwapMesh-better counts and percentage, average best
+difference, time range), `wallets[]` (per-wallet sample counts, route/direct
+comparison counts and average percentage differences), `pairs[]` (per route and
+amount: samples, better count, average wallet/SwapMesh outputs, average best
+difference, latest sample) and `recent[]` (latest samples with derived best
+amount/provider and differences). A positive difference means SwapMesh showed a
+higher output than the wallet quote; samples without an executable comparison
+quote are excluded from averages. Samples persist to `SWAP_BENCHMARK_FILE`
+(JSONL) with `SWAP_BENCHMARK_MAX` (default `5000`).
+
+The Web `/benchmark` page renders the summary and explains methodology and
+limitations; `scripts/wallet-benchmark.sh` runs the P0 route matrix and can
+capture/submit wallet quotes.
+
 ### Provider credit rating
 
 ```bash

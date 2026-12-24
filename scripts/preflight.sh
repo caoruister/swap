@@ -147,6 +147,10 @@ fetch "/api/v1/alerts?ids=missing"
 expect_status "Price alerts" 200
 expect_body "Price alerts payload" '"alerts"'
 
+fetch "/api/v1/benchmark/summary"
+expect_status "Benchmark summary" 200
+expect_body "Benchmark summary payload" '"totals"'
+
 fetch "/api/v1/direct/providers"
 expect_status "Direct providers" 200
 expect_body "Direct providers payload" '"providers"'
@@ -219,6 +223,10 @@ fetch "/compare"
 expect_status "Compare page" 200
 expect_body "Compare page heading" "Compare. Route. Swap."
 
+fetch "/benchmark"
+expect_status "Benchmark page" 200
+expect_body "Benchmark page heading" "Wallet vs SwapMesh benchmark"
+
 fetch "/developers"
 expect_status "Developers page" 200
 expect_body "Developers page heading" "Developer API"
@@ -263,6 +271,7 @@ expect_body "sitemap Litecoin routes" "/swap/btc-to-ltc"
 expect_body "sitemap TON routes" "/swap/usdt-to-ton"
 expect_body "sitemap bridge routes" "/bridge/ethereum-to-solana"
 expect_body "sitemap provider profiles" "/providers/changenow"
+expect_body "sitemap benchmark" "/benchmark"
 if [[ -n "${EXPECTED_SITE_URL:-}" ]]; then
   expect_body "sitemap site URL" "${EXPECTED_SITE_URL%/}"
 fi

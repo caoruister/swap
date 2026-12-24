@@ -139,6 +139,12 @@ const ENDPOINTS: Endpoint[] = [
   },
   {
     method: "GET",
+    path: "/v1/benchmark/summary",
+    summary:
+      "Anonymized wallet-vs-SwapMesh quote benchmark totals, wallet/pair aggregates and recent samples.",
+  },
+  {
+    method: "GET",
     path: "/v1/config",
     summary: "Public non-secret platform configuration (providers, fees, limits).",
   },

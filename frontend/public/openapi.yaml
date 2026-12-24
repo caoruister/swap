@@ -38,6 +38,8 @@ tags:
     description: Administered API key lifecycle (requires X-Admin-Token)
   - name: Direct
     description: Direct transfer (deposit address) swap quotes and orders
+  - name: Benchmark
+    description: Anonymized wallet-vs-SwapMesh quote benchmark samples and summaries
 security:
   - {}
   - ApiKeyHeader: []
@@ -1124,6 +1126,87 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+
+  /v1/benchmark/summary:
+    get:
+      tags: [Benchmark]
+      summary: Get wallet-vs-SwapMesh benchmark summary
+      operationId: getBenchmarkSummary
+      description: |
+        Aggregates anonymized wallet quote samples compared with SwapMesh's best
+        wallet-signed and direct-transfer quotes for the same pair and amount.
+        Samples contain no wallet addresses, emails or user identifiers.
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          description: Number of recent samples included in the response.
+      responses:
+        "200":
+          description: Benchmark totals, wallet/pair aggregates and recent samples
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/admin/benchmark/samples:
+    post:
+      tags: [Admin, Benchmark]
+      summary: Record a wallet-vs-SwapMesh benchmark sample
+      operationId: createBenchmarkSample
+      description: |
+        Stores an anonymized wallet quote sample for the same pair and amount.
+        When `swapmesh_wallet_amount_out` or `swapmesh_direct_amount_out` are
+        omitted, the API fetches the current best executable quotes from the
+        configured providers. Requires `X-Admin-Token`.
+      security:
+        - AdminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBenchmarkSampleRequest"
+      responses:
+        "201":
+          description: Benchmark sample stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateBenchmarkSampleResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: Unable to obtain SwapMesh comparison quotes for the pair
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                  warnings:
+                    type: array
+                    items:
+                      type: string
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -3241,3 +3324,215 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/APIUsage"
+
+    BenchmarkTotals:
+      type: object
+      required: [samples, wallets, pairs, swapmesh_better]
+      properties:
+        samples:
+          type: integer
+        wallets:
+          type: integer
+        pairs:
+          type: integer
+        swapmesh_better:
+          type: integer
+        swapmesh_better_percent:
+          type: string
+        average_best_diff_percent:
+          type: string
+          description: Average percentage difference between SwapMesh best and wallet output; positive means SwapMesh is higher.
+        first_recorded_at:
+          type: string
+          format: date-time
+        last_recorded_at:
+          type: string
+          format: date-time
+
+    BenchmarkWalletSummary:
+      type: object
+      required: [wallet, samples, swapmesh_better, wallet_route_samples, direct_route_samples]
+      properties:
+        wallet:
+          type: string
+        samples:
+          type: integer
+        swapmesh_better:
+          type: integer
+        swapmesh_better_percent:
+          type: string
+        wallet_route_samples:
+          type: integer
+        direct_route_samples:
+          type: integer
+        average_wallet_route_diff_percent:
+          type: string
+        average_direct_route_diff_percent:
+          type: string
+        average_best_diff_percent:
+          type: string
+        last_recorded_at:
+          type: string
+          format: date-time
+
+    BenchmarkPairSummary:
+      type: object
+      required: [from_chain_id, to_chain_id, from_token, to_token, amount, samples, swapmesh_better]
+      properties:
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_chain_name:
+          type: string
+        to_chain_name:
+          type: string
+        from_token:
+          type: string
+        to_token:
+          type: string
+        amount:
+          type: string
+        samples:
+          type: integer
+        swapmesh_better:
+          type: integer
+        swapmesh_better_percent:
+          type: string
+        average_wallet_amount_out:
+          type: string
+        average_swapmesh_wallet_amount_out:
+          type: string
+        average_swapmesh_direct_amount_out:
+          type: string
+        average_best_diff_percent:
+          type: string
+        last_recorded_at:
+          type: string
+          format: date-time
+
+    BenchmarkSample:
+      type: object
+      required:
+        - id
+        - recorded_at
+        - wallet
+        - from_chain_id
+        - to_chain_id
+        - from_token
+        - to_token
+        - amount
+        - wallet_amount_out
+        - swapmesh_better
+      properties:
+        id:
+          type: string
+        recorded_at:
+          type: string
+          format: date-time
+        wallet:
+          type: string
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_chain_name:
+          type: string
+        to_chain_name:
+          type: string
+        from_token:
+          type: string
+        to_token:
+          type: string
+        amount:
+          type: string
+        wallet_amount_out:
+          type: string
+        swapmesh_wallet_amount_out:
+          type: string
+        swapmesh_wallet_provider:
+          type: string
+        swapmesh_direct_amount_out:
+          type: string
+        swapmesh_direct_provider:
+          type: string
+        method:
+          type: string
+          enum: [manual, script]
+        swapmesh_best_amount_out:
+          type: string
+        swapmesh_best_provider:
+          type: string
+        wallet_route_diff_percent:
+          type: string
+        direct_route_diff_percent:
+          type: string
+        best_diff_percent:
+          type: string
+        swapmesh_better:
+          type: boolean
+
+    BenchmarkSummary:
+      type: object
+      required: [generated_at, totals, wallets, pairs, recent]
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        totals:
+          $ref: "#/components/schemas/BenchmarkTotals"
+        wallets:
+          type: array
+          items:
+            $ref: "#/components/schemas/BenchmarkWalletSummary"
+        pairs:
+          type: array
+          items:
+            $ref: "#/components/schemas/BenchmarkPairSummary"
+        recent:
+          type: array
+          items:
+            $ref: "#/components/schemas/BenchmarkSample"
+
+    CreateBenchmarkSampleRequest:
+      type: object
+      required: [wallet, from_chain_id, from_token, to_token, amount, wallet_amount_out]
+      properties:
+        wallet:
+          type: string
+          description: Generic wallet label (okx, metamask, trust, phantom, etc.); no addresses.
+        from_chain_id:
+          type: string
+        to_chain_id:
+          type: string
+        from_token:
+          type: string
+        to_token:
+          type: string
+        amount:
+          type: string
+        wallet_amount_out:
+          type: string
+        swapmesh_wallet_amount_out:
+          type: string
+        swapmesh_wallet_provider:
+          type: string
+        swapmesh_direct_amount_out:
+          type: string
+        swapmesh_direct_provider:
+          type: string
+        method:
+          type: string
+          enum: [manual, script]
+          default: manual
+
+    CreateBenchmarkSampleResponse:
+      type: object
+      required: [sample]
+      properties:
+        sample:
+          $ref: "#/components/schemas/BenchmarkSample"
+        warnings:
+          type: array
+          items:
+            type: string

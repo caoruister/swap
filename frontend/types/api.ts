@@ -413,6 +413,101 @@ export interface ProviderScoreResponse {
   generated_at: string;
 }
 
+export interface BenchmarkTotals {
+  samples: number;
+  wallets: number;
+  pairs: number;
+  swapmesh_better: number;
+  swapmesh_better_percent?: string;
+  average_best_diff_percent?: string;
+  first_recorded_at?: string;
+  last_recorded_at?: string;
+}
+
+export interface BenchmarkWalletSummary {
+  wallet: string;
+  samples: number;
+  swapmesh_better: number;
+  swapmesh_better_percent?: string;
+  wallet_route_samples: number;
+  direct_route_samples: number;
+  average_wallet_route_diff_percent?: string;
+  average_direct_route_diff_percent?: string;
+  average_best_diff_percent?: string;
+  last_recorded_at?: string;
+}
+
+export interface BenchmarkPairSummary {
+  from_chain_id: string;
+  to_chain_id: string;
+  from_chain_name?: string;
+  to_chain_name?: string;
+  from_token: string;
+  to_token: string;
+  amount: string;
+  samples: number;
+  swapmesh_better: number;
+  swapmesh_better_percent?: string;
+  average_wallet_amount_out?: string;
+  average_swapmesh_wallet_amount_out?: string;
+  average_swapmesh_direct_amount_out?: string;
+  average_best_diff_percent?: string;
+  last_recorded_at?: string;
+}
+
+export interface BenchmarkSample {
+  id: string;
+  recorded_at: string;
+  wallet: string;
+  from_chain_id: string;
+  to_chain_id: string;
+  from_chain_name?: string;
+  to_chain_name?: string;
+  from_token: string;
+  to_token: string;
+  amount: string;
+  wallet_amount_out: string;
+  swapmesh_wallet_amount_out?: string;
+  swapmesh_wallet_provider?: string;
+  swapmesh_direct_amount_out?: string;
+  swapmesh_direct_provider?: string;
+  method?: string;
+  swapmesh_best_amount_out?: string;
+  swapmesh_best_provider?: string;
+  wallet_route_diff_percent?: string;
+  direct_route_diff_percent?: string;
+  best_diff_percent?: string;
+  swapmesh_better: boolean;
+}
+
+export interface BenchmarkSummaryResponse {
+  generated_at: string;
+  totals: BenchmarkTotals;
+  wallets: BenchmarkWalletSummary[];
+  pairs: BenchmarkPairSummary[];
+  recent: BenchmarkSample[];
+}
+
+export interface CreateBenchmarkSampleRequest {
+  wallet: string;
+  from_chain_id: string;
+  to_chain_id?: string;
+  from_token: string;
+  to_token: string;
+  amount: string;
+  wallet_amount_out: string;
+  swapmesh_wallet_amount_out?: string;
+  swapmesh_wallet_provider?: string;
+  swapmesh_direct_amount_out?: string;
+  swapmesh_direct_provider?: string;
+  method?: string;
+}
+
+export interface CreateBenchmarkSampleResponse {
+  sample: BenchmarkSample;
+  warnings?: string[];
+}
+
 export interface AlertConditions {
   min_amount_out?: string;
   min_rate?: string;

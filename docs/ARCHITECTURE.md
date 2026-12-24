@@ -17,6 +17,7 @@ cmd/httpapi/                 HTTP API (package main)
   quote_plan_input.go        shared split/multihop request validation
   direct_swap.go             /v1/direct/* direct transfer quotes, orders and status refresh
   direct_order_checker.go    background direct order reconciliation + retry backoff
+  benchmark.go               /v1/benchmark/summary + admin sample capture
   quote_fetch.go             shared provider fan-out helper (quotes, risk, blocklist)
   provider_score.go          /v1/providers/score, provider blocklist env parsing
   alerts.go                  /v1/alerts CRUD, /v1/alerts/check, /v1/alerts/rearm

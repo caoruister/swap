@@ -148,9 +148,11 @@ schema.org `FAQPage`/`BreadcrumbList` JSON-LD. Pair definitions live in
 range selector, without live provider calls; `/compare` renders a live
 recorded route comparison from `GET /v1/quotes/compare` with 24h/7d/All filters
 and provider tables;
-`/developers` documents the open API endpoints, quickstart examples and the
-`/embed.js` widget SDK options, linking to `/openapi.yaml`, `/embed` and
-`/admin`.
+`/benchmark` renders anonymized wallet-vs-SwapMesh benchmark samples from
+`GET /v1/benchmark/summary` with methodology, P0 route matrix, sample counts and
+wallet/route tables; `/developers` documents the open API endpoints, quickstart
+examples and the `/embed.js` widget SDK options, linking to `/openapi.yaml`,
+`/embed` and `/admin`.
 
 ### White-label embed
 
@@ -262,7 +264,7 @@ npm run test:e2e
 
 ```
 app/             App Router page, /swap and /swap/[pair] SEO routes, /direct, /embed, /admin, layout, robots, sitemap and global styles
-components/      SwapWidget, DirectSwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, CompareBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
+components/      SwapWidget, DirectSwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkBoard, CompareBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable), useSwapHistory (polling)
 lib/             typed API client, swap/bridge pair and routing strategy definitions, brand/theme helpers, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
 public/          embed.js partner SDK served at /embed.js; openapi.yaml served at /openapi.yaml
@@ -276,8 +278,9 @@ Go API's admin endpoints. Enter `SWAP_ADMIN_TOKEN` to load `GET /v1/admin/api-ke
 and `GET /v1/usage`; the token is held only in component state and sent as
 `X-Admin-Token`.
 
-The console also renders provider health (`GET /v1/providers/health`) and
-evidence-based provider credit ratings (`GET /v1/providers/score`), including
+The console also renders provider health (`GET /v1/providers/health`),
+evidence-based provider credit ratings (`GET /v1/providers/score`), and a
+wallet benchmark capture form (`POST /v1/admin/benchmark/samples`), including
 rating badges, coverage, sample counts and per-dimension scores. Providers
 without enough real observations display as `Unrated`; blocklisted providers
 display as `Disabled`. The page supports creating managed keys (plaintext shown once

@@ -25,7 +25,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 What the production stack does:
 
-- `api`: Go API on the internal network only; `SWAP_TRUST_PROXY=1` trusts the `X-Forwarded-For` set by Caddy; swap history, API key usage, admin-created hashed API keys, anonymous alerts, quote history and direct transfer orders are stored on the `swap-tracking` volume (`/var/lib/swap/tracking.json`, `usage.json`, `api-keys.json`, `alerts.json`, `quote-history.jsonl`, `direct-orders.json`); access logs are enabled.
+- `api`: Go API on the internal network only; `SWAP_TRUST_PROXY=1` trusts the `X-Forwarded-For` set by Caddy; swap history, API key usage, admin-created hashed API keys, anonymous alerts, quote history and direct transfer orders are stored on the `swap-tracking` volume (`/var/lib/swap/tracking.json`, `usage.json`, `api-keys.json`, `alerts.json`, `quote-history.jsonl`, `direct-orders.json`, `benchmark.jsonl`); access logs are enabled.
 - `frontend`: Next.js standalone server on the internal network only, built with `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SOLANA_RPC_URL`, optional `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`, `NEXT_PUBLIC_BRAND_NAME`, `NEXT_PUBLIC_BRAND_LOGO`, `NEXT_PUBLIC_BRAND_ACCENT`, `NEXT_PUBLIC_BRAND_ACCENT_2` and `EMBED_FRAME_ANCESTORS`.
 - `caddy`: automatic HTTPS for `SWAP_DOMAIN`, HSTS, reverse proxy routing, and a `404` rule for `/metrics`.
 - No API or frontend port is published directly; public traffic enters through Caddy.

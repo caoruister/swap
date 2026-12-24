@@ -20,8 +20,11 @@ import type {
   DirectSwapOrderResponse,
   DirectProvidersResponse,
   Chain,
+  BenchmarkSummaryResponse,
   CreateAPIKeyRequest,
   CreateAPIKeyResponse,
+  CreateBenchmarkSampleRequest,
+  CreateBenchmarkSampleResponse,
   DeleteAPIKeyResponse,
   QuoteRequest,
   QuoteResponse,
@@ -401,6 +404,33 @@ export async function getAdminAPIKeys(
     { signal },
   );
   return data.keys ?? [];
+}
+
+export async function getBenchmarkSummary(
+  limit = 20,
+  signal?: AbortSignal,
+): Promise<BenchmarkSummaryResponse> {
+  return request<BenchmarkSummaryResponse>(
+    `/v1/benchmark/summary?limit=${encodeURIComponent(String(limit))}`,
+    { signal },
+  );
+}
+
+export async function createBenchmarkSample(
+  token: string,
+  input: CreateBenchmarkSampleRequest,
+  signal?: AbortSignal,
+): Promise<CreateBenchmarkSampleResponse> {
+  return adminRequest<CreateBenchmarkSampleResponse>(
+    "/v1/admin/benchmark/samples",
+    token,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
 }
 
 export async function createAdminAPIKey(
