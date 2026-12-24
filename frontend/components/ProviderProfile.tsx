@@ -2,14 +2,23 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { getProviderScores, getQuoteCompare } from "@/lib/api";
+import { getProviderHealth, getProviderScores, getQuoteCompare } from "@/lib/api";
 import { formatAmount, formatEta, providerLabel } from "@/lib/format";
+import {
+  formatLatencyMs,
+  formatObservedSince,
+  formatPercent,
+  providerHealthStatusLabel,
+  summarizeProviderHealth,
+  type ProviderHealthStatus,
+} from "@/lib/provider-health";
 import {
   findProviderRouteHref,
   providerKindLabel,
   type ProviderSource,
 } from "@/lib/providers";
 import type {
+  ProviderHealthResponse,
   ProviderQuoteStats,
   ProviderScoreItem,
   ProviderScoreResponse,
@@ -58,16 +67,46 @@ function formatTimestamp(value?: string): string {
   return `${new Date(timestamp).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
+function healthStatusClass(status: ProviderHealthStatus): string {
+  switch (status) {
+    case "operational":
+      return "border-emerald-400/30 bg-emerald-400/10 text-emerald-300";
+    case "degraded":
+      return "border-amber-400/30 bg-amber-400/10 text-amber-300";
+    default:
+      return "border-white/10 bg-white/[0.04] text-slate-400";
+  }
+}
+
 export default function ProviderProfile({ slug, source }: ProviderProfileProps) {
   const [score, setScore] = useState<ProviderScoreItem | null>(null);
   const [scoreLoaded, setScoreLoaded] = useState(false);
   const [scoreError, setScoreError] = useState<string | null>(null);
+  const [health, setHealth] = useState<ProviderHealthResponse | null>(null);
+  const [healthLoaded, setHealthLoaded] = useState(false);
+  const [healthError, setHealthError] = useState<string | null>(null);
   const [compare, setCompare] = useState<QuoteCompareResponse | null>(null);
   const [compareLoaded, setCompareLoaded] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    getProviderHealth()
+      .then((response) => {
+        if (!cancelled) setHealth(response);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setHealthError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load live provider health.",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setHealthLoaded(true);
+      });
+
     getProviderScores()
       .then((response: ProviderScoreResponse) => {
         if (cancelled) return;
@@ -159,6 +198,12 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
       winRate: snapshots > 0 ? (wins / snapshots) * 100 : null,
     };
   }, [compare, slug]);
+
+  const healthSummary = useMemo(
+    () => (health ? summarizeProviderHealth(health, slug) : null),
+    [health, slug],
+  );
+  const observedSince = formatObservedSince(health?.observed_since);
 
   const sourceLabel = source === "direct" ? "direct transfer" : "wallet route";
 
@@ -270,6 +315,132 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
           <div className="mt-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-5 text-xs leading-relaxed text-slate-500">
             This provider is not configured on this deployment yet, so it has no live score.
             SwapMesh does not show a default rating without observed evidence.
+          </div>
+        )}
+      </section>
+
+      <section
+        aria-labelledby="provider-health-heading"
+        className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5 sm:p-6"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="provider-health-heading" className="text-base font-semibold text-white">
+              Live API reliability
+            </h2>
+            <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+              Observed provider API calls recorded by this SwapMesh deployment:
+              availability, error counts and latency. Routing gaps (unsupported pairs) are
+              not counted as API errors, and providers without samples stay unrated.
+            </p>
+          </div>
+          <Link
+            href="/providers"
+            className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
+          >
+            All providers
+          </Link>
+        </div>
+
+        {!healthLoaded ? (
+          <div className="mt-4 h-24 animate-pulse rounded-xl border border-white/[0.05] bg-white/[0.02]" />
+        ) : healthError ? (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+          >
+            Live provider health is temporarily unavailable: {healthError}
+          </p>
+        ) : !healthSummary || healthSummary.status === "no_data" ? (
+          <div className="mt-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-5 text-xs leading-relaxed text-slate-500">
+            {healthSummary
+              ? "No live API samples recorded for this provider yet. Availability and latency appear after SwapMesh handles provider requests."
+              : "This provider is not configured on this deployment yet, so no live API samples are recorded."}
+          </div>
+        ) : (
+          <div className="mt-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${healthStatusClass(healthSummary.status)}`}
+              >
+                {providerHealthStatusLabel(healthSummary.status)}
+              </span>
+              <span className="text-[11px] text-slate-500">
+                {healthSummary.requests} observed API calls · {healthSummary.errors}{" "}
+                {healthSummary.errors === 1 ? "error" : "errors"}
+              </span>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">
+                  Availability
+                </p>
+                <p className="mt-0.5 font-medium text-slate-200">
+                  {formatPercent(healthSummary.successRatePercent)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">
+                  Avg latency
+                </p>
+                <p className="mt-0.5 font-medium text-slate-200">
+                  {formatLatencyMs(healthSummary.averageLatencyMs)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">
+                  Observed calls
+                </p>
+                <p className="mt-0.5 font-medium text-slate-200">
+                  {healthSummary.requests}
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">Errors</p>
+                <p className="mt-0.5 font-medium text-slate-200">
+                  {healthSummary.errors}
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 overflow-x-auto rounded-xl border border-white/[0.06]">
+              <table className="w-full min-w-[34rem] text-left text-xs">
+                <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Operation</th>
+                    <th className="px-3 py-2 font-medium">Calls</th>
+                    <th className="px-3 py-2 font-medium">Errors</th>
+                    <th className="px-3 py-2 font-medium">Availability</th>
+                    <th className="px-3 py-2 font-medium">Avg</th>
+                    <th className="px-3 py-2 font-medium">P50</th>
+                    <th className="px-3 py-2 font-medium">P95</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {healthSummary.operations.map((operation) => (
+                    <tr key={operation.operation} className="text-slate-300">
+                      <td className="px-3 py-2 font-medium capitalize text-white">
+                        {operation.operation}
+                      </td>
+                      <td className="px-3 py-2">{operation.requests}</td>
+                      <td className="px-3 py-2">{operation.errors}</td>
+                      <td className="px-3 py-2">
+                        {formatPercent(operation.successRatePercent)}
+                      </td>
+                      <td className="px-3 py-2">{formatLatencyMs(operation.averageLatencyMs)}</td>
+                      <td className="px-3 py-2">{formatLatencyMs(operation.p50LatencyMs)}</td>
+                      <td className="px-3 py-2">{formatLatencyMs(operation.p95LatencyMs)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
+              {observedSince
+                ? `Counters observed since ${observedSince}. `
+                : ""}
+              Counters reset when the API restarts; P50/P95 use the most recent latency
+              samples per operation.
+            </p>
           </div>
         )}
       </section>

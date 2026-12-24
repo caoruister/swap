@@ -661,7 +661,22 @@ admin API.
 
 `GET /v1/config` returns the active cross-chain/same-chain provider names and
 non-secret fee/limit flags. `GET /v1/providers/health` returns observed
-operation counters and latency summaries without making external probes.
+operation counters and latency summaries without making external probes:
+
+- `providers[]` — `name`, `kind` (`crosschain`, `same_chain` or `direct`), `configured`
+  and `operations{quote|build|status|order}` with `requests`, `errors`,
+  `duration_sum_seconds`, `duration_count`, `duration_p50_seconds` and
+  `duration_p95_seconds` (percentiles over the latest 512 latency samples per
+  operation).
+- `cross_chain_providers`, `same_chain_providers`, `direct_providers` — configured
+  provider names by kind.
+- `observed_since` — RFC 3339 timestamp when the in-memory counters started;
+  counters reset when the API restarts.
+
+Routing gaps (unsupported chains/assets or no available route) are not counted as
+provider errors. The public `/providers` and `/providers/[provider]` pages render
+these counters as availability, average latency and P50/P95, and show
+"no live samples" when a provider has no observations yet.
 
 ## Embed widget
 

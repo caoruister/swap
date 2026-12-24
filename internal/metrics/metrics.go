@@ -3,6 +3,7 @@ package metrics
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -33,11 +34,17 @@ type providerOpKey struct {
 
 // ProviderStats summarizes observed provider calls for one operation.
 type ProviderStats struct {
-	Requests      uint64  `json:"requests"`
-	Errors        uint64  `json:"errors"`
-	DurationSum   float64 `json:"duration_sum_seconds"`
-	DurationCount uint64  `json:"duration_count"`
+	Requests           uint64  `json:"requests"`
+	Errors             uint64  `json:"errors"`
+	DurationSum        float64 `json:"duration_sum_seconds"`
+	DurationCount      uint64  `json:"duration_count"`
+	DurationP50Seconds float64 `json:"duration_p50_seconds,omitempty"`
+	DurationP95Seconds float64 `json:"duration_p95_seconds,omitempty"`
 }
+
+// providerDurationSampleLimit bounds the recent latency samples kept per
+// provider operation for percentile estimates.
+const providerDurationSampleLimit = 512
 
 // Registry stores counters and duration summaries.
 type Registry struct {
@@ -50,6 +57,7 @@ type Registry struct {
 	providerRequests      map[providerKey]uint64
 	providerDurationSum   map[providerOpKey]float64
 	providerDurationCount map[providerOpKey]uint64
+	providerDurations     map[providerOpKey][]float64
 	rateLimited           uint64
 }
 
@@ -65,7 +73,18 @@ func New() *Registry {
 		providerRequests:      make(map[providerKey]uint64),
 		providerDurationSum:   make(map[providerOpKey]float64),
 		providerDurationCount: make(map[providerOpKey]uint64),
+		providerDurations:     make(map[providerOpKey][]float64),
 	}
+}
+
+// StartedAt reports when the registry started collecting counters.
+func (r *Registry) StartedAt() time.Time {
+	if r == nil {
+		return time.Time{}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.start
 }
 
 // ObserveHTTP records one completed HTTP request.
@@ -111,6 +130,12 @@ func (r *Registry) ObserveProvider(provider, operation string, duration time.Dur
 	key := providerOpKey{provider: provider, operation: operation}
 	r.providerDurationSum[key] += duration.Seconds()
 	r.providerDurationCount[key]++
+	samples := r.providerDurations[key]
+	if len(samples) >= providerDurationSampleLimit {
+		copy(samples, samples[1:])
+		samples = samples[:len(samples)-1]
+	}
+	r.providerDurations[key] = append(samples, duration.Seconds())
 }
 
 // ProviderStats returns a snapshot of provider operation counters.
@@ -143,6 +168,11 @@ func (r *Registry) ProviderStats() map[string]map[string]ProviderStats {
 		stats.DurationSum = sum
 		stats.DurationCount = r.providerDurationCount[key]
 	}
+	for key, samples := range r.providerDurations {
+		stats := get(key.provider, key.operation)
+		stats.DurationP50Seconds = durationPercentile(samples, 0.50)
+		stats.DurationP95Seconds = durationPercentile(samples, 0.95)
+	}
 	for provider, operations := range values {
 		result[provider] = make(map[string]ProviderStats, len(operations))
 		for operation, stats := range operations {
@@ -150,6 +180,26 @@ func (r *Registry) ProviderStats() map[string]map[string]ProviderStats {
 		}
 	}
 	return result
+}
+
+// durationPercentile returns the nearest-rank percentile of samples in
+// seconds, or 0 when no samples were collected.
+func durationPercentile(samples []float64, percentile float64) float64 {
+	n := len(samples)
+	if n == 0 {
+		return 0
+	}
+	sorted := make([]float64, n)
+	copy(sorted, samples)
+	sort.Float64s(sorted)
+	index := int(math.Ceil(percentile*float64(n))) - 1
+	if index < 0 {
+		index = 0
+	}
+	if index >= n {
+		index = n - 1
+	}
+	return sorted[index]
 }
 
 // Render returns metrics in Prometheus text exposition format.

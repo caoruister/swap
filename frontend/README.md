@@ -163,7 +163,9 @@ schema.org `FAQPage`/`BreadcrumbList` JSON-LD. Pair definitions live in
 (`/bridge/ethereum-to-solana`, `/bridge/tron-to-ethereum`, and more) from
 `lib/bridgeRoutes.ts`, reusing the same widget, FAQ JSON-LD and sitemap flow.
 `/providers` renders evidence-based provider ratings from
-`GET /v1/providers/score`, including direct order outcomes (pending/expired/refunded), average quote drift and arrival time. Each configured provider also has a profile page at `/providers/[provider]` from `lib/providers.ts` (for example `/providers/lifi`, `/providers/changenow`, `/providers/thorchain` with quote-only THORChain status) with live score details, direct custody/KYC disclosures, per-route historical quote performance from `GET /v1/quotes/compare?provider=...`, related swap/bridge routes and `FAQPage`/`BreadcrumbList` JSON-LD; unknown provider slugs return 404. `/rates` shows recorded quote-history statistics from
+`GET /v1/providers/score`, including direct order outcomes (pending/expired/refunded), average quote drift and arrival time,
+and shows a live API reliability badge per provider from `GET /v1/providers/health`
+(availability, average latency, or `No live samples`). Each configured provider also has a profile page at `/providers/[provider]` from `lib/providers.ts` (for example `/providers/lifi`, `/providers/changenow`, `/providers/thorchain` with quote-only THORChain status) with live score details, a **Live API reliability** section (observed calls, availability, errors, average latency and P50/P95 per operation from `GET /v1/providers/health`, with `observed_since` and explicit insufficient-data states), direct custody/KYC disclosures, per-route historical quote performance from `GET /v1/quotes/compare?provider=...`, related swap/bridge routes and `FAQPage`/`BreadcrumbList` JSON-LD; unknown provider slugs return 404. `/rates` shows recorded quote-history statistics from
 `GET /v1/quotes/stats` and highest/average/lowest trend charts from
 `GET /v1/quotes/trend` for every tracked swap pair, with a 1h/24h/7d/All time
 range selector, without live provider calls; `/compare` renders a live

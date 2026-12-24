@@ -247,9 +247,13 @@ rejected during build. Relay's `requestId` is preserved as
     Admin endpoints (`/v1/admin/api-keys`) create/revoke managed keys stored as
     SHA-256 hashes in `SWAP_API_KEYS_FILE` and require `X-Admin-Token`.
     Provider quote/build/status
-    calls are observed (counts, errors, duration) and exposed in `/metrics`;
-    `GET /v1/providers/health` returns configured v2 providers with operation
-    statistics, and `GET /v1/config` exposes non-secret platform configuration.
+    calls are observed (counts, errors, duration, plus bounded recent latency
+    samples for P50/P95) and exposed in `/metrics`; `GET /v1/providers/health`
+    returns configured cross-chain, same-chain and direct-transfer providers with
+    operation statistics and `observed_since`, and `GET /v1/config` exposes
+    non-secret platform configuration. `models.ErrNoRoute` routing gaps are not
+    counted as provider errors; the public `/providers` and provider profile pages
+    render the health counters as live API reliability.
 11. The Next.js frontend calls `/api/*`, rewritten to the Go API by
     `frontend/next.config.ts`; same-origin proxy avoids browser CORS and keeps
     provider keys server-side. The token-gated `/admin` console manages API keys,

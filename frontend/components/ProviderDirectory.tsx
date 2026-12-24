@@ -3,10 +3,22 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowRightIcon } from "@/components/icons";
-import { getProviderScores } from "@/lib/api";
+import { getProviderHealth, getProviderScores } from "@/lib/api";
 import { providerLabel } from "@/lib/format";
+import {
+  formatLatencyMs,
+  formatObservedSince,
+  formatPercent,
+  providerHealthStatusLabel,
+  summarizeProviderHealth,
+  type ProviderHealthStatus,
+} from "@/lib/provider-health";
 import { getProviderProfile, providerKindLabel, providerProfileHref } from "@/lib/providers";
-import type { ProviderScoreItem, ProviderScoreResponse } from "@/types/api";
+import type {
+  ProviderHealthResponse,
+  ProviderScoreItem,
+  ProviderScoreResponse,
+} from "@/types/api";
 
 function ratingLabel(item: ProviderScoreItem): string {
   if (item.rating === "disabled") return "Disabled";
@@ -31,13 +43,32 @@ function ratingClass(item: ProviderScoreItem): string {
   }
 }
 
+function healthClass(status: ProviderHealthStatus): string {
+  switch (status) {
+    case "operational":
+      return "border-emerald-400/25 bg-emerald-400/10 text-emerald-300";
+    case "degraded":
+      return "border-amber-400/25 bg-amber-400/10 text-amber-300";
+    default:
+      return "border-white/10 bg-white/[0.04] text-slate-400";
+  }
+}
+
 export default function ProviderDirectory() {
   const [data, setData] = useState<ProviderScoreResponse | null>(null);
+  const [health, setHealth] = useState<ProviderHealthResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    getProviderHealth()
+      .then((response) => {
+        if (!cancelled) setHealth(response);
+      })
+      .catch(() => {
+        // Reliability badges are an enhancement; the directory still renders without them.
+      });
     getProviderScores()
       .then((response) => {
         if (!cancelled) setData(response);
@@ -105,12 +136,21 @@ export default function ProviderDirectory() {
         <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
           Rated only when coverage ≥ {data.minimum_samples.rated_coverage_percent}%
         </span>
+        {formatObservedSince(health?.observed_since) ? (
+          <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
+            Live API counters since {formatObservedSince(health?.observed_since)} · reset on
+            API restart
+          </span>
+        ) : null}
       </div>
 
       <section className="mt-6 grid gap-4 lg:grid-cols-2">
         {data.providers.map((provider) => {
           const profile = getProviderProfile(provider.provider);
           const displayName = profile?.name ?? providerLabel(provider.provider);
+          const healthSummary = health
+            ? summarizeProviderHealth(health, provider.provider)
+            : null;
           return (
           <article
             key={provider.provider}
@@ -138,6 +178,16 @@ export default function ProviderDirectory() {
               {provider.rated && provider.score !== undefined ? (
                 <span className="text-sm font-medium text-slate-200">
                   Score {provider.score.toFixed(1)}
+                </span>
+              ) : null}
+              {healthSummary ? (
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium ${healthClass(healthSummary.status)}`}
+                >
+                  {providerHealthStatusLabel(healthSummary.status)}
+                  {healthSummary.status !== "no_data"
+                    ? ` · ${formatPercent(healthSummary.successRatePercent)} · ${formatLatencyMs(healthSummary.averageLatencyMs)}`
+                    : ""}
                 </span>
               ) : null}
             </div>

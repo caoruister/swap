@@ -67,6 +67,53 @@ func TestRegistryRender(t *testing.T) {
 	}
 }
 
+func TestProviderDurationPercentiles(t *testing.T) {
+	r := New()
+	for i := 1; i <= 100; i++ {
+		r.ObserveProvider("lifi", "quote", time.Duration(i)*10*time.Millisecond, nil)
+	}
+	stats := r.ProviderStats()["lifi"]["quote"]
+	if stats.Requests != 100 || stats.DurationCount != 100 {
+		t.Fatalf("stats = %+v", stats)
+	}
+	if stats.DurationP50Seconds != 0.5 {
+		t.Errorf("p50 = %v seconds, want 0.5", stats.DurationP50Seconds)
+	}
+	if stats.DurationP95Seconds != 0.95 {
+		t.Errorf("p95 = %v seconds, want 0.95", stats.DurationP95Seconds)
+	}
+
+	r.ObserveProvider("lifi", "other", time.Second, nil)
+	other := r.ProviderStats()["lifi"]["other"]
+	if other.DurationP50Seconds != 1 || other.DurationP95Seconds != 1 {
+		t.Errorf("single-sample percentiles = %+v", other)
+	}
+
+	start := r.StartedAt()
+	if start.IsZero() {
+		t.Fatal("StartedAt returned zero time")
+	}
+	var nilRegistry *Registry
+	if !nilRegistry.StartedAt().IsZero() {
+		t.Error("nil registry StartedAt should be zero")
+	}
+}
+
+func TestProviderDurationSamplesAreBounded(t *testing.T) {
+	r := New()
+	for i := 1; i <= providerDurationSampleLimit+20; i++ {
+		r.ObserveProvider("lifi", "quote", time.Duration(i)*time.Millisecond, nil)
+	}
+	stats := r.ProviderStats()["lifi"]["quote"]
+	if stats.DurationCount != providerDurationSampleLimit+20 {
+		t.Fatalf("duration count = %d, want %d", stats.DurationCount, providerDurationSampleLimit+20)
+	}
+	// The latest 512 samples range from 21ms to 532ms: p50 = 276ms, p95 = 507ms.
+	if stats.DurationP50Seconds != 0.276 || stats.DurationP95Seconds != 0.507 {
+		t.Fatalf("p50/p95 = %v/%v, want 0.276/0.507", stats.DurationP50Seconds, stats.DurationP95Seconds)
+	}
+}
+
 func TestLabelValueEscaping(t *testing.T) {
 	got := labelValue("a\"b\\c\nd")
 	want := `"a\"b\\c\nd"`

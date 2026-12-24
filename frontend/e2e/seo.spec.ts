@@ -278,3 +278,71 @@ test("swap pair page shows recorded provider evidence and benchmark prefill link
     "/benchmark?route=btc-to-usdt&amount=0.1",
   );
 });
+
+test("provider pages expose live API reliability and insufficient data states", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/providers/health", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        observed_since: "2026-12-24T10:00:00Z",
+        cross_chain_providers: ["lifi", "bungee"],
+        same_chain_providers: [],
+        direct_providers: [],
+        providers: [
+          {
+            name: "lifi",
+            kind: "crosschain",
+            configured: true,
+            operations: {
+              quote: {
+                requests: 100,
+                errors: 0,
+                duration_sum_seconds: 100,
+                duration_count: 100,
+                duration_p50_seconds: 0.8,
+                duration_p95_seconds: 2.4,
+              },
+              build: {
+                requests: 5,
+                errors: 1,
+                duration_sum_seconds: 2,
+                duration_count: 5,
+                duration_p50_seconds: 0.3,
+                duration_p95_seconds: 0.9,
+              },
+            },
+          },
+          { name: "bungee", kind: "crosschain", configured: true },
+        ],
+      }),
+    });
+  });
+
+  await page.goto("/providers/lifi");
+  const lifiHealth = page.getByRole("region", { name: "Live API reliability" });
+  await expect(lifiHealth).toBeVisible();
+  await expect(lifiHealth.getByText("Operational")).toBeVisible();
+    await expect(lifiHealth.getByText("99.0%")).toBeVisible();
+  await expect(lifiHealth.getByText("105 observed API calls · 1 error")).toBeVisible();
+  await expect(lifiHealth.getByText("800 ms")).toBeVisible();
+  await expect(lifiHealth.getByText("2.4 s")).toBeVisible();
+  await expect(lifiHealth).toContainText("Counters observed since 2026-12-24 10:00 UTC");
+
+  await page.goto("/providers/bungee");
+  const bungeeHealth = page.getByRole("region", { name: "Live API reliability" });
+  await expect(
+    bungeeHealth.getByText("No live API samples recorded for this provider yet"),
+  ).toBeVisible();
+
+  await page.goto("/providers");
+  const lifiCard = page.locator("article").filter({ hasText: "LI.FI" }).first();
+  await expect(lifiCard.getByText("Operational · 99.0% · 971 ms")).toBeVisible({
+    timeout: 15_000,
+  });
+  const bungeeCard = page.locator("article").filter({ hasText: "Bungee" }).first();
+  await expect(bungeeCard.getByText("No live samples")).toBeVisible();
+  await expect(page.getByText("Live API counters since 2026-12-24 10:00 UTC")).toBeVisible();
+});

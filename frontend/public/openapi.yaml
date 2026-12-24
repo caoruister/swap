@@ -82,7 +82,13 @@ paths:
       tags: [System]
       summary: Observed provider health and operation statistics
       operationId: getProviderHealth
-      description: Lists configured cross-chain and same-chain providers with in-process quote/build/status counters. Does not make external probes.
+      description: |
+        Lists configured cross-chain, same-chain and direct-transfer providers with
+        in-process quote/build/status/order counters, error counts and latency
+        summaries (average plus P50/P95 over recent samples per operation). Routing
+        gaps (unsupported pairs or no route) are not counted as provider errors.
+        Counters are in memory and reset when the API restarts; `observed_since`
+        reports when they started. Does not make external probes.
       responses:
         "200":
           description: Provider statistics
@@ -3109,6 +3115,10 @@ components:
         duration_count:
           type: integer
           minimum: 0
+        duration_p50_seconds:
+          type: number
+        duration_p95_seconds:
+          type: number
 
     ProviderHealthItem:
       type: object
@@ -3118,7 +3128,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [crosschain, same_chain]
+          enum: [crosschain, same_chain, direct]
         configured:
           type: boolean
         operations:
@@ -3142,6 +3152,13 @@ components:
           type: array
           items:
             type: string
+        direct_providers:
+          type: array
+          items:
+            type: string
+        observed_since:
+          type: string
+          format: date-time
 
     ProviderScoreDimension:
       type: object

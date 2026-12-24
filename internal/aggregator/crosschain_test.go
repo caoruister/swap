@@ -154,6 +154,32 @@ func TestCrossChainAggregatorKeepsProviderFailureWhenNoRouteExists(t *testing.T)
 	}
 }
 
+func TestCrossChainAggregatorRecordsNoRouteAsSuccessfulCall(t *testing.T) {
+	unsupported := fakeCrossChainProvider{
+		name: "lifi",
+		fn: func(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+			return nil, nil, models.NoRoute(errors.New("lifi: chain TON (ton:-239) is not supported"))
+		},
+	}
+	a := NewCrossChainAggregator(NamedProvider{Name: "LiFi", Provider: unsupported})
+	var gotProvider, gotOperation string
+	var gotErr error = errors.New("unset")
+	a.SetObserver(func(provider, operation string, _ time.Duration, err error) {
+		gotProvider = provider
+		gotOperation = operation
+		gotErr = err
+	})
+	if _, _, err := a.GetQuotes(context.Background(), models.QuoteRequest{}, chains.Chain{}, chains.Chain{}, tokens.Token{}, tokens.Token{}); !errors.Is(err, models.ErrNoRoute) {
+		t.Fatalf("err = %v, want ErrNoRoute", err)
+	}
+	if gotProvider != "lifi" || gotOperation != "quote" {
+		t.Fatalf("observer got %q/%q, want lifi/quote", gotProvider, gotOperation)
+	}
+	if gotErr != nil {
+		t.Fatalf("observer err = %v, want nil for no-route responses", gotErr)
+	}
+}
+
 func TestCrossChainAggregatorIgnoresCancellation(t *testing.T) {
 	canceled := fakeCrossChainProvider{
 		name: "canceled",

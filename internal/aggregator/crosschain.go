@@ -178,7 +178,13 @@ func (a *CrossChainAggregator) GetQuotes(ctx context.Context, req models.QuoteRe
 			start := time.Now()
 			quotes, warnings, err := np.Provider.GetQuotes(ctx, req, fromChain, toChain, fromToken, toToken)
 			if a.observer != nil {
-				a.observer(strings.ToLower(strings.TrimSpace(name)), "quote", time.Since(start), err)
+				// Routing gaps are answered by the provider API itself, so they
+				// count as successful calls when tracking API stability.
+				observedErr := err
+				if errors.Is(err, models.ErrNoRoute) {
+					observedErr = nil
+				}
+				a.observer(strings.ToLower(strings.TrimSpace(name)), "quote", time.Since(start), observedErr)
 			}
 			results <- result{name: name, quotes: quotes, warnings: warnings, err: err}
 		}()

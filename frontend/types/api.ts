@@ -340,6 +340,8 @@ export interface ProviderOperationStats {
   errors: number;
   duration_sum_seconds: number;
   duration_count: number;
+  duration_p50_seconds?: number;
+  duration_p95_seconds?: number;
 }
 
 export interface ProviderHealthItem {
@@ -353,6 +355,8 @@ export interface ProviderHealthResponse {
   providers: ProviderHealthItem[];
   cross_chain_providers: string[];
   same_chain_providers: string[];
+  direct_providers?: string[];
+  observed_since?: string;
 }
 
 export interface ProviderScoreDimension {
