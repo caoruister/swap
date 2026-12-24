@@ -65,6 +65,8 @@ test("direct swap compares providers, creates an order and tracks status", async
     timeout: 15_000,
   });
   await expect(page.getByText("Awaiting deposit")).toBeVisible();
+  const orderId = (await page.getByText(/^dso-/).first().textContent())?.trim() ?? "";
+  expect(orderId).toMatch(/^dso-/);
   await expect(
     page.getByText("bc1qdirecte2edepositaddress0000000000000000"),
   ).toBeVisible();
@@ -87,6 +89,12 @@ test("direct swap compares providers, creates an order and tracks status", async
 
   await page.getByRole("button", { name: "Start a new order" }).click();
   await expect(page.getByRole("heading", { name: "Transfer order" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Recent direct orders" })).toBeVisible();
+  const recentOrder = page.getByRole("link", { name: new RegExp(orderId) });
+  await expect(recentOrder).toBeVisible();
+  await expect(recentOrder).toContainText("Completed");
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByRole("heading", { name: "Recent direct orders" })).toHaveCount(0);
 });
 
 test("quote-only direct providers are labelled and block order creation", async ({ page }) => {

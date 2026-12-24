@@ -10,10 +10,15 @@ import {
 } from "@/lib/api";
 import {
   DIRECT_ORDER_TERMINAL_STATUSES,
+  clearDirectOrderHistory,
+  directOrderHistoryEntry,
   directOrderStatusClass,
   directOrderStatusLabel,
   directOrderTrackingPath,
   directOrderTrackingUrl,
+  loadDirectOrderHistory,
+  saveDirectOrderHistoryEntry,
+  type DirectOrderHistoryEntry,
 } from "@/lib/directOrder";
 import { useChains } from "@/hooks/useChains";
 import { useTokens } from "@/hooks/useTokens";
@@ -99,6 +104,7 @@ export default function DirectSwapWidget() {
   const [quotesResponse, setQuotesResponse] = useState<DirectSwapQuotesResponse | null>(null);
   const [selectedProvider, setSelectedProvider] = useState("");
   const [orderResponse, setOrderResponse] = useState<DirectSwapOrderResponse | null>(null);
+  const [orderHistory, setOrderHistory] = useState<DirectOrderHistoryEntry[]>([]);
   const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [refreshingOrder, setRefreshingOrder] = useState(false);
@@ -235,7 +241,10 @@ export default function DirectSwapWidget() {
     const timer = window.setInterval(() => {
       void getDirectOrder(pollOrderId)
         .then((response) => {
-          if (!cancelled) setOrderResponse(response);
+          if (!cancelled) {
+            setOrderResponse(response);
+            setOrderHistory(saveDirectOrderHistoryEntry(directOrderHistoryEntry(response.order)));
+          }
         })
         .catch(() => {
           // Keep the last known status during background polling failures.
@@ -250,6 +259,7 @@ export default function DirectSwapWidget() {
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(() => {
+      setOrderHistory(loadDirectOrderHistory());
       let saved = "";
       let fromQuery = false;
       try {
@@ -268,6 +278,7 @@ export default function DirectSwapWidget() {
         .then((response) => {
           if (cancelled) return;
           setOrderResponse(response);
+          setOrderHistory(saveDirectOrderHistoryEntry(directOrderHistoryEntry(response.order)));
           try {
             window.localStorage.setItem(ORDER_STORAGE_KEY, response.order.id);
           } catch {
@@ -343,6 +354,7 @@ export default function DirectSwapWidget() {
         provider: selectedQuote.provider,
       });
       setOrderResponse(response);
+      setOrderHistory(saveDirectOrderHistoryEntry(directOrderHistoryEntry(response.order)));
       try {
         window.localStorage.setItem(ORDER_STORAGE_KEY, response.order.id);
       } catch {
@@ -362,6 +374,7 @@ export default function DirectSwapWidget() {
     try {
       const response = await getDirectOrder(order.id);
       setOrderResponse(response);
+      setOrderHistory(saveDirectOrderHistoryEntry(directOrderHistoryEntry(response.order)));
     } catch (error) {
       setOrderError(errorMessage(error));
     } finally {
@@ -377,6 +390,11 @@ export default function DirectSwapWidget() {
     } catch {
       // Storage may be unavailable; ignore.
     }
+  };
+
+  const handleClearHistory = () => {
+    clearDirectOrderHistory();
+    setOrderHistory([]);
   };
 
   const copyValue = async (field: string, value: string) => {
@@ -396,6 +414,9 @@ export default function DirectSwapWidget() {
   const receiveUsd = selectedQuote ? formatUsd(selectedQuote.amount_out_usd) : undefined;
   const disclosures = quotesResponse?.disclosures ?? orderResponse?.disclosures ?? [];
   const responseWarnings = orderResponse?.warnings ?? [];
+  const visibleOrderHistory = order
+    ? orderHistory.filter((entry) => entry.id !== order.id)
+    : orderHistory;
 
   return (
     <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:items-start">
@@ -741,6 +762,54 @@ export default function DirectSwapWidget() {
                 ))}
               </ul>
             ) : null}
+          </div>
+        ) : null}
+
+        {visibleOrderHistory.length > 0 ? (
+          <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-white">Recent direct orders</h3>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Saved only in this browser. Open a tracker link to refresh status on any device.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleClearHistory}
+                className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-slate-400 transition hover:border-white/20 hover:text-white"
+              >
+                Clear
+              </button>
+            </div>
+            <ul className="mt-3 space-y-2">
+              {visibleOrderHistory.map((entry) => (
+                <li key={entry.id}>
+                  <Link
+                    href={directOrderTrackingPath(entry.id)}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 transition hover:border-white/15 hover:bg-white/[0.04]"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-xs font-medium text-slate-200">
+                        {formatAmount(entry.amountIn, 8)} {entry.fromSymbol} →{" "}
+                        {formatAmount(entry.amountOut, 6)} {entry.toSymbol}
+                      </span>
+                      <span className="mt-0.5 block break-all font-mono text-[10px] text-slate-500">
+                        {entry.id}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${directOrderStatusClass(entry.status)}`}
+                      >
+                        {directOrderStatusLabel(entry.status)}
+                      </span>
+                      <span className="text-[11px] text-slate-400">Track</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : null}
 

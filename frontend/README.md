@@ -84,7 +84,9 @@ address, compare direct transfer providers (output, limits, ETA, KYC, refund
 policy, third-party custody), create a deposit order, copy the deposit address
 and memo/tag, expand a QR code for the deposit address (`DepositAddressQr`), see
 the expiry and disclosures, refresh order status and resume the last order
-stored in browser `localStorage` (`swap:direct:order:v1`).
+stored in browser `localStorage` (`swap:direct:order:v1`). The right column also
+keeps a browser-local list of the five most recent direct orders
+(`swap:direct:orders:v1`) with status badges, tracker links and a Clear action.
 Direct transfer orders are custodial while in progress and non-atomic. The page
 is linked from the header, home page, footer, `/swap/[pair]` and `/rates` entry
 links, included in the sitemap and exposes FAQ JSON-LD. `/direct` accepts query

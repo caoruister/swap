@@ -5,9 +5,11 @@ import { useEffect, useState } from "react";
 import { ApiError, getDirectOrder } from "@/lib/api";
 import {
   DIRECT_ORDER_TERMINAL_STATUSES,
+  directOrderHistoryEntry,
   directOrderStatusClass,
   directOrderStatusLabel,
   directOrderTrackingUrl,
+  saveDirectOrderHistoryEntry,
 } from "@/lib/directOrder";
 import { formatAmount, formatEta, formatUsd, providerLabel } from "@/lib/format";
 import DepositAddressQr from "@/components/DepositAddressQr";
@@ -43,7 +45,10 @@ export default function DirectOrderTracker({ orderId }: { orderId: string }) {
     let cancelled = false;
     getDirectOrder(orderId)
       .then((loaded) => {
-        if (!cancelled) setResponse(loaded);
+        if (!cancelled) {
+          setResponse(loaded);
+          saveDirectOrderHistoryEntry(directOrderHistoryEntry(loaded.order));
+        }
       })
       .catch((loadError: unknown) => {
         if (!cancelled) setError(errorMessage(loadError));
@@ -68,6 +73,7 @@ export default function DirectOrderTracker({ orderId }: { orderId: string }) {
         .then((updated) => {
           if (cancelled) return;
           setResponse(updated);
+          saveDirectOrderHistoryEntry(directOrderHistoryEntry(updated.order));
           setError(null);
         })
         .catch(() => {
@@ -87,6 +93,7 @@ export default function DirectOrderTracker({ orderId }: { orderId: string }) {
     try {
       const updated = await getDirectOrder(order.id);
       setResponse(updated);
+      saveDirectOrderHistoryEntry(directOrderHistoryEntry(updated.order));
     } catch (refreshError) {
       setError(errorMessage(refreshError));
     } finally {
