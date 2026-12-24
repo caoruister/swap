@@ -84,14 +84,15 @@ export default function WalletQuoteComparator({
       if (cancelled || autoRan.current) return;
       const params = new URLSearchParams(window.location.search);
       const routeFromUrl = getBenchmarkRoute(params.get("route") ?? "");
-      const walletOutFromUrl = params.get("wallet_amount_out")?.trim() ?? "";
-      if (!routeFromUrl || !walletOutFromUrl) return;
+      if (!routeFromUrl) return;
       autoRan.current = true;
       const amountFromUrl = params.get("amount")?.trim() || routeFromUrl.defaultAmount;
       const walletFromUrl = params.get("wallet")?.trim() || "okx";
+      const walletOutFromUrl = params.get("wallet_amount_out")?.trim() ?? "";
       setRouteId(routeFromUrl.id);
       setAmount(amountFromUrl);
       setWallet(walletFromUrl);
+      if (!walletOutFromUrl) return;
       setWalletAmountOut(walletOutFromUrl);
       void runCompare({
         wallet: walletFromUrl,

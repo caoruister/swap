@@ -172,3 +172,78 @@ test("TON fallback price alerts use direct transfer quotes", async ({ page }) =>
   await alertsPanel.getByRole("button", { name: "Remove alert" }).click();
   await expect(alertsPanel.getByText("No price alerts yet")).toBeVisible();
 });
+
+test("swap pair page shows recorded provider evidence and benchmark prefill link", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/quotes/compare**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        pairs: [
+          {
+            from_chain_id: "bip122:000000000019d6689c085ae165831e93",
+            to_chain_id: "tron:728126428",
+            from_token: "BTC",
+            to_token: "USDT",
+            from_chain_name: "Bitcoin",
+            to_chain_name: "Tron",
+            summary: {
+              samples: 12,
+              first_recorded_at: "2026-12-23T16:00:00.000Z",
+              last_recorded_at: "2026-12-23T18:00:00.000Z",
+              best_amount_out: "9844",
+              average_best_amount_out: "9832",
+              lowest_best_amount_out: "9830",
+              average_spread: "40",
+              max_spread: "44",
+              average_spread_percent: "0.41",
+              best_provider: "lifi",
+            },
+            providers: [
+              {
+                provider: "lifi",
+                observations: 12,
+                quotes: 12,
+                wins: 9,
+                win_rate: "75",
+                best_amount_out: "9844",
+                average_amount_out: "9835",
+                average_eta_seconds: 600,
+                executable_rate: "100",
+              },
+              {
+                provider: "changenow",
+                observations: 6,
+                quotes: 6,
+                wins: 3,
+                win_rate: "25",
+                best_amount_out: "9820",
+                average_amount_out: "9810",
+                average_eta_seconds: 720,
+                executable_rate: "100",
+              },
+            ],
+          },
+        ],
+      }),
+    });
+  });
+
+  await page.goto("/swap/btc-to-usdt");
+  const evidence = page.getByRole("region", { name: "Recorded route evidence" });
+  await expect(evidence).toBeVisible({ timeout: 15_000 });
+  await expect(
+    evidence.getByRole("heading", { name: "Recorded provider comparison for BTC → USDT" }),
+  ).toBeVisible();
+  await expect(evidence.getByText("0.41%")).toBeVisible();
+  await expect(evidence.getByText("LI.FI").first()).toBeVisible();
+  const benchmarkLink = page
+    .getByRole("link", { name: "Compare your wallet quote" })
+    .first();
+  await expect(benchmarkLink).toHaveAttribute(
+    "href",
+    "/benchmark?route=btc-to-usdt&amount=0.1",
+  );
+});

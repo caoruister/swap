@@ -96,3 +96,16 @@ export function getBenchmarkRoute(id: string): BenchmarkRoute | undefined {
   const normalized = id.trim().toLowerCase();
   return BENCHMARK_ROUTES.find((route) => route.id === normalized);
 }
+
+export function benchmarkRouteForSwapSlug(slug: string): BenchmarkRoute | undefined {
+  const normalized = slug.trim().toLowerCase();
+  return BENCHMARK_ROUTES.find((route) => route.swapSlug === normalized);
+}
+
+export function benchmarkPrefillHref(route: BenchmarkRoute): string {
+  const params = new URLSearchParams({
+    route: route.id,
+    amount: route.defaultAmount,
+  });
+  return `/benchmark?${params.toString()}`;
+}

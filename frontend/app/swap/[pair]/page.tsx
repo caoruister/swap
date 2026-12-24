@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
 import SwapWidget from "@/components/SwapWidget";
+import PairRouteEvidence from "@/components/PairRouteEvidence";
 import { ArrowRightIcon, ShieldIcon, SparkIcon } from "@/components/icons";
+import { benchmarkPrefillHref, benchmarkRouteForSwapSlug } from "@/lib/benchmarkRoutes";
 import { DEFAULT_BRAND_NAME } from "@/lib/brand";
 import { directTransferFirst } from "@/lib/directSwap";
 import {
@@ -116,6 +118,8 @@ export default async function SwapPairPage({
     notFound();
   }
 
+  const benchmarkRoute = benchmarkRouteForSwapSlug(pair.slug);
+  const benchmarkHref = benchmarkRoute ? benchmarkPrefillHref(benchmarkRoute) : undefined;
   const related = pair.related
     .map((relatedSlug) => getSwapPair(relatedSlug))
     .filter((item): item is SwapPair => Boolean(item));
@@ -211,14 +215,32 @@ export default async function SwapPairPage({
               from a hardware wallet or exchange withdrawal — no wallet connection required.
             </p>
           </div>
-          <Link
-            href={directSwapPairHref(pair)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-[var(--brand-accent-border)] hover:text-white"
-          >
-            Open direct swap
-            <ArrowRightIcon className="h-3.5 w-3.5" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={directSwapPairHref(pair)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-[var(--brand-accent-border)] hover:text-white"
+            >
+              Open direct swap
+              <ArrowRightIcon className="h-3.5 w-3.5" />
+            </Link>
+            {benchmarkHref ? (
+              <Link
+                href={benchmarkHref}
+                className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-[var(--brand-accent-border)] hover:text-white"
+              >
+                Compare your wallet quote
+              </Link>
+            ) : null}
+          </div>
         </section>
+
+        <PairRouteEvidence
+          fromChainName={pair.fromChainName}
+          toChainName={pair.toChainName}
+          fromToken={pair.fromToken}
+          toToken={pair.toToken}
+          benchmarkHref={benchmarkHref}
+        />
 
         <section className="mt-12 grid gap-4 lg:grid-cols-3">
           <article className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5">

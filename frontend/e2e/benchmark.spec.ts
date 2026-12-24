@@ -126,3 +126,14 @@ test("benchmark page shows provider spread evidence from recorded quotes", async
   await expect(evidence.getByRole("cell", { name: "0.60%" })).toBeVisible();
   await expect(evidence.getByRole("cell", { name: "LI.FI" })).toBeVisible();
 });
+
+test("benchmark comparator prefills route and amount from query parameters", async ({ page }) => {
+  await page.goto("/benchmark?route=eth-to-usdc&amount=2");
+  const comparator = page.getByRole("region", { name: "Wallet quote comparator" });
+  await expect(comparator).toBeVisible();
+  await expect(comparator.getByLabel("Route")).toHaveValue("eth-to-usdc");
+  await expect(comparator.getByLabel("Amount")).toHaveValue("2");
+  await expect(
+    page.getByRole("region", { name: "Wallet quote comparison result" }),
+  ).toHaveCount(0);
+});

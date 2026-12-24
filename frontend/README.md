@@ -149,7 +149,9 @@ transfer CTA.
 
 `/swap` lists curated swap pairs and `/swap/[pair]` renders a pair page with
 preset `SwapWidget` inputs (for example `/swap/btc-to-usdt`, `/swap/eth-to-sol`,
-`/swap/usdt-to-usdc`), live provider comparison, network notes, FAQ content and
+`/swap/usdt-to-usdc`), live provider comparison, recorded provider evidence from
+`/v1/quotes/compare` (`PairRouteEvidence`), a prefilled `Compare your wallet
+quote` benchmark link for covered routes, network notes, FAQ content and
 schema.org `FAQPage`/`BreadcrumbList` JSON-LD. Pair definitions live in
 `lib/swapPairs.ts`; adding an entry there also adds the page to
 `/sitemap.xml`. Unknown pair slugs return a 404.
@@ -284,7 +286,7 @@ npm run test:e2e
 
 ```
 app/             App Router page, /swap and /swap/[pair] SEO routes, /direct, /direct/order/[id], /embed, /admin, layout, robots, sitemap and global styles
-components/      SwapWidget, DirectSwapWidget, DirectOrderTracker, DepositAddressQr, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkWorkspace, WalletQuoteComparator, BenchmarkEvidence, BenchmarkBoard, CompareBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
+components/      SwapWidget, DirectSwapWidget, DirectOrderTracker, DepositAddressQr, PairRouteEvidence, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkWorkspace, WalletQuoteComparator, BenchmarkEvidence, BenchmarkBoard, CompareBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable), useSwapHistory (polling)
 lib/             typed API client, swap/bridge pair and routing strategy definitions, brand/theme helpers, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
 public/          embed.js partner SDK served at /embed.js; openapi.yaml served at /openapi.yaml

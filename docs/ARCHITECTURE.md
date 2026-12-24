@@ -73,7 +73,7 @@ internal/
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
   app/                       page, /swap, /bridge, /direct, /providers, /providers/[provider], /rates, /compare, /developers routes, /embed, /admin, layout, global styles, robots/sitemap
-  components/                SwapWidget, DirectSwapWidget, DirectOrderTracker, DepositAddressQr, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkWorkspace, WalletQuoteComparator, BenchmarkEvidence, BenchmarkBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
+  components/                SwapWidget, DirectSwapWidget, DirectOrderTracker, DepositAddressQr, PairRouteEvidence, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkWorkspace, WalletQuoteComparator, BenchmarkEvidence, BenchmarkBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
   e2e/                       Playwright specs + deterministic quote stub and cross-origin SDK host page
   playwright.config.ts       starts stub, Go API and built Next.js app for E2E
   hooks/                     useChains, useTokens, useQuotes (debounce + abort), useSwapHistory (polling)
