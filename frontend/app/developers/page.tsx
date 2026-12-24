@@ -144,6 +144,18 @@ const ENDPOINTS: Endpoint[] = [
       "Anonymized wallet-vs-SwapMesh quote benchmark totals, wallet/pair aggregates and recent samples.",
   },
   {
+    method: "POST",
+    path: "/v1/benchmark/compare",
+    summary:
+      "Compare an observed wallet quote with SwapMesh live wallet-signed and direct-transfer quotes without storing a sample.",
+  },
+  {
+    method: "POST",
+    path: "/v1/benchmark/samples",
+    summary:
+      "Store an anonymous community benchmark sample after validating it against live SwapMesh quotes.",
+  },
+  {
     method: "GET",
     path: "/v1/config",
     summary: "Public non-secret platform configuration (providers, fees, limits).",

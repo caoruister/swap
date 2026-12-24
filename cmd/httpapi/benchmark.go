@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lfaoro/swap/internal/benchmark"
@@ -20,7 +22,12 @@ import (
 	"github.com/lfaoro/swap/internal/tokens"
 )
 
-const benchmarkQuoteLookupTimeout = 15 * time.Second
+const (
+	benchmarkQuoteLookupTimeout = 15 * time.Second
+	// publicBenchmarkMaxDiffPercent rejects obvious typos or spam submissions
+	// that are nowhere near the live SwapMesh quote for the same route.
+	publicBenchmarkMaxDiffPercent = 80.0
+)
 
 var benchmarkStore *benchmark.Store
 
@@ -64,8 +71,13 @@ type benchmarkSampleRequest struct {
 }
 
 type benchmarkSampleResponse struct {
-	Sample   benchmark.Sample `json:"sample"`
-	Warnings []string         `json:"warnings,omitempty"`
+	Sample   benchmark.SampleResult `json:"sample"`
+	Warnings []string               `json:"warnings,omitempty"`
+}
+
+type benchmarkCompareResponse struct {
+	Result   benchmark.SampleResult `json:"result"`
+	Warnings []string               `json:"warnings,omitempty"`
 }
 
 func benchmarkSummaryHandler(w http.ResponseWriter, r *http.Request) {
@@ -110,13 +122,64 @@ func benchmarkSampleHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	sample, warnings, err := buildBenchmarkSample(r.Context(), req)
 	if err != nil {
-		if len(warnings) > 0 {
-			writeJSON(w, http.StatusBadGateway, map[string]any{
-				"error":    err.Error(),
-				"warnings": warnings,
-			})
-			return
-		}
+		writeBenchmarkBuildError(w, err, warnings)
+		return
+	}
+	stored, err := benchmarkStore.Record(sample)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "failed to store benchmark sample")
+		return
+	}
+	writeJSON(w, http.StatusCreated, benchmarkSampleResponse{
+		Sample:   benchmark.Evaluate(stored),
+		Warnings: warnings,
+	})
+}
+
+func benchmarkCompareHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	var req benchmarkSampleRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	sample, warnings, err := buildBenchmarkSample(r.Context(), publicBenchmarkRequest(req))
+	if err != nil {
+		writeBenchmarkBuildError(w, err, warnings)
+		return
+	}
+	writeJSON(w, http.StatusOK, benchmarkCompareResponse{
+		Result:   benchmark.Evaluate(sample),
+		Warnings: warnings,
+	})
+}
+
+func benchmarkPublicSampleHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if benchmarkStore == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "benchmark store is not configured")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	var req benchmarkSampleRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	sample, warnings, err := buildBenchmarkSample(r.Context(), publicBenchmarkRequest(req))
+	if err != nil {
+		writeBenchmarkBuildError(w, err, warnings)
+		return
+	}
+	result := benchmark.Evaluate(sample)
+	if err := validatePublicBenchmarkResult(result); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -126,9 +189,46 @@ func benchmarkSampleHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, benchmarkSampleResponse{
-		Sample:   stored,
+		Sample:   benchmark.Evaluate(stored),
 		Warnings: warnings,
 	})
+}
+
+func writeBenchmarkBuildError(w http.ResponseWriter, err error, warnings []string) {
+	if len(warnings) > 0 {
+		writeJSON(w, http.StatusBadGateway, map[string]any{
+			"error":    err.Error(),
+			"warnings": warnings,
+		})
+		return
+	}
+	writeJSONError(w, http.StatusBadRequest, err.Error())
+}
+
+// publicBenchmarkRequest forces server-side SwapMesh quotes and marks the
+// sample as community-contributed, so public callers cannot spoof comparison
+// values or capture methods.
+func publicBenchmarkRequest(req benchmarkSampleRequest) benchmarkSampleRequest {
+	req.SwapMeshWalletAmountOut = ""
+	req.SwapMeshWalletProvider = ""
+	req.SwapMeshDirectAmountOut = ""
+	req.SwapMeshDirectProvider = ""
+	req.Method = "community"
+	return req
+}
+
+func validatePublicBenchmarkResult(result benchmark.SampleResult) error {
+	if strings.TrimSpace(result.BestDiffPercent) == "" {
+		return nil
+	}
+	diff, err := strconv.ParseFloat(result.BestDiffPercent, 64)
+	if err != nil {
+		return nil
+	}
+	if math.Abs(diff) > publicBenchmarkMaxDiffPercent {
+		return fmt.Errorf("wallet_amount_out is more than %.0f%% away from SwapMesh's current best quote; verify the route, amount and token decimals", publicBenchmarkMaxDiffPercent)
+	}
+	return nil
 }
 
 func buildBenchmarkSample(ctx context.Context, req benchmarkSampleRequest) (benchmark.Sample, []string, error) {
@@ -198,32 +298,53 @@ func buildBenchmarkSample(ctx context.Context, req benchmarkSampleRequest) (benc
 	if method == "" {
 		method = "manual"
 	}
-	if method != "manual" && method != "script" {
-		return benchmark.Sample{}, nil, fmt.Errorf("method must be manual or script")
+	if method != "manual" && method != "script" && method != "community" {
+		return benchmark.Sample{}, nil, fmt.Errorf("method must be manual, script or community")
 	}
 
 	warnings := make([]string, 0, 2)
 	if smWalletOut == "" || smDirectOut == "" {
 		lookupCtx, cancel := context.WithTimeout(ctx, benchmarkQuoteLookupTimeout)
 		defer cancel()
+		type lookupOutcome struct {
+			amount   string
+			provider string
+			warnings []string
+			err      error
+		}
+		var walletOutcome, directOutcome lookupOutcome
+		var wg sync.WaitGroup
 		if smWalletOut == "" {
-			amountOut, provider, quoteWarnings, lookupErr := benchmarkBestWalletQuote(lookupCtx, fromChain, toChain, fromToken, toToken, amount)
-			warnings = append(warnings, quoteWarnings...)
-			if lookupErr != nil {
-				warnings = append(warnings, fmt.Sprintf("wallet quote lookup: %v", lookupErr))
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				walletOutcome.amount, walletOutcome.provider, walletOutcome.warnings, walletOutcome.err = benchmarkBestWalletQuote(lookupCtx, fromChain, toChain, fromToken, toToken, amount)
+			}()
+		}
+		if smDirectOut == "" {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				directOutcome.amount, directOutcome.provider, directOutcome.warnings, directOutcome.err = benchmarkBestDirectQuote(lookupCtx, fromChain, toChain, fromToken, toToken, amount)
+			}()
+		}
+		wg.Wait()
+		if smWalletOut == "" {
+			warnings = append(warnings, walletOutcome.warnings...)
+			if walletOutcome.err != nil {
+				warnings = append(warnings, fmt.Sprintf("wallet quote lookup: %v", walletOutcome.err))
 			} else {
-				smWalletOut = amountOut
-				walletProvider = provider
+				smWalletOut = walletOutcome.amount
+				walletProvider = walletOutcome.provider
 			}
 		}
 		if smDirectOut == "" {
-			amountOut, provider, quoteWarnings, lookupErr := benchmarkBestDirectQuote(lookupCtx, fromChain, toChain, fromToken, toToken, amount)
-			warnings = append(warnings, quoteWarnings...)
-			if lookupErr != nil {
-				warnings = append(warnings, fmt.Sprintf("direct quote lookup: %v", lookupErr))
+			warnings = append(warnings, directOutcome.warnings...)
+			if directOutcome.err != nil {
+				warnings = append(warnings, fmt.Sprintf("direct quote lookup: %v", directOutcome.err))
 			} else {
-				smDirectOut = amountOut
-				directProvider = provider
+				smDirectOut = directOutcome.amount
+				directProvider = directOutcome.provider
 			}
 		}
 	}

@@ -508,6 +508,11 @@ export interface CreateBenchmarkSampleResponse {
   warnings?: string[];
 }
 
+export interface BenchmarkCompareResponse {
+  result: BenchmarkSample;
+  warnings?: string[];
+}
+
 export interface AlertConditions {
   min_amount_out?: string;
   min_rate?: string;

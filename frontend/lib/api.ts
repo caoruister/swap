@@ -20,6 +20,7 @@ import type {
   DirectSwapOrderResponse,
   DirectProvidersResponse,
   Chain,
+  BenchmarkCompareResponse,
   BenchmarkSummaryResponse,
   CreateAPIKeyRequest,
   CreateAPIKeyResponse,
@@ -414,6 +415,30 @@ export async function getBenchmarkSummary(
     `/v1/benchmark/summary?limit=${encodeURIComponent(String(limit))}`,
     { signal },
   );
+}
+
+export async function compareBenchmarkQuote(
+  input: CreateBenchmarkSampleRequest,
+  signal?: AbortSignal,
+): Promise<BenchmarkCompareResponse> {
+  return request<BenchmarkCompareResponse>("/v1/benchmark/compare", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+export async function submitBenchmarkSample(
+  input: CreateBenchmarkSampleRequest,
+  signal?: AbortSignal,
+): Promise<CreateBenchmarkSampleResponse> {
+  return request<CreateBenchmarkSampleResponse>("/v1/benchmark/samples", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
 }
 
 export async function createBenchmarkSample(

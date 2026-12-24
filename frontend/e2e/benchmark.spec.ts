@@ -32,3 +32,32 @@ test("wallet benchmark captures samples and renders summary", async ({ page, req
   await expect(page.getByText("+2.56%").first()).toBeVisible();
   await expect(page.getByText("e2e-direct").first()).toBeVisible();
 });
+
+test("wallet quote comparator compares live quotes and contributes anonymous samples", async ({
+  page,
+}) => {
+  await page.goto("/benchmark");
+  const comparator = page.getByRole("region", { name: "Wallet quote comparator" });
+  await expect(comparator).toBeVisible();
+  await comparator.getByLabel("Route").selectOption("eth-to-usdc");
+  await expect(comparator.getByLabel("Amount")).toHaveValue("1");
+  await comparator.getByLabel("Wallet label").fill("metamask");
+  await comparator.getByLabel("Your wallet's output").fill("1950");
+  await comparator.getByRole("button", { name: "Compare with SwapMesh" }).click();
+
+  const result = page.getByRole("region", { name: "Wallet quote comparison result" });
+  await expect(result).toBeVisible({ timeout: 20_000 });
+  await expect(result.getByText("2,000 USDC").first()).toBeVisible();
+  await expect(result.getByText("in favour of SwapMesh")).toBeVisible();
+
+  await result.getByRole("button", { name: "Add anonymous sample" }).click();
+  await expect(result.getByText(/Anonymous sample bm-/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("cell", { name: "community" }).first()).toBeVisible({
+    timeout: 20_000,
+  });
+
+  await page.goto("/benchmark?route=eth-to-usdc&amount=1&wallet=okx&wallet_amount_out=1950");
+  const sharedResult = page.getByRole("region", { name: "Wallet quote comparison result" });
+  await expect(sharedResult).toBeVisible({ timeout: 20_000 });
+  await expect(sharedResult.getByText("in favour of SwapMesh")).toBeVisible();
+});

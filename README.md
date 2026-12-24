@@ -569,16 +569,23 @@ multiple liquidity levels actually improves the amount a user receives.
   optionally submits them with `SUBMIT=1 ADMIN_TOKEN=...`.
 - `POST /v1/admin/benchmark/samples` stores an anonymized sample; if
   SwapMesh amounts are omitted the API fetches current best executable wallet
-  and direct quotes. `GET /v1/benchmark/summary` aggregates totals, per-wallet
-  and per-pair averages, SwapMesh-better rates and recent samples.
+  and direct quotes. `POST /v1/benchmark/compare` returns the same live
+  comparison without storing a sample, and `POST /v1/benchmark/samples` lets
+  the public comparator contribute an anonymous community sample after
+  validating it against the live quote and rejecting outliers more than 80%
+  away. `GET /v1/benchmark/summary` aggregates totals, per-wallet and per-pair
+  averages, SwapMesh-better rates and recent samples.
 - Samples contain only a generic wallet label, chain/token identifiers, amount,
   outputs, provider names and timestamp; no wallet addresses, emails, account
   IDs or IPs are stored. `SWAP_BENCHMARK_FILE` persists samples as JSONL (Compose
   uses `/var/lib/swap/benchmark.jsonl` on the `swap-tracking` volume) and
   `SWAP_BENCHMARK_MAX` bounds stored samples (default `5000`).
-- `/benchmark` is a public SEO/methodology page with the live sample summary and
-  explicit caveats about account tiers, regions, slippage defaults and
-  point-in-time observations; `/admin` includes a manual capture form.
+- `/benchmark` is a public SEO/methodology page with a `Compare your wallet
+  quote` tool (no wallet connection; copyable comparison links; optional
+  anonymous sample contribution), the live sample summary and explicit caveats
+  about account tiers, regions, slippage defaults and point-in-time
+  observations; the summary refreshes immediately after a contribution, and
+  `/admin` still includes a manual capture form.
 
 ### Direct transfer swaps (deposit address orders)
 

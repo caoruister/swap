@@ -33,7 +33,13 @@ function providerWithName(provider?: string): string {
   return provider ? providerLabel(provider) : "—";
 }
 
-export default function BenchmarkBoard() {
+function captureLabel(method?: string): string {
+  if (method === "script") return "script";
+  if (method === "community") return "community";
+  return "manual";
+}
+
+export default function BenchmarkBoard({ refreshKey = 0 }: { refreshKey?: number }) {
   const [data, setData] = useState<BenchmarkSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +65,7 @@ export default function BenchmarkBoard() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshKey]);
 
   if (loading) {
     return (
@@ -92,10 +98,10 @@ export default function BenchmarkBoard() {
           No wallet benchmark samples recorded yet.
         </p>
         <p className="mx-auto mt-2 max-w-2xl text-xs leading-relaxed text-slate-500">
-          Capture a wallet quote for the same pair, amount and time using the benchmark script
-          or the admin capture form. SwapMesh fetches its current best wallet and direct
-          routes and stores an anonymous comparison sample. No addresses or user identifiers
-          are stored.
+          Use the wallet quote comparator above, the benchmark script or the admin capture form
+          to record an anonymous comparison sample. SwapMesh fetches its current best wallet and
+          direct routes for the same pair and amount. No addresses or user identifiers are
+          stored.
         </p>
       </div>
     );
@@ -317,7 +323,7 @@ export default function BenchmarkBoard() {
                     {formatPercentDiff(sample.best_diff_percent)}
                   </td>
                   <td className="px-3 py-2 text-slate-500">
-                    {sample.method === "script" ? "script" : "manual"}
+                    {captureLabel(sample.method)}
                   </td>
                 </tr>
               ))}

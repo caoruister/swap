@@ -72,6 +72,8 @@ func main() {
 	http.HandleFunc("/v1/usage", api(usageHandler))
 	http.HandleFunc("/v1/admin/api-keys", api(adminAPIKeysHandler))
 	http.HandleFunc("/v1/benchmark/summary", api(benchmarkSummaryHandler))
+	http.HandleFunc("/v1/benchmark/compare", api(benchmarkCompareHandler))
+	http.HandleFunc("/v1/benchmark/samples", api(benchmarkPublicSampleHandler))
 	http.HandleFunc("/v1/admin/benchmark/samples", api(benchmarkSampleHandler))
 
 	startAlertCheckerFromEnv()

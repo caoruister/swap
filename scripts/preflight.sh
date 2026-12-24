@@ -226,6 +226,7 @@ expect_body "Compare page heading" "Compare. Route. Swap."
 fetch "/benchmark"
 expect_status "Benchmark page" 200
 expect_body "Benchmark page heading" "Wallet vs SwapMesh benchmark"
+expect_body "Benchmark comparator" "Compare your wallet quote"
 
 fetch "/developers"
 expect_status "Developers page" 200

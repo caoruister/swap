@@ -438,6 +438,32 @@ Background checks run every `SWAP_ALERT_CHECK_INTERVAL_SECONDS` (default `300`, 
 # Public aggregated benchmark summary
 curl -sS "$API/v1/benchmark/summary?limit=20"
 
+# Compare an observed wallet quote with live SwapMesh quotes (not stored)
+curl -sS -X POST "$API/v1/benchmark/compare" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "wallet": "okx",
+    "from_chain_id": "bitcoin",
+    "from_token": "BTC",
+    "to_chain_id": "tron",
+    "to_token": "USDT",
+    "amount": "0.1",
+    "wallet_amount_out": "9842.5"
+  }'
+
+# Store an anonymous community sample (no token required)
+curl -sS -X POST "$API/v1/benchmark/samples" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "wallet": "okx",
+    "from_chain_id": "bitcoin",
+    "from_token": "BTC",
+    "to_chain_id": "tron",
+    "to_token": "USDT",
+    "amount": "0.1",
+    "wallet_amount_out": "9842.5"
+  }'
+
 # Record an anonymous wallet quote sample (admin token required)
 curl -sS -X POST "$API/v1/admin/benchmark/samples" \
   -H "X-Admin-Token: $ADMIN_TOKEN" \
@@ -460,7 +486,16 @@ and optional precomputed `swapmesh_wallet_amount_out` /
 `swapmesh_direct_amount_out` plus provider names. When SwapMesh quote fields are
 omitted, the API fetches the current best executable wallet and direct-transfer
 quotes for the same route and amount. Samples contain no wallet addresses,
-emails, account IDs or IPs; `method` is `manual` or `script`.
+emails, account IDs or IPs; `method` is `manual`, `script` or `community`.
+
+`POST /v1/benchmark/compare` validates the observed wallet input, fetches the
+current best executable wallet-signed and direct-transfer quotes for the same
+route and amount, and returns `{ "result": {...}, "warnings": [...] }` without
+storing a sample. Client-supplied `swapmesh_*` values and `method` are ignored.
+`POST /v1/benchmark/samples` runs the same live comparison, marks the sample
+`method: "community"`, rejects obvious typos or outliers more than 80% away from
+the live best quote, and stores the anonymized result. The comparator UI never
+requests a wallet connection, address or signature.
 
 `GET /v1/benchmark/summary` returns `generated_at`, `totals` (sample counts,
 wallet/pair counts, SwapMesh-better counts and percentage, average best
@@ -473,9 +508,11 @@ higher output than the wallet quote; samples without an executable comparison
 quote are excluded from averages. Samples persist to `SWAP_BENCHMARK_FILE`
 (JSONL) with `SWAP_BENCHMARK_MAX` (default `5000`).
 
-The Web `/benchmark` page renders the summary and explains methodology and
-limitations; `scripts/wallet-benchmark.sh` runs the P0 route matrix and can
-capture/submit wallet quotes.
+The Web `/benchmark` page includes a `Compare your wallet quote` tool that
+compares an observed wallet quote with live SwapMesh routes, can copy a
+shareable comparison URL and can contribute an anonymous sample; the summary
+tables refresh after submission. `scripts/wallet-benchmark.sh` runs the P0
+route matrix and can capture/submit wallet quotes.
 
 ### Provider credit rating
 

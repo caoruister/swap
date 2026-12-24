@@ -469,6 +469,11 @@ func formatAverage(sum *big.Rat, count int) string {
 	return text
 }
 
+// Evaluate derives comparison fields for one sample without storing it.
+func Evaluate(sample Sample) SampleResult {
+	return sampleResult(normalizeSample(sample))
+}
+
 func sampleResult(sample Sample) SampleResult {
 	c := compareSample(sample)
 	result := SampleResult{

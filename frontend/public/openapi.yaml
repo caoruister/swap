@@ -1160,6 +1160,93 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/benchmark/compare:
+    post:
+      tags: [Benchmark]
+      summary: Compare an observed wallet quote with live SwapMesh quotes
+      operationId: compareBenchmarkQuote
+      description: |
+        Validates an observed wallet quote and fetches SwapMesh's current best
+        executable wallet-signed and direct-transfer quotes for the same route
+        and amount. Returns the comparison without storing a sample and ignores
+        any client-supplied SwapMesh values or capture method.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBenchmarkSampleRequest"
+      responses:
+        "200":
+          description: Live comparison result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BenchmarkCompareResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: Unable to obtain SwapMesh comparison quotes for the pair
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                  warnings:
+                    type: array
+                    items:
+                      type: string
+
+  /v1/benchmark/samples:
+    post:
+      tags: [Benchmark]
+      summary: Store an anonymous community benchmark sample
+      operationId: createCommunityBenchmarkSample
+      description: |
+        Validates an observed wallet quote against live SwapMesh quotes and
+        stores an anonymous community sample. Client-supplied SwapMesh values
+        and capture methods are ignored. Outliers more than 80% away from the
+        live best quote are rejected. No wallet address, email, account ID or
+        IP is stored with the sample.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBenchmarkSampleRequest"
+      responses:
+        "201":
+          description: Anonymous community benchmark sample stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateBenchmarkSampleResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: Unable to obtain SwapMesh comparison quotes for the pair
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                  warnings:
+                    type: array
+                    items:
+                      type: string
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
   /v1/admin/benchmark/samples:
     post:
       tags: [Admin, Benchmark]
@@ -3458,7 +3545,7 @@ components:
           type: string
         method:
           type: string
-          enum: [manual, script]
+          enum: [manual, script, community]
         swapmesh_best_amount_out:
           type: string
         swapmesh_best_provider:
@@ -3523,8 +3610,19 @@ components:
           type: string
         method:
           type: string
-          enum: [manual, script]
+          enum: [manual, script, community]
           default: manual
+
+    BenchmarkCompareResponse:
+      type: object
+      required: [result]
+      properties:
+        result:
+          $ref: "#/components/schemas/BenchmarkSample"
+        warnings:
+          type: array
+          items:
+            type: string
 
     CreateBenchmarkSampleResponse:
       type: object

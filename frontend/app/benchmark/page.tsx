@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import BenchmarkBoard from "@/components/BenchmarkBoard";
+import BenchmarkWorkspace from "@/components/BenchmarkWorkspace";
 import SiteHeader from "@/components/SiteHeader";
 import { ArrowRightIcon, SearchIcon, ShieldIcon, SparkIcon } from "@/components/icons";
+import { P0_BENCHMARK_ROUTES } from "@/lib/benchmarkRoutes";
 import { DEFAULT_BRAND_NAME } from "@/lib/brand";
 import { swapPairHref } from "@/lib/swapPairs";
 
@@ -26,15 +27,6 @@ export const metadata: Metadata = {
   },
 };
 
-const P0_ROUTES = [
-  { label: "BTC → USDT (TRON)", slug: "btc-to-usdt" },
-  { label: "USDT (TRON) → BTC", slug: "usdt-to-btc" },
-  { label: "ETH → BTC", slug: "eth-to-btc" },
-  { label: "USDT (TRON) → USDC (Solana)", slug: "usdc-to-usdt" },
-  { label: "BTC → TON", slug: "btc-to-ton" },
-  { label: "BTC → LTC", slug: "btc-to-ltc" },
-];
-
 const FAQ = [
   {
     question: "What is the SwapMesh wallet benchmark?",
@@ -44,7 +36,12 @@ const FAQ = [
   {
     question: "How are samples captured?",
     answer:
-      "A quote is observed in a wallet, then captured with the wallet-benchmark script or the admin capture form. SwapMesh fetches its current wallet and direct quotes at capture time and stores an anonymous sample with the wallet label, route, amount and observed outputs.",
+      "Use the wallet quote comparator on this page: enter the route, amount and the output your wallet displays, then compare it with SwapMesh's live quotes. You can optionally add the result as an anonymous sample. Samples can also be captured with the wallet-benchmark script or the admin capture form.",
+  },
+  {
+    question: "Do I need to connect a wallet?",
+    answer:
+      "No. The comparator never asks for a wallet connection, address or signature. You open your wallet separately, read the quote it shows, and type only the wallet label and displayed output amount.",
   },
   {
     question: "Are wallet addresses or user identities stored?",
@@ -123,7 +120,7 @@ export default function BenchmarkPage() {
           </p>
         </header>
 
-        <BenchmarkBoard />
+        <BenchmarkWorkspace />
 
         <section className="mt-10 grid gap-4 lg:grid-cols-3">
           <article className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5">
@@ -164,8 +161,9 @@ export default function BenchmarkPage() {
           <article className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5 sm:p-6">
             <h2 className="text-base font-semibold text-white">How to capture a sample</h2>
             <p className="mt-2 text-xs leading-relaxed text-slate-500">
-              Use the benchmark script against the SwapMesh API. Discovery mode prints the
-              current best quotes; capture mode records one sample per wallet quote.
+              Use the comparator above for a quick check, or run the benchmark script against
+              the SwapMesh API for batch captures. Discovery mode prints the current best
+              quotes; capture mode records one sample per wallet quote.
             </p>
             <pre className="mt-3 overflow-x-auto rounded-xl border border-white/[0.07] bg-black/30 p-3 font-mono text-[11px] leading-relaxed text-slate-300">
 {`# inspect current SwapMesh quotes for P0 routes
@@ -203,10 +201,10 @@ BASE_URL=https://swapmesh.best/api \\
               comparison page.
             </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              {P0_ROUTES.map((route) => (
+              {P0_BENCHMARK_ROUTES.map((route) => (
                 <Link
-                  key={route.slug}
-                  href={swapPairHref(route.slug)}
+                  key={route.id}
+                  href={swapPairHref(route.swapSlug)}
                   className="group flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-xs text-slate-300 transition hover:border-[var(--brand-accent-border)] hover:text-white"
                 >
                   {route.label}

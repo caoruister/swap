@@ -195,3 +195,118 @@ func TestBenchmarkSampleReturnsBadGatewayWhenNoComparisonQuotes(t *testing.T) {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
 }
+
+func TestBenchmarkCompareHandlerReturnsLiveQuotesAndIgnoresClientValues(t *testing.T) {
+	store := withBenchmarkStore(t)
+	withStubProvider(t, &apiStubProvider{
+		quotes: []Quote{{
+			Provider:   "paraswap",
+			AmountFrom: "1000000000000000000",
+			AmountTo:   "2000000000",
+			Fixed:      "False",
+			Eta:        1,
+			Waste:      "0.13",
+		}},
+	})
+	withDirectRegistry(t, newDirectQuoteProvider("acme", "1990", 600))
+
+	body := `{
+		"wallet":" OKX ",
+		"from_chain_id":"eip155:1",
+		"from_token":"ETH",
+		"to_chain_id":"eip155:1",
+		"to_token":"USDC",
+		"amount":"1",
+		"wallet_amount_out":"1950",
+		"swapmesh_wallet_amount_out":"999999",
+		"swapmesh_wallet_provider":"spoof",
+		"swapmesh_direct_amount_out":"999999",
+		"swapmesh_direct_provider":"spoof",
+		"method":"script"
+	}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/benchmark/compare", strings.NewReader(body))
+	w := httptest.NewRecorder()
+	benchmarkCompareHandler(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var resp benchmarkCompareResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	result := resp.Result
+	if result.Wallet != "okx" || result.Method != "community" {
+		t.Fatalf("result identity = %+v", result)
+	}
+	if result.SwapMeshWalletAmountOut != "2000" || result.SwapMeshWalletProvider != "paraswap" {
+		t.Fatalf("wallet comparison = %+v", result)
+	}
+	if result.SwapMeshDirectAmountOut != "1990" || result.SwapMeshDirectProvider != "acme" {
+		t.Fatalf("direct comparison = %+v", result)
+	}
+	if result.SwapMeshBestAmountOut != "2000" || result.SwapMeshBestProvider != "paraswap" || result.BestDiffPercent != "2.56" || !result.SwapMeshBetter {
+		t.Fatalf("best comparison = %+v", result)
+	}
+	if len(store.Samples()) != 0 {
+		t.Fatalf("compare must not store samples, got %d", len(store.Samples()))
+	}
+}
+
+func TestBenchmarkPublicSampleHandlerStoresCommunitySamplesAndRejectsOutliers(t *testing.T) {
+	store := withBenchmarkStore(t)
+	withStubProvider(t, &apiStubProvider{
+		quotes: []Quote{{
+			Provider:   "paraswap",
+			AmountFrom: "1000000000000000000",
+			AmountTo:   "2000000000",
+			Fixed:      "False",
+			Eta:        1,
+			Waste:      "0.13",
+		}},
+	})
+	withDirectRegistry(t, newDirectQuoteProvider("acme", "1990", 600))
+
+	body := `{
+		"wallet":"metamask",
+		"from_chain_id":"eip155:1",
+		"from_token":"ETH",
+		"to_chain_id":"eip155:1",
+		"to_token":"USDC",
+		"amount":"1",
+		"wallet_amount_out":"1950",
+		"swapmesh_wallet_amount_out":"1",
+		"swapmesh_direct_amount_out":"1",
+		"method":"script"
+	}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/benchmark/samples", strings.NewReader(body))
+	w := httptest.NewRecorder()
+	benchmarkPublicSampleHandler(w, req)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var resp benchmarkSampleResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !strings.HasPrefix(resp.Sample.ID, "bm-") || resp.Sample.Method != "community" || resp.Sample.SwapMeshWalletAmountOut != "2000" {
+		t.Fatalf("sample = %+v", resp.Sample)
+	}
+	if resp.Sample.BestDiffPercent != "2.56" || !resp.Sample.SwapMeshBetter {
+		t.Fatalf("derived sample = %+v", resp.Sample)
+	}
+	stored := store.Samples()
+	if len(stored) != 1 || stored[0].Method != "community" || stored[0].SwapMeshWalletAmountOut != "2000" || stored[0].SwapMeshWalletProvider != "paraswap" {
+		t.Fatalf("stored samples = %+v", stored)
+	}
+
+	outlier := strings.Replace(body, `"wallet_amount_out":"1950"`, `"wallet_amount_out":"1"`, 1)
+	req = httptest.NewRequest(http.MethodPost, "/v1/benchmark/samples", strings.NewReader(outlier))
+	w = httptest.NewRecorder()
+	benchmarkPublicSampleHandler(w, req)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "80%") {
+		t.Fatalf("outlier status=%d body=%s", w.Code, w.Body.String())
+	}
+	if len(store.Samples()) != 1 {
+		t.Fatalf("outlier must not be stored, got %d samples", len(store.Samples()))
+	}
+}
