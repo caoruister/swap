@@ -44,6 +44,14 @@ DEFAULT_ROUTES=(
   "eip155:1|USDC|solana|USDC|1000"
   "eip155:1|ETH|eip155:42161|USDC|0.5"
   "eip155:1|USDC|eip155:1|USDT|1000"
+  "bitcoin|BTC|ton|TON|0.1"
+  "ton|TON|bitcoin|BTC|10"
+  "tron|USDT|ton|TON|100"
+  "ton|TON|tron|USDT|10"
+  "ethereum|ETH|ton|TON|0.5"
+  "ton|TON|ethereum|ETH|10"
+  "bitcoin|BTC|litecoin|LTC|0.1"
+  "litecoin|LTC|bitcoin|BTC|10"
 )
 
 if [[ -n "${ROUTES:-}" ]]; then

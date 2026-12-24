@@ -8,7 +8,7 @@ Type=oneshot
 WorkingDirectory=/opt/swapmesh
 Environment=BASE_URL=http://127.0.0.1:18081
 Environment=TIMEOUT_SECONDS=30
-Environment="ROUTES=bitcoin|BTC|tron|USDT|0.1;tron|USDT|bitcoin|BTC|100;bitcoin|BTC|ethereum|ETH|0.1;ethereum|ETH|bitcoin|BTC|1;ethereum|ETH|solana|SOL|1;solana|SOL|ethereum|ETH|10;ethereum|ETH|ethereum|USDC|1;ethereum|USDC|ethereum|ETH|1000;solana|SOL|ethereum|USDC|10"
+Environment="ROUTES=bitcoin|BTC|tron|USDT|0.1;tron|USDT|bitcoin|BTC|100;bitcoin|BTC|ethereum|ETH|0.1;ethereum|ETH|bitcoin|BTC|1;ethereum|ETH|solana|SOL|1;solana|SOL|ethereum|ETH|10;ethereum|ETH|ethereum|USDC|1;ethereum|USDC|ethereum|ETH|1000;solana|SOL|ethereum|USDC|10;bitcoin|BTC|ton|TON|0.1;ton|TON|bitcoin|BTC|10;tron|USDT|ton|TON|100;ton|TON|tron|USDT|10;ethereum|ETH|ton|TON|0.5;ton|TON|ethereum|ETH|10;bitcoin|BTC|litecoin|LTC|0.1;litecoin|LTC|bitcoin|BTC|10"
 ExecStart=/opt/swapmesh/scripts/quote-benchmark.sh
 StandardOutput=journal
 StandardError=journal

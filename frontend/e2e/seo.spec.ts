@@ -36,6 +36,19 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Open direct swap" })).toBeVisible();
 
+  const tonPage = await page.goto("/swap/usdt-to-ton");
+  expect(tonPage?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "Swap USDT to TON", level: 1, exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open direct swap" })).toBeVisible();
+
+  const tonBridge = await page.goto("/bridge/tron-to-ton");
+  expect(tonBridge?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "Tron to TON bridge", exact: true }),
+  ).toBeVisible();
+
   await page.goto("/compare");
   await expect(page.getByRole("heading", { name: "Compare. Route. Swap." })).toBeVisible();
   await expect(page.getByRole("link", { name: "Provider ratings" })).toBeVisible();
@@ -56,7 +69,9 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   expect(sitemap.status()).toBe(200);
   const xml = await sitemap.text();
   expect(xml).toContain("/swap/btc-to-ltc");
+  expect(xml).toContain("/swap/usdt-to-ton");
   expect(xml).toContain("/bridge/ethereum-to-solana");
+  expect(xml).toContain("/bridge/tron-to-ton");
   expect(xml).toContain("/providers");
   expect(xml).toContain("/rates");
   expect(xml).toContain("/developers");

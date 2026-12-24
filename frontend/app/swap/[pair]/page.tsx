@@ -75,7 +75,12 @@ function buildFaq(pair: SwapPair) {
     {
       question: "Which providers are compared?",
       answer:
-        "The deployment queries every configured cross-chain and same-chain provider (for example LI.FI, Rango, Bungee, Relay and Jupiter where enabled) and displays each executable quote alongside warnings and risk flags.",
+        "The deployment queries every configured cross-chain and same-chain provider (for example LI.FI, Rango, Bungee, Relay and Jupiter where enabled) plus configured direct transfer providers such as ChangeNOW and SideShift, and displays each executable quote alongside warnings and risk flags.",
+    },
+    {
+      question: `Can I swap ${pair.fromLabel} to ${pair.toLabel} without connecting a wallet?`,
+      answer:
+        "Yes. The direct transfer option on this page compares custodial providers, creates a deposit order and lets you send funds from a hardware wallet or exchange withdrawal without connecting a wallet. Direct transfer orders are non-atomic and custodial while in progress, so review limits, KYC requirements and refund rules first.",
     },
   ];
 }

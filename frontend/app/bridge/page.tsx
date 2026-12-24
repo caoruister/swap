@@ -7,13 +7,13 @@ import { BRIDGE_ROUTES, bridgeRouteHref } from "@/lib/bridgeRoutes";
 export const metadata: Metadata = {
   title: "Crypto Bridge Routes",
   description:
-    "Compare crypto bridge routes across Ethereum, Solana, Tron, Arbitrum, Base and Bitcoin. See bridge fees, ETA and risk before you bridge.",
+    "Compare crypto bridge routes across Ethereum, Solana, Tron, Arbitrum, Base, Bitcoin, TON and Litecoin. See bridge fees, ETA and risk before you bridge.",
   alternates: { canonical: "/bridge" },
   openGraph: {
     type: "website",
     title: "Crypto Bridge Routes",
     description:
-      "Compare crypto bridge routes across Ethereum, Solana, Tron, Arbitrum, Base and Bitcoin.",
+      "Compare crypto bridge routes across Ethereum, Solana, Tron, Arbitrum, Base, Bitcoin, TON and Litecoin.",
     url: "/bridge",
   },
 };

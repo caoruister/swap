@@ -94,7 +94,7 @@ test("rates page renders provider trend charts from quote history", async ({ pag
 
   await page.goto("/rates");
   await expect(page.getByRole("heading", { name: "Crypto swap rates" })).toBeVisible();
-  await expect(page.getByText("14 tracked routes")).toBeVisible();
+  await expect(page.getByText("20 tracked routes")).toBeVisible();
   const card = page.locator("article").filter({ hasText: "BTC → USDT" }).first();
   await expect(card).toBeVisible();
   await expect(

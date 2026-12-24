@@ -122,6 +122,12 @@ The main widget includes a **Price alerts** panel backed by `/v1/alerts`. Alert 
 
 ### SEO swap routes
 
+TON and Litecoin coverage includes swap routes such as `btc-to-ton`,
+`usdt-to-ton`, `ton-to-usdt`, `eth-to-ton`, plus bridge routes such as
+`tron-to-ton`, `ethereum-to-ton`, `bitcoin-to-ton` and
+`bitcoin-to-litecoin`; each page renders the preset swap widget and direct
+transfer CTA.
+
 `/swap` lists curated swap pairs and `/swap/[pair]` renders a pair page with
 preset `SwapWidget` inputs (for example `/swap/btc-to-usdt`, `/swap/eth-to-sol`,
 `/swap/usdt-to-usdc`), live provider comparison, network notes, FAQ content and
