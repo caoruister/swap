@@ -1,7 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ArrowRightIcon } from "@/components/icons";
 import { getProviderScores } from "@/lib/api";
+import { providerLabel } from "@/lib/format";
+import { getProviderProfile, providerKindLabel, providerProfileHref } from "@/lib/providers";
 import type { ProviderScoreItem, ProviderScoreResponse } from "@/types/api";
 
 function ratingLabel(item: ProviderScoreItem): string {
@@ -25,13 +29,6 @@ function ratingClass(item: ProviderScoreItem): string {
     default:
       return "border-rose-400/30 bg-rose-400/10 text-rose-300";
   }
-}
-
-function kindLabel(kind?: string): string {
-  if (kind === "crosschain") return "Cross-chain";
-  if (kind === "same_chain") return "Same-chain";
-  if (kind === "direct") return "Direct transfer";
-  return "Provider";
 }
 
 export default function ProviderDirectory() {
@@ -111,17 +108,27 @@ export default function ProviderDirectory() {
       </div>
 
       <section className="mt-6 grid gap-4 lg:grid-cols-2">
-        {data.providers.map((provider) => (
+        {data.providers.map((provider) => {
+          const profile = getProviderProfile(provider.provider);
+          const displayName = profile?.name ?? providerLabel(provider.provider);
+          return (
           <article
             key={provider.provider}
             className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-mono text-base font-semibold text-white">
-                {provider.provider}
-              </h2>
+              {profile ? (
+                <Link
+                  href={providerProfileHref(provider.provider)}
+                  className="font-mono text-base font-semibold text-white underline decoration-white/20 underline-offset-4 transition hover:decoration-white"
+                >
+                  {displayName}
+                </Link>
+              ) : (
+                <h2 className="font-mono text-base font-semibold text-white">{displayName}</h2>
+              )}
               <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-400">
-                {kindLabel(provider.kind)}
+                {providerKindLabel(provider.kind)}
               </span>
               <span
                 className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${ratingClass(provider)}`}
@@ -181,8 +188,18 @@ export default function ProviderDirectory() {
                 </div>
               ))}
             </dl>
+            {profile ? (
+              <Link
+                href={providerProfileHref(provider.provider)}
+                className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-slate-300 transition hover:text-white"
+              >
+                View provider profile
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </Link>
+            ) : null}
           </article>
-        ))}
+          );
+        })}
       </section>
     </>
   );

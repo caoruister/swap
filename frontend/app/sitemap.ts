@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { BRIDGE_ROUTES, bridgeRouteHref } from "@/lib/bridgeRoutes";
+import { PROVIDER_PROFILES, providerProfileHref } from "@/lib/providers";
 import { SWAP_PAIRS, swapPairHref } from "@/lib/swapPairs";
 
 const siteUrl = (
@@ -57,6 +58,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "daily",
       priority: 0.7,
     },
+    ...PROVIDER_PROFILES.map((profile) => ({
+      url: `${siteUrl}${providerProfileHref(profile.slug)}`,
+      lastModified,
+      changeFrequency: "daily" as const,
+      priority: 0.65,
+    })),
     {
       url: `${siteUrl}/rates`,
       lastModified,

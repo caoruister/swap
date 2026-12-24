@@ -18,9 +18,37 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   await page.goto("/providers");
   await expect(page.getByRole("heading", { name: "Crypto exchange providers" })).toBeVisible();
   await expect(
-    page.locator("article").filter({ hasText: "lifi" }).first(),
+    page.locator("article").filter({ hasText: "LI.FI" }).first(),
   ).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Weights: success 25%")).toBeVisible();
+  await expect(page.getByRole("link", { name: "LI.FI" }).first()).toHaveAttribute(
+    "href",
+    "/providers/lifi",
+  );
+
+  const lifiProfile = await page.goto("/providers/lifi");
+  expect(lifiProfile?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "LI.FI provider profile" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Provider score & evidence" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Historical quote performance" }),
+  ).toBeVisible();
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1);
+
+  const changenowProfile = await page.goto("/providers/changenow");
+  expect(changenowProfile?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "ChangeNOW provider profile" }),
+  ).toBeVisible();
+  await expect(page.getByText("Custody, KYC and refund disclosure")).toBeVisible();
+  await expect(page.getByText("Direct transfer", { exact: true }).first()).toBeVisible();
+
+  await page.goto("/providers/not-a-provider");
+  await expect(page.getByRole("heading", { name: "404", exact: true })).toBeVisible();
 
   await page.goto("/rates");
   await expect(page.getByRole("heading", { name: "Crypto swap rates" })).toBeVisible();
@@ -75,6 +103,7 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   expect(xml).toContain("/bridge/ethereum-to-solana");
   expect(xml).toContain("/bridge/tron-to-ton");
   expect(xml).toContain("/providers");
+  expect(xml).toContain("/providers/changenow");
   expect(xml).toContain("/rates");
   expect(xml).toContain("/developers");
   expect(xml).toContain("/direct");

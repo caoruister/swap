@@ -1,0 +1,422 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { getProviderScores, getQuoteCompare } from "@/lib/api";
+import { formatAmount, formatEta, providerLabel } from "@/lib/format";
+import {
+  findProviderRouteHref,
+  providerKindLabel,
+  type ProviderSource,
+} from "@/lib/providers";
+import type {
+  ProviderQuoteStats,
+  ProviderScoreItem,
+  ProviderScoreResponse,
+  QuoteComparePair,
+  QuoteCompareResponse,
+} from "@/types/api";
+
+interface ProviderProfileProps {
+  slug: string;
+  source: ProviderSource;
+}
+
+interface RouteStat {
+  pair: QuoteComparePair;
+  stats: ProviderQuoteStats;
+  href: string | null;
+}
+
+function ratingLabel(item: ProviderScoreItem): string {
+  if (item.rating === "disabled") return "Disabled";
+  if (!item.rated) return "Unrated";
+  return item.rating;
+}
+
+function ratingClass(item: ProviderScoreItem): string {
+  if (item.status === "disabled" || item.rating === "disabled") {
+    return "border-rose-400/30 bg-rose-400/10 text-rose-300";
+  }
+  if (!item.rated) return "border-white/10 bg-white/[0.04] text-slate-400";
+  switch (item.rating) {
+    case "A":
+      return "border-emerald-400/30 bg-emerald-400/10 text-emerald-300";
+    case "B":
+      return "border-sky-400/30 bg-sky-400/10 text-sky-300";
+    case "C":
+      return "border-amber-400/30 bg-amber-400/10 text-amber-300";
+    default:
+      return "border-rose-400/30 bg-rose-400/10 text-rose-300";
+  }
+}
+
+function formatTimestamp(value?: string): string {
+  if (!value) return "—";
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return "—";
+  return `${new Date(timestamp).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
+export default function ProviderProfile({ slug, source }: ProviderProfileProps) {
+  const [score, setScore] = useState<ProviderScoreItem | null>(null);
+  const [scoreLoaded, setScoreLoaded] = useState(false);
+  const [scoreError, setScoreError] = useState<string | null>(null);
+  const [compare, setCompare] = useState<QuoteCompareResponse | null>(null);
+  const [compareLoaded, setCompareLoaded] = useState(false);
+  const [compareError, setCompareError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getProviderScores()
+      .then((response: ProviderScoreResponse) => {
+        if (cancelled) return;
+        const found =
+          response.providers.find(
+            (item) => item.provider.toLowerCase() === slug.toLowerCase(),
+          ) ?? null;
+        setScore(found);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setScoreError(
+          error instanceof Error ? error.message : "Unable to load provider score.",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setScoreLoaded(true);
+      });
+
+    getQuoteCompare({ provider: slug, source })
+      .then((response: QuoteCompareResponse) => {
+        if (!cancelled) setCompare(response);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setCompareError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load recorded quote history.",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setCompareLoaded(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, source]);
+
+  const history = useMemo(() => {
+    if (!compare) return null;
+    const routes: RouteStat[] = [];
+    let snapshots = 0;
+    let observations = 0;
+    let quotes = 0;
+    let wins = 0;
+    let riskyQuotes = 0;
+    let providerRiskQuotes = 0;
+    let etaWeighted = 0;
+    let etaQuotes = 0;
+    let latestQuotedAt = "";
+    for (const pair of compare.pairs ?? []) {
+      const stats = (pair.providers ?? []).find(
+        (item) => item.provider.toLowerCase() === slug.toLowerCase(),
+      );
+      if (!stats) continue;
+      const pairSamples = pair.summary?.samples ?? 0;
+      snapshots += pairSamples;
+      observations += stats.observations;
+      quotes += stats.quotes;
+      wins += stats.wins;
+      riskyQuotes += stats.risky_quotes ?? 0;
+      providerRiskQuotes += stats.provider_risk_quotes ?? 0;
+      if (stats.average_eta_seconds && stats.quotes > 0) {
+        etaWeighted += stats.average_eta_seconds * stats.quotes;
+        etaQuotes += stats.quotes;
+      }
+      if (stats.last_quoted_at && stats.last_quoted_at > latestQuotedAt) {
+        latestQuotedAt = stats.last_quoted_at;
+      }
+      routes.push({ pair, stats, href: findProviderRouteHref(pair) });
+    }
+    routes.sort((a, b) => {
+      if (a.stats.quotes !== b.stats.quotes) return b.stats.quotes - a.stats.quotes;
+      if (a.stats.wins !== b.stats.wins) return b.stats.wins - a.stats.wins;
+      return a.pair.from_token.localeCompare(b.pair.from_token);
+    });
+    return {
+      routes,
+      snapshots,
+      observations,
+      quotes,
+      wins,
+      riskyQuotes,
+      providerRiskQuotes,
+      etaSeconds: etaQuotes > 0 ? etaWeighted / etaQuotes : null,
+      latestQuotedAt,
+      winRate: snapshots > 0 ? (wins / snapshots) * 100 : null,
+    };
+  }, [compare, slug]);
+
+  const sourceLabel = source === "direct" ? "direct transfer" : "wallet route";
+
+  return (
+    <div className="mt-8 space-y-6">
+      <section
+        aria-labelledby="provider-score-heading"
+        className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5 sm:p-6"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="provider-score-heading" className="text-base font-semibold text-white">
+              Provider score &amp; evidence
+            </h2>
+            <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+              Live ratings come from observed quote history, tracked outcomes and API
+              stability. A numeric score is shown only when enough real data exists.
+            </p>
+          </div>
+          <Link
+            href="/providers"
+            className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
+          >
+            All provider scores
+          </Link>
+        </div>
+
+        {!scoreLoaded ? (
+          <div className="mt-4 h-36 animate-pulse rounded-xl border border-white/[0.05] bg-white/[0.02]" />
+        ) : scoreError ? (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+          >
+            Provider score is temporarily unavailable: {scoreError}
+          </p>
+        ) : score ? (
+          <div className="mt-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-lg font-semibold text-white">
+                {providerLabel(score.provider)}
+              </span>
+              <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                {providerKindLabel(score.kind)}
+              </span>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${ratingClass(score)}`}
+              >
+                {ratingLabel(score)}
+              </span>
+              {score.rated && score.score !== undefined ? (
+                <span className="text-sm font-medium text-slate-200">
+                  Score {score.score.toFixed(1)}
+                </span>
+              ) : null}
+              <span className="text-[11px] text-slate-500">
+                Coverage {score.coverage_percent.toFixed(0)}%
+              </span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-500">
+              {score.quote_samples} executable quotes · {score.tracked_swaps} tracked{" "}
+              {score.kind === "direct" ? "direct orders" : "swaps"} ({score.completed_swaps}{" "}
+              completed, {score.failed_swaps} failed
+              {score.pending_swaps ? `, ${score.pending_swaps} pending` : ""}
+              {score.expired_swaps ? `, ${score.expired_swaps} expired` : ""}
+              {score.refunded_swaps ? `, ${score.refunded_swaps} refunded` : ""})
+            </p>
+            {score.kind === "direct" &&
+            (score.average_drift_percent !== undefined ||
+              score.average_arrival_seconds !== undefined) ? (
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                Direct order evidence:
+                {score.average_drift_percent !== undefined
+                  ? ` avg quote deviation ${score.average_drift_percent.toFixed(2)}%`
+                  : ""}
+                {score.average_arrival_seconds !== undefined
+                  ? ` avg arrival ${formatEta(score.average_arrival_seconds)}`
+                  : ""}
+              </p>
+            ) : null}
+            {score.reason ? (
+              <p className="mt-1 text-xs leading-relaxed text-amber-200/80">{score.reason}</p>
+            ) : null}
+            <dl className="mt-4 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+              {score.dimensions.map((dimension) => (
+                <div
+                  key={dimension.key}
+                  className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2"
+                >
+                  <dt className="flex items-start justify-between gap-2 text-[11px] text-slate-400">
+                    <span>{dimension.label}</span>
+                    <span className="shrink-0 font-mono text-slate-200">
+                      {dimension.rated && dimension.score !== undefined
+                        ? dimension.score.toFixed(0)
+                        : "—"}
+                    </span>
+                  </dt>
+                  <dd className="mt-1 text-[10px] leading-relaxed text-slate-600">
+                    {dimension.detail || `${dimension.samples} samples`}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-3 text-[10px] text-slate-600">
+              Evaluated {formatTimestamp(score.evaluated_at)}
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-5 text-xs leading-relaxed text-slate-500">
+            This provider is not configured on this deployment yet, so it has no live score.
+            SwapMesh does not show a default rating without observed evidence.
+          </div>
+        )}
+      </section>
+
+      <section
+        aria-labelledby="provider-history-heading"
+        className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5 sm:p-6"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="provider-history-heading" className="text-base font-semibold text-white">
+              Historical quote performance
+            </h2>
+            <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+              Recorded {sourceLabel} snapshots where this provider returned a quote.
+              Win rate compares its output against the best executable quote in each
+              snapshot.
+            </p>
+          </div>
+          <Link
+            href="/compare"
+            className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
+          >
+            Open comparison board
+          </Link>
+        </div>
+
+        {!compareLoaded ? (
+          <div className="mt-4 h-24 animate-pulse rounded-xl border border-white/[0.05] bg-white/[0.02]" />
+        ) : compareError ? (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+          >
+            Recorded quote history is temporarily unavailable: {compareError}
+          </p>
+        ) : !history || history.routes.length === 0 || history.quotes === 0 ? (
+          <div className="mt-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-5 text-xs leading-relaxed text-slate-500">
+            No recorded {sourceLabel} quotes for this provider yet. Run a live comparison
+            to start collecting samples; historical data appears after quotes are recorded.
+          </div>
+        ) : (
+          <div className="mt-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">Routes</p>
+                <p className="mt-0.5 font-medium text-slate-200">{history.routes.length}</p>
+              </div>
+              <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">Snapshots</p>
+                <p className="mt-0.5 font-medium text-slate-200">{history.snapshots}</p>
+              </div>
+              <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">Quotes</p>
+                <p className="mt-0.5 font-medium text-slate-200">{history.quotes}</p>
+              </div>
+              <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">Wins</p>
+                <p className="mt-0.5 font-medium text-slate-200">{history.wins}</p>
+              </div>
+              <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">Win rate</p>
+                <p className="mt-0.5 font-medium text-slate-200">
+                  {history.winRate !== null ? `${history.winRate.toFixed(1)}%` : "—"}
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">Avg ETA</p>
+                <p className="mt-0.5 font-medium text-slate-200">
+                  {formatEta(history.etaSeconds ?? undefined)}
+                </p>
+              </div>
+            </div>
+            {history.quotes > 0 ? (
+              <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+                Risk signals: {history.riskyQuotes} of {history.quotes} executable quotes carried
+                medium/high risk flags
+                {history.providerRiskQuotes > 0
+                  ? `; ${history.providerRiskQuotes} carried provider-specific signals beyond expected direct-transfer disclosures`
+                  : ""}
+                {history.latestQuotedAt
+                  ? ` · latest quote ${formatTimestamp(history.latestQuotedAt)}`
+                  : ""}
+              </p>
+            ) : null}
+
+            <div className="mt-4 overflow-x-auto rounded-xl border border-white/[0.06]">
+              <table className="w-full min-w-[36rem] text-left text-xs">
+                <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Route</th>
+                    <th className="px-3 py-2 font-medium">Samples</th>
+                    <th className="px-3 py-2 font-medium">Quotes</th>
+                    <th className="px-3 py-2 font-medium">Wins</th>
+                    <th className="px-3 py-2 font-medium">Win rate</th>
+                    <th className="px-3 py-2 font-medium">Avg output</th>
+                    <th className="px-3 py-2 font-medium">Avg ETA</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {history.routes.slice(0, 8).map((entry) => (
+                    <tr key={`${entry.pair.from_chain_id}-${entry.pair.to_chain_id}-${entry.pair.from_token}-${entry.pair.to_token}`} className="text-slate-300">
+                      <td className="px-3 py-2">
+                        {entry.href ? (
+                          <Link
+                            href={entry.href}
+                            className="font-medium text-white underline decoration-white/20 underline-offset-2 hover:decoration-white"
+                          >
+                            {entry.pair.from_token} → {entry.pair.to_token}
+                          </Link>
+                        ) : (
+                          <span className="font-medium text-white">
+                            {entry.pair.from_token} → {entry.pair.to_token}
+                          </span>
+                        )}
+                        <span className="mt-0.5 block text-[10px] text-slate-500">
+                          {entry.pair.from_chain_name || entry.pair.from_chain_id} to{" "}
+                          {entry.pair.to_chain_name || entry.pair.to_chain_id}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2">{entry.pair.summary?.samples ?? 0}</td>
+                      <td className="px-3 py-2">{entry.stats.quotes}</td>
+                      <td className="px-3 py-2">{entry.stats.wins}</td>
+                      <td className="px-3 py-2">{entry.stats.win_rate}%</td>
+                      <td className="px-3 py-2">
+                        {entry.stats.average_amount_out
+                          ? formatAmount(entry.stats.average_amount_out, 6)
+                          : "—"}
+                      </td>
+                      <td className="px-3 py-2 text-slate-400">
+                        {entry.stats.average_eta_seconds
+                          ? formatEta(entry.stats.average_eta_seconds)
+                          : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {history.routes.length > 8 ? (
+              <p className="mt-2 text-[11px] text-slate-500">
+                Showing the top 8 of {history.routes.length} recorded routes.
+              </p>
+            ) : null}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

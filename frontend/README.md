@@ -142,7 +142,7 @@ schema.org `FAQPage`/`BreadcrumbList` JSON-LD. Pair definitions live in
 (`/bridge/ethereum-to-solana`, `/bridge/tron-to-ethereum`, and more) from
 `lib/bridgeRoutes.ts`, reusing the same widget, FAQ JSON-LD and sitemap flow.
 `/providers` renders evidence-based provider ratings from
-`GET /v1/providers/score`, including direct order outcomes (pending/expired/refunded), average quote drift and arrival time; `/rates` shows recorded quote-history statistics from
+`GET /v1/providers/score`, including direct order outcomes (pending/expired/refunded), average quote drift and arrival time. Each configured provider also has a profile page at `/providers/[provider]` from `lib/providers.ts` (for example `/providers/lifi`, `/providers/changenow`) with live score details, direct custody/KYC disclosures, per-route historical quote performance from `GET /v1/quotes/compare?provider=...`, related swap/bridge routes and `FAQPage`/`BreadcrumbList` JSON-LD; unknown provider slugs return 404. `/rates` shows recorded quote-history statistics from
 `GET /v1/quotes/stats` and highest/average/lowest trend charts from
 `GET /v1/quotes/trend` for every tracked swap pair, with a 1h/24h/7d/All time
 range selector, without live provider calls; `/compare` renders a live
@@ -262,7 +262,7 @@ npm run test:e2e
 
 ```
 app/             App Router page, /swap and /swap/[pair] SEO routes, /direct, /embed, /admin, layout, robots, sitemap and global styles
-components/      SwapWidget, DirectSwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, CompareBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
+components/      SwapWidget, DirectSwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, CompareBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
 hooks/           useChains, useTokens, useQuotes (debounced + abortable), useSwapHistory (polling)
 lib/             typed API client, swap/bridge pair and routing strategy definitions, brand/theme helpers, EIP-1193/Solana/WalletConnect wallet helpers and formatting helpers
 public/          embed.js partner SDK served at /embed.js; openapi.yaml served at /openapi.yaml

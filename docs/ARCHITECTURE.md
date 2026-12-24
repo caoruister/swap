@@ -70,7 +70,7 @@ internal/
   providers/dex/jupiter/       Jupiter Solana quote, swap and status adapter
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
-  app/                       page, /swap, /bridge, /direct, /providers, /rates, /compare, /developers routes, /embed, /admin, layout, global styles, robots/sitemap
+  app/                       page, /swap, /bridge, /direct, /providers, /providers/[provider], /rates, /compare, /developers routes, /embed, /admin, layout, global styles, robots/sitemap
   components/                SwapWidget, DirectSwapWidget, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
   e2e/                       Playwright specs + deterministic quote stub and cross-origin SDK host page
   playwright.config.ts       starts stub, Go API and built Next.js app for E2E

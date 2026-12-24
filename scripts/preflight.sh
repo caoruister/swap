@@ -203,6 +203,14 @@ fetch "/providers"
 expect_status "Providers page" 200
 expect_body "Providers page heading" "Crypto exchange providers"
 
+fetch "/providers/lifi"
+expect_status "LI.FI provider page" 200
+expect_body "LI.FI provider page heading" "LI.FI provider profile"
+
+fetch "/providers/changenow"
+expect_status "ChangeNOW provider page" 200
+expect_body "ChangeNOW provider page heading" "ChangeNOW provider profile"
+
 fetch "/rates"
 expect_status "Rates page" 200
 expect_body "Rates page heading" "Crypto swap rates"
@@ -254,6 +262,7 @@ expect_body "sitemap swap routes" "/swap/btc-to-usdt"
 expect_body "sitemap Litecoin routes" "/swap/btc-to-ltc"
 expect_body "sitemap TON routes" "/swap/usdt-to-ton"
 expect_body "sitemap bridge routes" "/bridge/ethereum-to-solana"
+expect_body "sitemap provider profiles" "/providers/changenow"
 if [[ -n "${EXPECTED_SITE_URL:-}" ]]; then
   expect_body "sitemap site URL" "${EXPECTED_SITE_URL%/}"
 fi

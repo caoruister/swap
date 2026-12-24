@@ -500,6 +500,7 @@ export interface ProviderQuoteStats {
   observations: number;
   quotes: number;
   risky_quotes?: number;
+  provider_risk_quotes?: number;
   wins: number;
   win_rate: string;
   best_amount_out?: string;
