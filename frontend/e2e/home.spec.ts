@@ -344,3 +344,28 @@ test("multi-hop route planner compares paths and shows hop details", async ({ pa
   await expect(planner).toContainText("+20 (20%) over direct");
   await expect(planner).toContainText("Multi-hop routes are non-atomic");
 });
+
+test("home page explains why SwapMesh differs from wallet swaps", async ({ page }) => {
+  await page.goto("/");
+  const why = page.getByRole("region", { name: "Why SwapMesh" });
+  await expect(why).toBeVisible();
+  await expect(
+    why.getByRole("heading", {
+      name: "Your wallet holds assets. SwapMesh helps you choose where to swap.",
+    }),
+  ).toBeVisible();
+  await expect(why.getByRole("columnheader", { name: "Capability" })).toBeVisible();
+  await expect(
+    why.getByRole("cell", { name: "Quote without connecting a wallet" }),
+  ).toBeVisible();
+  await expect(why.getByRole("link", { name: /Wallet vs SwapMesh benchmark/ })).toHaveAttribute(
+    "href",
+    "/benchmark",
+  );
+  await expect(
+    why.getByRole("link", { name: /Recorded provider comparison/ }),
+  ).toHaveAttribute("href", "/compare");
+  await expect(
+    why.getByRole("link", { name: /Provider scores and disclosures/ }),
+  ).toHaveAttribute("href", "/providers");
+});

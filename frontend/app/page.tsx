@@ -1,7 +1,14 @@
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SwapWidget from "@/components/SwapWidget";
-import { ArrowRightIcon, RouteIcon, ShieldIcon, SparkIcon } from "@/components/icons";
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  RouteIcon,
+  SearchIcon,
+  ShieldIcon,
+  SparkIcon,
+} from "@/components/icons";
 import { SWAP_PAIRS, swapPairHref } from "@/lib/swapPairs";
 
 const FEATURES = [
@@ -25,6 +32,65 @@ const FEATURES = [
   },
 ];
 
+const WALLET_COMPARISON = [
+  {
+    capability: "Quote without connecting a wallet",
+    wallet: "Sometimes",
+    swapmesh: "Yes — live routes without a wallet connection",
+  },
+  {
+    capability: "Compare cross-chain aggregators and bridges",
+    wallet: "Depends on wallet",
+    swapmesh: "Multiple aggregators and direct providers compared side by side",
+  },
+  {
+    capability: "Aggregator vs aggregator pricing",
+    wallet: "Rarely",
+    swapmesh: "Core workflow",
+  },
+  {
+    capability: "Hardware wallet or exchange withdrawal swaps",
+    wallet: "Depends on wallet",
+    swapmesh: "Direct transfer orders with deposit instructions and disclosures",
+  },
+  {
+    capability: "Fees, ETA, minimum received and risk",
+    wallet: "Varies",
+    swapmesh: "Normalized output, fee breakdown, ETA and risk flags",
+  },
+  {
+    capability: "Historical quotes and provider ratings",
+    wallet: "Usually not a focus",
+    swapmesh: "Benchmark, recorded comparison and provider scores",
+  },
+  {
+    capability: "Routing strategy",
+    wallet: "Single default route",
+    swapmesh: "Best output, fastest, lowest risk, fewest steps or fixed rate",
+  },
+];
+
+const PROOF_LINKS = [
+  {
+    href: "/benchmark",
+    title: "Wallet vs SwapMesh benchmark",
+    description:
+      "Compare an observed wallet quote with live SwapMesh routes, or review recorded provider spread evidence.",
+  },
+  {
+    href: "/compare",
+    title: "Recorded provider comparison",
+    description:
+      "See which provider wins each route and how wide the best-vs-worst spread is over time.",
+  },
+  {
+    href: "/providers",
+    title: "Provider scores and disclosures",
+    description:
+      "Check ratings, settlement models, KYC notes and refund policies before choosing a route.",
+  },
+];
+
 export default function Home() {
   return (
     <div className="min-h-screen">
@@ -33,17 +99,17 @@ export default function Home() {
       <main className="mx-auto w-full max-w-6xl px-4 pb-16 pt-10 sm:px-6 sm:pt-14">
         <section className="mx-auto max-w-3xl text-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.2em] text-[var(--brand-accent)]">
-            <SparkIcon className="h-3.5 w-3.5" />
-            Multi-provider routing
+            <SearchIcon className="h-3.5 w-3.5" />
+            The search engine for crypto swaps
           </span>
           <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight text-white sm:text-5xl lg:text-6xl">
-            One swap.{" "}
-            <span className="brand-gradient-text">Every chain.</span>
+            Compare. Route.{" "}
+            <span className="brand-gradient-text">Swap.</span>
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-balance text-sm leading-relaxed text-slate-400 sm:text-base">
-            Compare live cross-chain routes from LI.FI, Bungee and leading DEX
-            aggregators — with real output amounts, fees and ETA before you sign
-            anything.
+            SwapMesh searches across cross-chain aggregators and direct-transfer
+            providers so you can compare real output, fees, ETA and risk before
+            you connect a wallet or send funds.
           </p>
         </section>
 
@@ -69,6 +135,74 @@ export default function Home() {
             Open direct swap
             <ArrowRightIcon className="h-3.5 w-3.5" />
           </Link>
+        </section>
+
+        <section aria-label="Why SwapMesh" className="mt-12">
+          <div className="max-w-3xl">
+            <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-[var(--brand-accent)]">
+              Why open SwapMesh instead of your wallet?
+            </span>
+            <h2 className="mt-3 text-2xl font-semibold tracking-tight text-white">
+              Your wallet holds assets. SwapMesh helps you choose where to swap.
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-400">
+              Wallets excel at custody, balances and signing. SwapMesh is a
+              wallet-agnostic search layer that compares multiple liquidity
+              sources, exposes the real cost and lets you choose between
+              wallet-signed and direct-transfer execution.
+            </p>
+          </div>
+
+          <div className="mt-5 overflow-x-auto rounded-2xl border border-white/[0.07]">
+            <table className="w-full min-w-[44rem] text-left text-xs">
+              <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Capability</th>
+                  <th className="px-4 py-3 font-medium">Typical wallet swap</th>
+                  <th className="px-4 py-3 font-medium text-slate-300">SwapMesh</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.05]">
+                {WALLET_COMPARISON.map((row) => (
+                  <tr key={row.capability} className="align-top">
+                    <td className="px-4 py-3 font-medium text-slate-200">
+                      {row.capability}
+                    </td>
+                    <td className="px-4 py-3 text-slate-500">{row.wallet}</td>
+                    <td className="px-4 py-3 text-slate-300">
+                      <span className="flex items-start gap-2">
+                        <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--brand-accent)]" />
+                        <span>{row.swapmesh}</span>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
+            Wallet capabilities vary by app, version, region and account tier.
+            This comparison describes SwapMesh&apos;s target workflow rather than a
+            claim that every wallet lacks these features.
+          </p>
+
+          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            {PROOF_LINKS.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="group rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4 transition hover:border-[var(--brand-accent-border)] hover:bg-white/[0.05]"
+              >
+                <span className="flex items-center justify-between gap-2 text-sm font-medium text-white">
+                  {item.title}
+                  <ArrowRightIcon className="h-4 w-4 shrink-0 text-slate-500 transition group-hover:text-[var(--brand-accent)]" />
+                </span>
+                <span className="mt-1.5 block text-xs leading-relaxed text-slate-500">
+                  {item.description}
+                </span>
+              </Link>
+            ))}
+          </div>
         </section>
 
         <section className="mt-12">
@@ -143,6 +277,9 @@ export default function Home() {
           </Link>
           <Link href="/compare" className="transition hover:text-white">
             Compare
+          </Link>
+          <Link href="/benchmark" className="transition hover:text-white">
+            Benchmark
           </Link>
           <Link href="/developers" className="transition hover:text-white">
             Developers

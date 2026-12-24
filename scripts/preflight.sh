@@ -165,6 +165,7 @@ expect_body "Quote compare payload" '"pairs"'
 
 fetch "/"
 expect_status "Home page" 200
+expect_body "Home positioning" "Why open SwapMesh instead of your wallet?"
 expect_header "Home X-Frame-Options" "x-frame-options" "DENY"
 expect_header "Home X-Content-Type-Options" "x-content-type-options" "nosniff"
 expect_header "Home Referrer-Policy" "referrer-policy" "strict-origin-when-cross-origin"

@@ -46,6 +46,16 @@ NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=your_project_id npm run dev
 
 Without it, only injected browser wallets (MetaMask, Phantom, etc.) are offered.
 
+### Home page positioning
+
+The home page presents SwapMesh as **The search engine for crypto swaps** with
+the `Compare. Route. Swap.` hero and a `Why open SwapMesh instead of your
+wallet?` comparison table covering wallet-free quoting, cross-chain aggregator
+comparison, direct transfer, cost transparency, historical evidence and routing
+strategies. It links to `/benchmark`, `/compare` and `/providers` as proof
+points. The table describes SwapMesh's target workflow and explicitly notes
+that wallet capabilities vary by app, version, region and account tier.
+
 ### Split route planner
 
 The main widget includes a **Split route planner** panel backed by
