@@ -137,6 +137,14 @@ before being returned and bypass the provider health observer, so reliability
 metrics only reflect real upstream calls. This keeps quote-only bursts from
 consuming provider quotas such as Relay's default 50 requests/minute per app.
 
+Providers signal HTTP 429 responses with `models.RateLimited(...)` /
+`models.ErrRateLimited`. When the cross-chain aggregator sees that error it
+pauses the provider for `SWAP_PROVIDER_RATELIMIT_COOLDOWN` (default `60s`, max
+`30m`, `0`/`off` disables) and the following quote requests skip the provider
+with a cooldown warning instead of calling the throttled API again. Cached
+quotes are still served during a cooldown, and the pause is applied only to the
+quote fan-out; build and status calls keep their own `429` handling.
+
 Rango maps Tron (`tron:728126428` → Rango `TRON`, asset `TRON` or
 `TRON--<trc20-address>`) in addition to EVM chains, Solana and Bitcoin.
 

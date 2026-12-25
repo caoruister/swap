@@ -245,7 +245,7 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 	if status < 200 || status >= 300 {
 		msg := relayErrorMessage(body)
 		if status == http.StatusTooManyRequests {
-			return nil, warnings, fmt.Errorf("relay: rate limited (status 429): %s", msg)
+			return nil, warnings, models.RateLimited(fmt.Errorf("relay: rate limited (status 429): %s", msg))
 		}
 		err := fmt.Errorf("relay: quote status %d: %s", status, msg)
 		if relayNoRouteStatus(status) {
@@ -585,7 +585,7 @@ func (p *Provider) GetStatus(ctx context.Context, req models.SwapStatusRequest) 
 	if status < 200 || status >= 300 {
 		msg := relayErrorMessage(body)
 		if status == http.StatusTooManyRequests {
-			return models.SwapStatusResponse{}, fmt.Errorf("relay: rate limited (status 429): %s", msg)
+			return models.SwapStatusResponse{}, models.RateLimited(fmt.Errorf("relay: rate limited (status 429): %s", msg))
 		}
 		return models.SwapStatusResponse{}, fmt.Errorf("relay: status %d: %s", status, msg)
 	}

@@ -130,3 +130,26 @@ func TestCrossChainQuoteCacheTTLFromEnv(t *testing.T) {
 		})
 	}
 }
+
+func TestProviderRateLimitCooldownFromEnv(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want time.Duration
+	}{
+		{"default", "", defaultProviderRateLimitCooldown},
+		{"explicit duration", "45s", 45 * time.Second},
+		{"disabled zero", "0", 0},
+		{"disabled word", "off", 0},
+		{"invalid falls back", "later", defaultProviderRateLimitCooldown},
+		{"capped", "2h", maxProviderRateLimitCooldown},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("SWAP_PROVIDER_RATELIMIT_COOLDOWN", tc.raw)
+			if got := providerRateLimitCooldownFromEnv(); got != tc.want {
+				t.Fatalf("cooldown = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}

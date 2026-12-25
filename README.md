@@ -417,6 +417,7 @@ The cross-chain aggregator caches each provider's quote response for identical r
 - Only successful provider responses are cached; failures are retried on the next request and never cached.
 - The window is capped by the earliest quote `expires_at` minus 5 seconds, so a cached quote never outlives the provider expiry it carries.
 - Cached results are deep-copied per response and skipped by the provider health observer, so availability/latency metrics only count real upstream calls.
+- When a provider answers with HTTP 429, the aggregator pauses it for `SWAP_PROVIDER_RATELIMIT_COOLDOWN` (default `60s`, max `30m`, `0`/`off` disables) and reports `paused after upstream rate limit` in `warnings` instead of calling the throttled API on every request.
 
 ### Jupiter Solana same-chain quotes
 

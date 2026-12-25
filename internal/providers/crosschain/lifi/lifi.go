@@ -307,7 +307,7 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 			}
 		}
 		if resp.StatusCode == http.StatusTooManyRequests {
-			return nil, warnings, fmt.Errorf("lifi: rate limited (status 429): %s", msg)
+			return nil, warnings, models.RateLimited(fmt.Errorf("lifi: rate limited (status 429): %s", msg))
 		}
 		err := fmt.Errorf("lifi quote error status=%d code=%d message=%s", resp.StatusCode, er.Code, msg)
 		if lifiNoRouteStatus(resp.StatusCode) {
@@ -941,7 +941,7 @@ func (p *Provider) GetStatus(ctx context.Context, req models.SwapStatusRequest) 
 			}
 		}
 		if resp.StatusCode == http.StatusTooManyRequests {
-			return models.SwapStatusResponse{}, fmt.Errorf("lifi: rate limited (status 429): %s", msg)
+			return models.SwapStatusResponse{}, models.RateLimited(fmt.Errorf("lifi: rate limited (status 429): %s", msg))
 		}
 		return models.SwapStatusResponse{}, fmt.Errorf("lifi status error status=%d code=%d message=%s", resp.StatusCode, er.Code, msg)
 	}

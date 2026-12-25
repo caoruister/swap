@@ -15,8 +15,10 @@ import (
 )
 
 const (
-	defaultCrossChainQuoteCacheTTL = 8 * time.Second
-	maxCrossChainQuoteCacheTTL     = 60 * time.Second
+	defaultCrossChainQuoteCacheTTL   = 8 * time.Second
+	maxCrossChainQuoteCacheTTL       = 60 * time.Second
+	defaultProviderRateLimitCooldown = 60 * time.Second
+	maxProviderRateLimitCooldown     = 30 * time.Minute
 )
 
 // crossChainQuoteCacheTTLFromEnv parses SWAP_QUOTE_CACHE_TTL. Values such as "0" or
@@ -41,6 +43,29 @@ func crossChainQuoteCacheTTLFromEnv() time.Duration {
 	return ttl
 }
 
+// providerRateLimitCooldownFromEnv parses SWAP_PROVIDER_RATELIMIT_COOLDOWN, the
+// pause applied to a provider after it answers with HTTP 429. "0"/"off"
+// disables the pause; invalid or oversized values fall back to the default.
+func providerRateLimitCooldownFromEnv() time.Duration {
+	raw := strings.ToLower(strings.TrimSpace(os.Getenv("SWAP_PROVIDER_RATELIMIT_COOLDOWN")))
+	switch raw {
+	case "":
+		return defaultProviderRateLimitCooldown
+	case "off", "none", "false", "0", "0s":
+		return 0
+	}
+	cooldown, err := time.ParseDuration(raw)
+	if err != nil || cooldown < 0 {
+		log.Printf("invalid SWAP_PROVIDER_RATELIMIT_COOLDOWN %q; using default %s", raw, defaultProviderRateLimitCooldown)
+		return defaultProviderRateLimitCooldown
+	}
+	if cooldown > maxProviderRateLimitCooldown {
+		log.Printf("SWAP_PROVIDER_RATELIMIT_COOLDOWN %s capped at %s", cooldown, maxProviderRateLimitCooldown)
+		cooldown = maxProviderRateLimitCooldown
+	}
+	return cooldown
+}
+
 // newCrossChainAggregatorFromEnv builds the configured cross-chain provider set.
 // LI.FI is enabled by default; Rango, Bungee and Relay are added automatically
 // when their credentials are configured. Set SWAP_CROSSCHAIN_PROVIDERS=none to
@@ -51,6 +76,10 @@ func newCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 	if ttl := crossChainQuoteCacheTTLFromEnv(); ttl > 0 {
 		agg.SetQuoteCacheTTL(ttl)
 		log.Printf("cross-chain quote cache: %s", ttl)
+	}
+	if cooldown := providerRateLimitCooldownFromEnv(); cooldown > 0 {
+		agg.SetProviderRateLimitCooldown(cooldown)
+		log.Printf("provider rate-limit cooldown: %s", cooldown)
 	}
 	return agg
 }

@@ -36,3 +36,38 @@ func NoRoute(err error) error {
 	}
 	return &NoRouteError{Err: err}
 }
+
+// ErrRateLimited reports that a provider rejected a call because of upstream
+// rate limiting (HTTP 429), as opposed to a routing gap or a general outage.
+// The cross-chain aggregator pauses a provider briefly after this error instead
+// of calling a throttled API on every request.
+var ErrRateLimited = errors.New("provider rate limited")
+
+// RateLimitedError marks a provider error as upstream rate limiting while
+// keeping the provider's own message intact.
+type RateLimitedError struct {
+	Err error
+}
+
+func (e *RateLimitedError) Error() string {
+	if e.Err == nil {
+		return ErrRateLimited.Error()
+	}
+	return e.Err.Error()
+}
+
+func (e *RateLimitedError) Unwrap() error { return e.Err }
+
+func (e *RateLimitedError) Is(target error) bool { return target == ErrRateLimited }
+
+// RateLimited marks err as upstream rate limiting. Nil input stays nil, and
+// errors that are already marked are returned unchanged.
+func RateLimited(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, ErrRateLimited) {
+		return err
+	}
+	return &RateLimitedError{Err: err}
+}

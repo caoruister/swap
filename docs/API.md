@@ -131,6 +131,10 @@ concurrent identical requests share one upstream call, so repeated quote-only
 requests stay within provider rate limits. Each response still carries a fresh
 `request_id`; cached quotes never outlive the provider expiry they report in
 `expires_at`, and provider failures are never cached.
+A provider that answers `429` is paused briefly
+(`SWAP_PROVIDER_RATELIMIT_COOLDOWN`, default `60s`); while paused its quotes
+are skipped and `warnings` reports `paused after upstream rate limit` with the
+remaining cooldown.
 
 ### Split route planning
 

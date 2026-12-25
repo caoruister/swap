@@ -365,7 +365,7 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 	if status < 200 || status >= 300 {
 		msg := socketErrorMessage(body)
 		if status == http.StatusTooManyRequests {
-			return nil, warnings, fmt.Errorf("bungee: rate limited (status 429): %s", msg)
+			return nil, warnings, models.RateLimited(fmt.Errorf("bungee: rate limited (status 429): %s", msg))
 		}
 		err := fmt.Errorf("bungee: quote status %d: %s", status, msg)
 		if bungeeNoRouteStatus(status) {
@@ -922,7 +922,7 @@ func (p *Provider) GetStatus(ctx context.Context, req models.SwapStatusRequest) 
 	if status < 200 || status >= 300 {
 		msg := socketErrorMessage(body)
 		if status == http.StatusTooManyRequests {
-			return models.SwapStatusResponse{}, fmt.Errorf("bungee: rate limited (status 429): %s", msg)
+			return models.SwapStatusResponse{}, models.RateLimited(fmt.Errorf("bungee: rate limited (status 429): %s", msg))
 		}
 		return models.SwapStatusResponse{}, fmt.Errorf("bungee: status %d: %s", status, msg)
 	}

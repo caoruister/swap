@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -278,6 +279,9 @@ func isWalletExecutionProvider(name string) bool {
 func isProviderRateLimited(err error) bool {
 	if err == nil {
 		return false
+	}
+	if errors.Is(err, models.ErrRateLimited) {
+		return true
 	}
 	message := strings.ToLower(err.Error())
 	return strings.Contains(message, "rate limited") || strings.Contains(message, "too many requests")

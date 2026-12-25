@@ -47,6 +47,7 @@ type CrossChainAggregator struct {
 	providers []NamedProvider
 	observer  ProviderObserver
 	cache     *quoteCache
+	backoff   *providerBackoff
 }
 
 // SetObserver configures the callback used to record provider calls.
@@ -67,6 +68,20 @@ func (a *CrossChainAggregator) SetQuoteCacheTTL(ttl time.Duration) {
 		return
 	}
 	a.cache = newQuoteCache(ttl, defaultQuoteCacheEntries)
+}
+
+// SetProviderRateLimitCooldown pauses a provider for the given duration after
+// it answers with an upstream rate limit (HTTP 429). Zero or less disables the
+// pause.
+func (a *CrossChainAggregator) SetProviderRateLimitCooldown(cooldown time.Duration) {
+	if a == nil {
+		return
+	}
+	if cooldown <= 0 {
+		a.backoff = nil
+		return
+	}
+	a.backoff = newProviderBackoff(cooldown)
 }
 
 // NewCrossChainAggregator returns an aggregator for the given providers.
@@ -191,6 +206,9 @@ func (a *CrossChainAggregator) GetQuotes(ctx context.Context, req models.QuoteRe
 			defer wg.Done()
 			providerKey := strings.ToLower(strings.TrimSpace(name))
 			load := func() ([]models.Quote, []string, error) {
+				if remaining := a.backoff.remaining(name); remaining > 0 {
+					return nil, nil, models.RateLimited(fmt.Errorf("%s: paused after upstream rate limit (%s cooldown left)", name, remaining.Round(time.Second)))
+				}
 				start := time.Now()
 				quotes, warnings, err := np.Provider.GetQuotes(ctx, req, fromChain, toChain, fromToken, toToken)
 				if a.observer != nil {
@@ -201,6 +219,9 @@ func (a *CrossChainAggregator) GetQuotes(ctx context.Context, req models.QuoteRe
 						observedErr = nil
 					}
 					a.observer(providerKey, "quote", time.Since(start), observedErr)
+				}
+				if errors.Is(err, models.ErrRateLimited) {
+					a.backoff.trip(name)
 				}
 				return quotes, warnings, err
 			}

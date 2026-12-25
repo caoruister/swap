@@ -303,7 +303,7 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 			}
 		}
 		if resp.StatusCode == http.StatusTooManyRequests {
-			return nil, warnings, fmt.Errorf("rango: rate limited (status 429): %s", msg)
+			return nil, warnings, models.RateLimited(fmt.Errorf("rango: rate limited (status 429): %s", msg))
 		}
 		err := fmt.Errorf("rango quote error status=%d code=%d message=%s", resp.StatusCode, er.ErrorCode, msg)
 		if rangoNoRouteStatus(resp.StatusCode) {
@@ -469,7 +469,7 @@ func (p *Provider) BuildSwap(ctx context.Context, req models.SwapBuildRequest, f
 			}
 		}
 		if resp.StatusCode == http.StatusTooManyRequests {
-			return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango: rate limited (status 429): %s", msg)
+			return models.SwapBuildResponse{}, warnings, models.RateLimited(fmt.Errorf("rango: rate limited (status 429): %s", msg))
 		}
 		return models.SwapBuildResponse{}, warnings, fmt.Errorf("rango swap error status=%d code=%d message=%s", resp.StatusCode, er.ErrorCode, msg)
 	}
@@ -978,7 +978,7 @@ func (p *Provider) GetStatus(ctx context.Context, req models.SwapStatusRequest) 
 			}
 		}
 		if resp.StatusCode == http.StatusTooManyRequests {
-			return models.SwapStatusResponse{}, fmt.Errorf("rango: rate limited (status 429): %s", msg)
+			return models.SwapStatusResponse{}, models.RateLimited(fmt.Errorf("rango: rate limited (status 429): %s", msg))
 		}
 		return models.SwapStatusResponse{}, fmt.Errorf("rango status error status=%d code=%d message=%s", resp.StatusCode, er.ErrorCode, msg)
 	}

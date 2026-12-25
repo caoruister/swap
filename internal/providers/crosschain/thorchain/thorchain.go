@@ -214,6 +214,9 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 		if len(message) > 160 {
 			message = message[:160] + "..."
 		}
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return nil, nil, models.RateLimited(fmt.Errorf("thorchain: rate limited (status 429): %s", message))
+		}
 		return nil, nil, fmt.Errorf("thorchain quote status %d: %s", resp.StatusCode, message)
 	}
 
