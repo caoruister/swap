@@ -239,7 +239,9 @@ func TestNormalizeStatus(t *testing.T) {
 
 func TestStorePersistenceAndLimits(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "orders.json")
-	now := time.Date(2026, 12, 24, 1, 0, 0, 0, time.UTC)
+	// Reloading uses the store's real clock for TTL pruning, so the fixture
+	// must be relative to now rather than a fixed calendar date.
+	now := time.Now().UTC().Truncate(time.Second)
 	store, err := NewStore(StoreOptions{Path: path, Max: 2, TTL: 24 * time.Hour})
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
