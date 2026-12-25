@@ -135,3 +135,6 @@ jobs:
 
       - name: Validate healthcheck script syntax
         run: bash -n scripts/healthcheck.sh
+
+      - name: Validate edge config repair script syntax
+        run: bash -n scripts/edge-config-repair.sh

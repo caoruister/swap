@@ -159,6 +159,35 @@ are bounded by `SWAP_QUOTE_HISTORY_MAX` and `SWAP_QUOTE_HISTORY_TTL_HOURS`.
 
 The script accepts `SWAPMESH_PROJECT_DIR`, `SWAPMESH_PROJECT_NAME`, `SWAPMESH_TRACKING_VOLUME`, `SWAPMESH_BACKUP_DIR`, `SWAPMESH_RETENTION_DAYS` and `SWAPMESH_BACKUP_PREFIX` overrides.
 
+### Edge config self-heal (`swapmesh.best`)
+
+The host Caddy config (`/etc/crossflow/caddy/Caddyfile`) is shared with the
+crossflow deployment. A crossflow release can overwrite it with an
+`xfswap.best`-only file, which drops the `swapmesh.best` site block and makes
+Cloudflare answer `525` (SSL handshake failed) for the whole site. On
+2026-12-24 17:02 UTC this happened and the site was unreachable until the block
+was restored.
+
+`scripts/edge-config-repair.sh` makes this self-healing: if the `swapmesh.best`
+block is missing from the shared Caddyfile, it backs up the file, appends
+`deploy/caddy/swapmesh.best.caddy`, validates the candidate, reloads Caddy and
+verifies `https://swapmesh.best/api/healthz` locally. When the block is present
+it is a no-op. Install the timer (runs every minute):
+
+```bash
+cd /opt/swapmesh
+sudo cp deploy/systemd/swapmesh-edge-repair.service /etc/systemd/system/
+sudo cp deploy/systemd/swapmesh-edge-repair.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now swapmesh-edge-repair.timer
+sudo systemctl start swapmesh-edge-repair.service
+sudo journalctl -u swapmesh-edge-repair.service -n 20 --no-pager
+```
+
+Overrides: `CADDYFILE`, `SITE_BLOCK_FILE`, `CADDY_CONTAINER`, `CADDY_IMAGE`,
+`SWAPMESH_DOMAIN`, `LOCAL_HTTPS_URL`, `LOCAL_HTTPS_IP`, `BACKUP_KEEP`. If the
+edge config is intentionally managed elsewhere, disable the timer.
+
 Restore an archive after stopping the API:
 
 ```bash
@@ -191,7 +220,7 @@ The JSON tracking file is additive; back it up before rollbacks that change trac
 ### Monitoring and alerts
 
 - Scrape `http://api:8081/metrics` from inside the Docker network (or a private monitoring network).
-- Suggested alerts: API 5xx rate, `swap_rate_limited_requests_total` spikes, API container restarts, Caddy TLS certificate errors, disk usage of `swap-tracking`.
+- Suggested alerts: API 5xx rate, `swap_rate_limited_requests_total` spikes, API container restarts, Caddy TLS certificate errors, disk usage of `swap-tracking`, and a missing `swapmesh.best` site block in the shared `/etc/crossflow/caddy/Caddyfile` (Cloudflare 525).
 - `GET /api/v1/healthz/providers` (or `/v1/healthz/providers`) checks legacy quote providers; `GET /api/v1/providers/health` exposes configured cross-chain and same-chain provider operation statistics without external probes. Alert on rising `swap_provider_requests_total{outcome="error"}` and provider latency in `/metrics`.
 
 ## Scaling notes

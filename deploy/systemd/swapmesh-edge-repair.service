@@ -1,0 +1,10 @@
+[Unit]
+Description=SwapMesh edge Caddy config self-heal
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/swapmesh/scripts/edge-config-repair.sh
+StandardOutput=journal
+StandardError=journal

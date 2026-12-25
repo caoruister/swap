@@ -554,6 +554,8 @@ The script quotes a fixed route matrix (BTC, ETH, SOL, USDT and USDC across Bitc
 
 The deployable `deploy/systemd/swapmesh-benchmark.service` + `.timer` run the script against the local API every 30 minutes for the tracked `/rates` pairs, so quote history and trend charts accumulate continuously without extra dependencies. Install instructions are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
+Production also installs `deploy/systemd/swapmesh-edge-repair.service` + `.timer`, which run `scripts/edge-config-repair.sh` every minute to restore the `swapmesh.best` site block in the shared crossflow Caddy config if a crossflow release overwrites it (otherwise Cloudflare returns 525 for the whole site).
+
 ### Price alerts
 
 Anonymous users can save route alerts without an account or wallet identity. An alert stores the pair, amount, optional routing strategy and one or more conditions:
