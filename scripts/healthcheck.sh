@@ -7,6 +7,9 @@ TIMEOUT="${CHECK_TIMEOUT_SECONDS:-15}"
 CHECK_DOCKER="${CHECK_DOCKER:-0}"
 HOST_CONTAINERS="${HOST_CONTAINERS:-}"
 ALERT_WEBHOOK_URL="${ALERT_WEBHOOK_URL:-}"
+TELEGRAM_BOT_TOKEN="${TELEGRAM_BOT_TOKEN:-}"
+TELEGRAM_CHAT_ID="${TELEGRAM_CHAT_ID:-}"
+TELEGRAM_API_BASE="${TELEGRAM_API_BASE:-https://api.telegram.org}"
 ALERT_COOLDOWN_MINUTES="${ALERT_COOLDOWN_MINUTES:-15}"
 STATE_DIR="${HEALTHCHECK_STATE_DIR:-/var/lib/swapmesh-healthcheck}"
 STATE_FILE="${STATE_DIR}/state"
@@ -51,20 +54,28 @@ json_escape() {
 
 send_alert() {
   local subject="$1" message="$2"
-  if [ -z "$ALERT_WEBHOOK_URL" ]; then
-    return 0
-  fi
   local escaped_subject escaped_message payload
   escaped_subject="$(json_escape "$subject")"
   escaped_message="$(json_escape "$message")"
-  payload="$(printf '{"text":"[SwapMesh] %s: %s","content":"[SwapMesh] %s: %s","service":"swapmesh","base_url":"%s","time":"%s"}' \
-    "$escaped_subject" "$escaped_message" \
-    "$escaped_subject" "$escaped_message" \
-    "$(json_escape "$BASE_URL")" \
-    "$(date -u +%FT%TZ)")"
-  if ! curl -fsS --max-time 15 -X POST -H 'Content-Type: application/json' \
-    --data "$payload" "$ALERT_WEBHOOK_URL" >/dev/null 2>&1; then
-    echo "warning: failed to deliver alert webhook" >&2
+  if [ -n "$ALERT_WEBHOOK_URL" ]; then
+    payload="$(printf '{"text":"[SwapMesh] %s: %s","content":"[SwapMesh] %s: %s","service":"swapmesh","base_url":"%s","time":"%s"}' \
+      "$escaped_subject" "$escaped_message" \
+      "$escaped_subject" "$escaped_message" \
+      "$(json_escape "$BASE_URL")" \
+      "$(date -u +%FT%TZ)")"
+    if ! curl -fsS --max-time 15 -X POST -H 'Content-Type: application/json' \
+      --data "$payload" "$ALERT_WEBHOOK_URL" >/dev/null 2>&1; then
+      echo "warning: failed to deliver alert webhook" >&2
+    fi
+  fi
+  if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+    payload="$(printf '{"chat_id":"%s","text":"[SwapMesh] %s: %s","disable_web_page_preview":true}' \
+      "$(json_escape "$TELEGRAM_CHAT_ID")" \
+      "$escaped_subject" "$escaped_message")"
+    if ! curl -fsS --max-time 15 -X POST -H 'Content-Type: application/json' \
+      --data "$payload" "${TELEGRAM_API_BASE%/}/bot${TELEGRAM_BOT_TOKEN}/sendMessage" >/dev/null 2>&1; then
+      echo "warning: failed to deliver Telegram alert" >&2
+    fi
   fi
 }
 
@@ -73,6 +84,12 @@ save_state() {
   printf 'LAST_ALERT_EPOCH=%s\nWAS_FAILING=%s\n' "$LAST_ALERT_EPOCH" "$WAS_FAILING" > "$tmp"
   mv "$tmp" "$STATE_FILE"
 }
+
+if [[ "${1:-}" == "--test-alert" ]]; then
+  send_alert "test" "Health check alerts are wired up (test message)."
+  echo "test alert sent"
+  exit 0
+fi
 
 check_url "home" "/" "<title>"
 check_url "api_health" "/api/v1/health" "ok"
@@ -107,7 +124,11 @@ echo "SwapMesh health check FAILED at $(date -u +%FT%TZ): ${joined}" >&2
 
 now="$(date -u +%s)"
 cooldown_seconds=$(( ALERT_COOLDOWN_MINUTES * 60 ))
-if [ -n "$ALERT_WEBHOOK_URL" ] && {
+has_alert_channel=0
+if [ -n "$ALERT_WEBHOOK_URL" ] || { [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; }; then
+  has_alert_channel=1
+fi
+if [ "$has_alert_channel" = "1" ] && {
   [ "$WAS_FAILING" != "1" ] || [ $(( now - LAST_ALERT_EPOCH )) -ge "$cooldown_seconds" ];
 }; then
   send_alert "health check failed" "$joined"

@@ -223,6 +223,35 @@ The JSON tracking file is additive; back it up before rollbacks that change trac
 - Suggested alerts: API 5xx rate, `swap_rate_limited_requests_total` spikes, API container restarts, Caddy TLS certificate errors, disk usage of `swap-tracking`, and a missing `swapmesh.best` site block in the shared `/etc/crossflow/caddy/Caddyfile` (Cloudflare 525).
 - `GET /api/v1/healthz/providers` (or `/v1/healthz/providers`) checks legacy quote providers; `GET /api/v1/providers/health` exposes configured cross-chain and same-chain provider operation statistics without external probes. Alert on rising `swap_provider_requests_total{outcome="error"}` and provider latency in `/metrics`.
 
+#### Uptime health check and alert delivery
+
+`deploy/systemd/swapmesh-healthcheck.service` + `.timer` run
+`scripts/healthcheck.sh` every 2 minutes against `https://swapmesh.best` (home
+page, `/api/v1/health`, `/api/v1/providers/health`) and the Docker containers.
+On failure it alerts, repeats at most every `ALERT_COOLDOWN_MINUTES` (default
+15), and sends a recovery message when checks pass again.
+
+Alert channels are optional and independent — configure either or both in
+`/etc/swapmesh/healthcheck.env` (mode `0600`, loaded by the unit's
+`EnvironmentFile=`):
+
+- `ALERT_WEBHOOK_URL` — Slack/Discord-compatible webhook receiving
+  `{"text": "...", "content": "..."}`.
+- `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` — Telegram Bot API `sendMessage`
+  (`https://api.telegram.org/bot<token>/sendMessage`). The chat must have started
+  the bot first; the numeric chat id is required (a `@username` is not accepted
+  for private chats). The SwapMesh deployment reuses the existing
+  `MyCrossFlowBot` token and Victor's chat id (`@victorster`).
+
+Verify delivery after editing the env file:
+
+```bash
+sudo /opt/swapmesh/scripts/healthcheck.sh --test-alert
+```
+
+The script never prints the bot token; only a short warning is logged when
+delivery fails.
+
 ## Scaling notes
 
 - The rate limiter is in-memory per API process. For multiple API replicas, run a single API instance behind Caddy or enforce global limits at a CDN/WAF/gateway.
