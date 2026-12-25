@@ -46,6 +46,7 @@ type NamedProvider struct {
 type CrossChainAggregator struct {
 	providers []NamedProvider
 	observer  ProviderObserver
+	cache     *quoteCache
 }
 
 // SetObserver configures the callback used to record provider calls.
@@ -53,6 +54,19 @@ func (a *CrossChainAggregator) SetObserver(observer ProviderObserver) {
 	if a != nil {
 		a.observer = observer
 	}
+}
+
+// SetQuoteCacheTTL enables a short-lived per-provider quote cache. A ttl of
+// zero or less disables caching.
+func (a *CrossChainAggregator) SetQuoteCacheTTL(ttl time.Duration) {
+	if a == nil {
+		return
+	}
+	if ttl <= 0 {
+		a.cache = nil
+		return
+	}
+	a.cache = newQuoteCache(ttl, defaultQuoteCacheEntries)
 }
 
 // NewCrossChainAggregator returns an aggregator for the given providers.
@@ -175,16 +189,29 @@ func (a *CrossChainAggregator) GetQuotes(ctx context.Context, req models.QuoteRe
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			start := time.Now()
-			quotes, warnings, err := np.Provider.GetQuotes(ctx, req, fromChain, toChain, fromToken, toToken)
-			if a.observer != nil {
-				// Routing gaps are answered by the provider API itself, so they
-				// count as successful calls when tracking API stability.
-				observedErr := err
-				if errors.Is(err, models.ErrNoRoute) {
-					observedErr = nil
+			providerKey := strings.ToLower(strings.TrimSpace(name))
+			load := func() ([]models.Quote, []string, error) {
+				start := time.Now()
+				quotes, warnings, err := np.Provider.GetQuotes(ctx, req, fromChain, toChain, fromToken, toToken)
+				if a.observer != nil {
+					// Routing gaps are answered by the provider API itself, so they
+					// count as successful calls when tracking API stability.
+					observedErr := err
+					if errors.Is(err, models.ErrNoRoute) {
+						observedErr = nil
+					}
+					a.observer(providerKey, "quote", time.Since(start), observedErr)
 				}
-				a.observer(strings.ToLower(strings.TrimSpace(name)), "quote", time.Since(start), observedErr)
+				return quotes, warnings, err
+			}
+			var quotes []models.Quote
+			var warnings []string
+			var err error
+			if a.cache != nil {
+				key := quoteCacheKey(name, req, fromChain, toChain, fromToken, toToken)
+				quotes, warnings, err = a.cache.getOrLoad(ctx, key, load)
+			} else {
+				quotes, warnings, err = load()
 			}
 			results <- result{name: name, quotes: quotes, warnings: warnings, err: err}
 		}()

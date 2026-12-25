@@ -127,6 +127,16 @@ list and the provider reasons in `warnings`, so proxies and CDNs do not replace
 the body with an opaque error page; `502` is reserved for genuine upstream
 provider failures.
 
+Each provider's quote response is cached by the cross-chain aggregator for
+`SWAP_QUOTE_CACHE_TTL` (default `8s`, capped at `60s`, `0`/`off` disables) keyed
+by provider, resolved chains/tokens, amount, side, slippage, fee and
+sender/recipient/refund addresses. Concurrent identical requests share a single
+in-flight provider call; failures are never cached; a cached window is clipped
+to the earliest quote expiry minus five seconds. Cached responses are deep-copied
+before being returned and bypass the provider health observer, so reliability
+metrics only reflect real upstream calls. This keeps quote-only bursts from
+consuming provider quotas such as Relay's default 50 requests/minute per app.
+
 Rango maps Tron (`tron:728126428` → Rango `TRON`, asset `TRON` or
 `TRON--<trc20-address>`) in addition to EVM chains, Solana and Bitcoin.
 

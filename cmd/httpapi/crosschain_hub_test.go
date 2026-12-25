@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestNewCrossChainAggregatorFromEnv(t *testing.T) {
 	t.Run("default enables lifi", func(t *testing.T) {
@@ -103,4 +106,27 @@ func TestNewCrossChainAggregatorFromEnv(t *testing.T) {
 			t.Fatalf("providers = %v, want none", a.Providers())
 		}
 	})
+}
+
+func TestCrossChainQuoteCacheTTLFromEnv(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want time.Duration
+	}{
+		{"default", "", defaultCrossChainQuoteCacheTTL},
+		{"explicit duration", "15s", 15 * time.Second},
+		{"disabled zero", "0", 0},
+		{"disabled word", "off", 0},
+		{"invalid falls back", "soon", defaultCrossChainQuoteCacheTTL},
+		{"capped", "5m", maxCrossChainQuoteCacheTTL},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("SWAP_QUOTE_CACHE_TTL", tc.raw)
+			if got := crossChainQuoteCacheTTLFromEnv(); got != tc.want {
+				t.Fatalf("ttl = %s, want %s", got, tc.want)
+			}
+		})
+	}
 }

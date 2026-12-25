@@ -409,6 +409,15 @@ THORChain quotes are fetched from a public THORNode gateway (`GET /thorchain/quo
 
 THORChain quotes include expected output, ETA, expiry and route metadata. Native inbound transaction building and status tracking are not implemented yet; use the quote for comparison only.
 
+### Cross-chain quote cache
+
+The cross-chain aggregator caches each provider's quote response for identical requests for a few seconds and collapses concurrent duplicates into a single upstream call, so quote-only traffic (default amounts on pair pages, repeated refreshes, benchmark collectors) does not burn provider quotas — Relay's default quota is 50 requests/minute per app.
+
+- `SWAP_QUOTE_CACHE_TTL=8s` — cache window per provider response; `0`/`off` disables the cache. Capped at `60s`.
+- Only successful provider responses are cached; failures are retried on the next request and never cached.
+- The window is capped by the earliest quote `expires_at` minus 5 seconds, so a cached quote never outlives the provider expiry it carries.
+- Cached results are deep-copied per response and skipped by the provider health observer, so availability/latency metrics only count real upstream calls.
+
 ### Jupiter Solana same-chain quotes
 
 Jupiter aggregates Solana DEX liquidity through `GET /swap/v1/quote` and builds serialized Solana transactions through `POST /swap/v1/swap`. Native SOL is mapped automatically to wrapped SOL (`So11111111111111111111111111111111111111112`), and `wrapAndUnwrapSol` is enabled when building. Configuration:

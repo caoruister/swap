@@ -125,6 +125,13 @@ endpoint returns `200` with an empty `quotes` list and the provider reasons in
 `warnings`; `502` is reserved for upstream provider failures. If `sender` or
 `recipient` is omitted, providers quote with placeholder wallet addresses.
 
+Cross-chain provider responses are cached for identical requests for a few
+seconds (`SWAP_QUOTE_CACHE_TTL`, default `8s`, `0`/`off` disables) and
+concurrent identical requests share one upstream call, so repeated quote-only
+requests stay within provider rate limits. Each response still carries a fresh
+`request_id`; cached quotes never outlive the provider expiry they report in
+`expires_at`, and provider failures are never cached.
+
 ### Split route planning
 
 ```bash

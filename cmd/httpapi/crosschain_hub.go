@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/lfaoro/swap/internal/aggregator"
 	"github.com/lfaoro/swap/internal/providers/crosschain/bungee"
@@ -13,12 +14,48 @@ import (
 	"github.com/lfaoro/swap/internal/providers/crosschain/thorchain"
 )
 
+const (
+	defaultCrossChainQuoteCacheTTL = 8 * time.Second
+	maxCrossChainQuoteCacheTTL     = 60 * time.Second
+)
+
+// crossChainQuoteCacheTTLFromEnv parses SWAP_QUOTE_CACHE_TTL. Values such as "0" or
+// "off" disable the cache; invalid or oversized values fall back to the default.
+func crossChainQuoteCacheTTLFromEnv() time.Duration {
+	raw := strings.ToLower(strings.TrimSpace(os.Getenv("SWAP_QUOTE_CACHE_TTL")))
+	switch raw {
+	case "":
+		return defaultCrossChainQuoteCacheTTL
+	case "off", "none", "false", "0", "0s":
+		return 0
+	}
+	ttl, err := time.ParseDuration(raw)
+	if err != nil || ttl < 0 {
+		log.Printf("invalid SWAP_QUOTE_CACHE_TTL %q; using default %s", raw, defaultCrossChainQuoteCacheTTL)
+		return defaultCrossChainQuoteCacheTTL
+	}
+	if ttl > maxCrossChainQuoteCacheTTL {
+		log.Printf("SWAP_QUOTE_CACHE_TTL %s capped at %s", ttl, maxCrossChainQuoteCacheTTL)
+		ttl = maxCrossChainQuoteCacheTTL
+	}
+	return ttl
+}
+
 // newCrossChainAggregatorFromEnv builds the configured cross-chain provider set.
 // LI.FI is enabled by default; Rango, Bungee and Relay are added automatically
 // when their credentials are configured. Set SWAP_CROSSCHAIN_PROVIDERS=none to
 // disable all providers or provide a comma-separated list
 // (supported: lifi, rango, bungee, relay, thorchain).
 func newCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
+	agg := buildCrossChainAggregatorFromEnv()
+	if ttl := crossChainQuoteCacheTTLFromEnv(); ttl > 0 {
+		agg.SetQuoteCacheTTL(ttl)
+		log.Printf("cross-chain quote cache: %s", ttl)
+	}
+	return agg
+}
+
+func buildCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 	raw := strings.ToLower(strings.TrimSpace(os.Getenv("SWAP_CROSSCHAIN_PROVIDERS")))
 	switch raw {
 	case "none", "mock", "off", "false", "0":
