@@ -23,6 +23,11 @@ const walletRpcOrigins = [
   "https://api.mainnet-beta.solana.com",
 ];
 
+// Cloudflare proxies the site and may inject its Web Analytics beacon into
+// HTML at the edge; keep it allowed so the zone analytics keep working.
+const cloudflareAnalyticsScriptOrigin = "https://static.cloudflareinsights.com";
+const cloudflareAnalyticsConnectOrigin = "https://cloudflareinsights.com";
+
 // WalletConnect v2 relay and supporting services used by the optional mobile
 // wallet flow.
 const walletConnectOrigins = [
@@ -47,7 +52,12 @@ function originOf(value: string): string | null {
 }
 
 function buildContentSecurityPolicy(frameAncestors: string): string {
-  const connect = new Set<string>(["'self'", ...walletRpcOrigins, ...walletConnectOrigins]);
+  const connect = new Set<string>([
+    "'self'",
+    cloudflareAnalyticsConnectOrigin,
+    ...walletRpcOrigins,
+    ...walletConnectOrigins,
+  ]);
   const solanaOrigin = originOf(solanaRpcUrl);
   if (solanaOrigin) connect.add(solanaOrigin);
   const directives = [
@@ -55,7 +65,7 @@ function buildContentSecurityPolicy(frameAncestors: string): string {
     // App Router pages are statically prerendered and cached at the edge, so
     // per-request nonces are not available; inline Next.js scripts and Tailwind
     // style attributes still require 'unsafe-inline'.
-    "script-src 'self' 'unsafe-inline'",
+    `script-src 'self' 'unsafe-inline' ${cloudflareAnalyticsScriptOrigin}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",

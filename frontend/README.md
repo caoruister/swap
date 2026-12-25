@@ -376,7 +376,7 @@ execution, and Next.js sets security headers
 with `X-Powered-By` disabled and a `Content-Security-Policy` (see
 `next.config.ts`): `default-src 'self'`, `frame-ancestors 'none'` on main
 pages, `frame-src 'none'`, `object-src 'none'`, `base-uri 'self'`,
-`form-action 'self'`, `script-src 'self' 'unsafe-inline'`,
+`form-action 'self'`, `script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com`,
 `style-src 'self' 'unsafe-inline'` and a `connect-src` allowlist covering the
 browser wallet RPC endpoints (`lib/wallet.ts`, `NEXT_PUBLIC_SOLANA_RPC_URL`) and
 WalletConnect relay/services. `/embed` serves the same policy with
