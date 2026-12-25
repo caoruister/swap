@@ -373,6 +373,13 @@ received amount when the provider supplies one. Selected quotes show a live
 expiry countdown; execution is disabled once a quote expires until
 the user refreshes quotes. Build risk flags from the backend are shown before
 execution, and Next.js sets security headers
-with `X-Powered-By` disabled. EVM and Solana source signing are supported;
+with `X-Powered-By` disabled and a `Content-Security-Policy` (see
+`next.config.ts`): `default-src 'self'`, `frame-ancestors 'none'` on main
+pages, `frame-src 'none'`, `object-src 'none'`, `base-uri 'self'`,
+`form-action 'self'`, `script-src 'self' 'unsafe-inline'`,
+`style-src 'self' 'unsafe-inline'` and a `connect-src` allowlist covering the
+browser wallet RPC endpoints (`lib/wallet.ts`, `NEXT_PUBLIC_SOLANA_RPC_URL`) and
+WalletConnect relay/services. `/embed` serves the same policy with
+`frame-ancestors` from `EMBED_FRAME_ANCESTORS`. EVM and Solana source signing are supported;
 Bitcoin signing is planned for a later milestone. Mock quotes are marked
 non-executable and never selected as the best route.

@@ -169,6 +169,9 @@ expect_body "Home positioning" "Why open SwapMesh instead of your wallet?"
 expect_header "Home X-Frame-Options" "x-frame-options" "DENY"
 expect_header "Home X-Content-Type-Options" "x-content-type-options" "nosniff"
 expect_header "Home Referrer-Policy" "referrer-policy" "strict-origin-when-cross-origin"
+expect_header "Home CSP default-src" "content-security-policy" "default-src 'self'"
+expect_header "Home CSP frame-ancestors" "content-security-policy" "frame-ancestors 'none'"
+expect_header "Home CSP object-src" "content-security-policy" "object-src 'none'"
 expect_header_absent "Home X-Powered-By" "x-powered-by"
 if [[ "${EXPECT_HSTS:-1}" == "1" ]]; then
   expect_header "Home HSTS" "strict-transport-security" "max-age="
@@ -248,6 +251,7 @@ expect_header "Admin X-Frame-Options" "x-frame-options" "DENY"
 fetch "/embed"
 expect_status "Embed page" 200
 expect_header "Embed CSP" "content-security-policy" "frame-ancestors"
+expect_header "Embed CSP default-src" "content-security-policy" "default-src 'self'"
 expect_header_absent "Embed X-Frame-Options" "x-frame-options"
 if [[ -n "${EXPECT_EMBED_FRAME_ANCESTORS:-}" ]]; then
   expect_header "Embed CSP policy" "content-security-policy" "frame-ancestors ${EXPECT_EMBED_FRAME_ANCESTORS}"

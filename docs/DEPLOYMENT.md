@@ -75,7 +75,7 @@ Expected:
 - `/api/v1/config` shows the intended providers (including `bungee` and `relay` when configured), integrator fee and rate limit.
 - `/api/v1/providers/health` lists configured v2 providers and their observed quote/build/status request/error counts and latency summaries.
 - `/robots.txt` and `/sitemap.xml` contain `NEXT_PUBLIC_SITE_URL` (not `localhost`).
-- Security headers are present and `X-Powered-By` is absent; `/` and `/admin` return `X-Frame-Options: DENY`, `/embed` returns `Content-Security-Policy: frame-ancestors ...` matching `EMBED_FRAME_ANCESTORS`, and `/embed.js` returns `Cross-Origin-Resource-Policy: cross-origin`.
+- Security headers are present and `X-Powered-By` is absent; `/`, `/admin` and other main pages return `X-Frame-Options: DENY` and a `Content-Security-Policy` with `default-src 'self'` and `frame-ancestors 'none'`; `/embed` returns a `Content-Security-Policy` whose `frame-ancestors` matches `EMBED_FRAME_ANCESTORS`; `/embed.js` returns `Cross-Origin-Resource-Policy: cross-origin`. If you change browser RPC endpoints or add a WalletConnect relay host, update `walletRpcOrigins`/`walletConnectOrigins` in `frontend/next.config.ts` or the new origin is blocked by `connect-src`.
 - If brand defaults are configured, `/` and `/embed` show the expected name/logo/colors; verify invalid `brand_logo`/`accent` query values are ignored and fall back safely.
 - External `/metrics` returns `404`. Scrape metrics from the Docker network, for example:
 
