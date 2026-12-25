@@ -58,7 +58,9 @@ if ! docker run --rm -v "${tmp}:/etc/caddy/Caddyfile:ro" "$CADDY_IMAGE" \
   exit 1
 fi
 
-install -m 0644 "$tmp" "$CADDYFILE"
+# Write in place: the Caddyfile is a single-file bind mount, so replacing the
+# inode (mv/install) would leave the container reading the old file.
+cat "$tmp" > "$CADDYFILE"
 
 if ! docker exec "$CADDY_CONTAINER" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >"$log_reload" 2>&1; then
   cp "$backup" "$CADDYFILE"
