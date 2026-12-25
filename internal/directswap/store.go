@@ -144,6 +144,32 @@ func (s *Store) Create(order Order) (Order, error) {
 	return order, nil
 }
 
+// FindByIdempotencyKey returns the order created with the given client
+// idempotency key, if any.
+func (s *Store) FindByIdempotencyKey(key string) (Order, bool) {
+	if s == nil {
+		return Order{}, false
+	}
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return Order{}, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var found Order
+	ok := false
+	for _, order := range s.orders {
+		if order.IdempotencyKey != key {
+			continue
+		}
+		if !ok || order.CreatedAt.Before(found.CreatedAt) {
+			found = order
+			ok = true
+		}
+	}
+	return found, ok
+}
+
 // Get returns an order by id.
 func (s *Store) Get(id string) (Order, bool) {
 	if s == nil {

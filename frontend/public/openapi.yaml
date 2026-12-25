@@ -766,8 +766,22 @@ paths:
         response contains the temporary third-party deposit address, optional
         memo/tag, exact amount, expiry, disclosures and order status
         (`awaiting_deposit`). Orders are custodial while in progress.
+
+        Send `idempotency_key` (body) or an `Idempotency-Key` header to make
+        creation retry-safe: repeating the same request with the same key
+        returns `200` with the original order and `replayed: true` without
+        creating a second provider deposit order, while reusing the key with a
+        different route, amount, recipient, refund address or provider returns
+        `409 Conflict`.
       parameters:
         - $ref: "#/components/parameters/RequestIdHeader"
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Optional retry key (1-128 characters of letters, digits, `.`, `_`, `:`, `-`); takes precedence over the body field.
+          schema:
+            type: string
+            maxLength: 128
       requestBody:
         required: true
         content:
@@ -775,6 +789,15 @@ paths:
             schema:
               $ref: "#/components/schemas/DirectSwapOrderRequest"
       responses:
+        "200":
+          description: Idempotent replay of an existing direct transfer order (`replayed: true`)
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectSwapOrderResponse"
         "201":
           description: Direct transfer order created
           headers:
@@ -788,6 +811,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/RateLimited"
         "502":
@@ -2044,6 +2069,10 @@ components:
             provider:
               type: string
               description: Optional provider name; defaults to the best direct quote.
+            idempotency_key:
+              type: string
+              maxLength: 128
+              description: Optional retry key; the same key and payload replay the stored order instead of creating another one.
 
     DirectSwapQuote:
       type: object
@@ -2238,6 +2267,9 @@ components:
           type: array
           items:
             type: string
+        replayed:
+          type: boolean
+          description: True when an idempotency key replayed an existing order.
 
     DirectProviderInfo:
       type: object

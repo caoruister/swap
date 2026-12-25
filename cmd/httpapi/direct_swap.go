@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -220,14 +221,15 @@ func directProvidersHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 type directSwapRequest struct {
-	FromChainID string `json:"from_chain_id"`
-	ToChainID   string `json:"to_chain_id"`
-	FromToken   string `json:"from_token"`
-	ToToken     string `json:"to_token"`
-	Amount      string `json:"amount"`
-	Recipient   string `json:"recipient,omitempty"`
-	RefundTo    string `json:"refund_to,omitempty"`
-	Provider    string `json:"provider,omitempty"`
+	FromChainID    string `json:"from_chain_id"`
+	ToChainID      string `json:"to_chain_id"`
+	FromToken      string `json:"from_token"`
+	ToToken        string `json:"to_token"`
+	Amount         string `json:"amount"`
+	Recipient      string `json:"recipient,omitempty"`
+	RefundTo       string `json:"refund_to,omitempty"`
+	Provider       string `json:"provider,omitempty"`
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
 }
 
 type directQuotesResponse struct {
@@ -248,6 +250,95 @@ type directOrderResponse struct {
 	Order       directswap.Order `json:"order"`
 	Disclosures []string         `json:"disclosures"`
 	Warnings    []string         `json:"warnings,omitempty"`
+	Replayed    bool             `json:"replayed,omitempty"`
+}
+
+// directOrderIdempotencyLocks serializes in-flight order creation per
+// idempotency key.
+var directOrderIdempotencyLocks = struct {
+	sync.Mutex
+	locks map[string]*directOrderIdempotencyLock
+}{locks: map[string]*directOrderIdempotencyLock{}}
+
+type directOrderIdempotencyLock struct {
+	mu   sync.Mutex
+	refs int
+}
+
+func lockIdempotencyKey(key string) func() {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return func() {}
+	}
+	group := &directOrderIdempotencyLocks
+	group.Lock()
+	lock := group.locks[key]
+	if lock == nil {
+		lock = &directOrderIdempotencyLock{}
+		group.locks[key] = lock
+	}
+	lock.refs++
+	group.Unlock()
+
+	lock.mu.Lock()
+	return func() {
+		lock.mu.Unlock()
+		group.Lock()
+		lock.refs--
+		if lock.refs == 0 {
+			delete(group.locks, key)
+		}
+		group.Unlock()
+	}
+}
+
+// normalizeIdempotencyKey trims and validates a client idempotency key. An
+// empty key disables idempotent replay and returns ("", true).
+func normalizeIdempotencyKey(raw string) (string, bool) {
+	key := strings.TrimSpace(raw)
+	if key == "" {
+		return "", true
+	}
+	if len(key) > 128 {
+		return "", false
+	}
+	for _, r := range key {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case r == '.', r == '_', r == ':', r == '-':
+		default:
+			return "", false
+		}
+	}
+	return key, true
+}
+
+// directOrderMatchesRequest reports whether a stored order represents the
+// same request as resolved (same route, amount, recipient and refund address).
+func directOrderMatchesRequest(order directswap.Order, resolved directswap.ResolvedRequest, provider string) bool {
+	if order.FromChainID != resolved.FromChain.ID || order.ToChainID != resolved.ToChain.ID {
+		return false
+	}
+	if !strings.EqualFold(strings.TrimSpace(order.FromToken.Address), strings.TrimSpace(resolved.FromToken.Address)) {
+		return false
+	}
+	if !strings.EqualFold(strings.TrimSpace(order.ToToken.Address), strings.TrimSpace(resolved.ToToken.Address)) {
+		return false
+	}
+	if !strings.EqualFold(strings.TrimSpace(order.Recipient), strings.TrimSpace(resolved.Recipient)) {
+		return false
+	}
+	if !strings.EqualFold(strings.TrimSpace(order.RefundTo), strings.TrimSpace(resolved.RefundTo)) {
+		return false
+	}
+	if p := strings.ToLower(strings.TrimSpace(provider)); p != "" && !strings.EqualFold(order.Provider, p) {
+		return false
+	}
+	cmp, err := pricing.Compare(order.AmountIn, resolved.Amount)
+	if err != nil || cmp != 0 {
+		return false
+	}
+	return true
 }
 
 func resolveDirectRequest(w http.ResponseWriter, input directSwapRequest, requireRecipient bool) (directswap.ResolvedRequest, bool) {
@@ -485,9 +576,33 @@ func directOrderCreateHandler(w http.ResponseWriter, r *http.Request, ctx contex
 		writeJSONError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+	idempotencyKey, ok := normalizeIdempotencyKey(firstNonEmpty(r.Header.Get("Idempotency-Key"), input.IdempotencyKey))
+	if !ok {
+		writeJSONError(w, http.StatusBadRequest, "idempotency key must be 1-128 characters of letters, digits, dot, underscore, colon or dash")
+		return
+	}
 	resolved, ok := resolveDirectRequest(w, input, true)
 	if !ok {
 		return
+	}
+	// Serialize concurrent requests that share an idempotency key so a retry
+	// or double submit cannot create two provider orders.
+	unlock := lockIdempotencyKey(idempotencyKey)
+	defer unlock()
+	if idempotencyKey != "" && directOrderStore != nil {
+		if existing, found := directOrderStore.FindByIdempotencyKey(idempotencyKey); found {
+			if !directOrderMatchesRequest(existing, resolved, input.Provider) {
+				writeJSONError(w, http.StatusConflict, "idempotency key was already used for a different direct transfer order; use a new key for a new order")
+				return
+			}
+			writeJSON(w, http.StatusOK, directOrderResponse{
+				RequestID:   reqID,
+				Order:       existing,
+				Disclosures: directswap.Disclosures(),
+				Replayed:    true,
+			})
+			return
+		}
 	}
 	if directSwapRegistry == nil || !directSwapRegistry.HasProviders() {
 		writeJSONError(w, http.StatusServiceUnavailable, "direct transfer providers are not configured")
@@ -576,6 +691,7 @@ func directOrderCreateHandler(w http.ResponseWriter, r *http.Request, ctx contex
 		writeJSONError(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	order.IdempotencyKey = idempotencyKey
 	if directOrderStore == nil {
 		writeJSONError(w, http.StatusServiceUnavailable, "direct order store is not configured")
 		return

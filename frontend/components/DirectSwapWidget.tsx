@@ -112,6 +112,7 @@ export default function DirectSwapWidget() {
   const [orderError, setOrderError] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const presetAppliedRef = useRef(false);
+  const orderIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   useEffect(() => {
     if (presetAppliedRef.current || chains.length === 0) return;
@@ -347,12 +348,36 @@ export default function DirectSwapWidget() {
     if (!quoteRequest || !selectedQuote || !selectedQuote.executable) return;
     setCreatingOrder(true);
     setOrderError(null);
+    // Reuse the same key when a retry has the same order inputs so a double
+    // submit or network retry cannot create a second deposit order.
+    const fingerprint = JSON.stringify([
+      quoteRequest.from_chain_id,
+      quoteRequest.to_chain_id,
+      quoteRequest.from_token,
+      quoteRequest.to_token,
+      quoteRequest.amount,
+      recipient.trim(),
+      refundTo.trim(),
+      selectedQuote.provider,
+    ]);
+    let idempotencyKey = orderIdempotencyRef.current?.fingerprint === fingerprint
+      ? orderIdempotencyRef.current.key
+      : "";
+    if (!idempotencyKey) {
+      idempotencyKey =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `order-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+      orderIdempotencyRef.current = { fingerprint, key: idempotencyKey };
+    }
     try {
       const response = await createDirectOrder({
         ...quoteRequest,
         recipient: recipient.trim(),
         provider: selectedQuote.provider,
+        idempotency_key: idempotencyKey,
       });
+      orderIdempotencyRef.current = null;
       setOrderResponse(response);
       setOrderHistory(saveDirectOrderHistoryEntry(directOrderHistoryEntry(response.order)));
       try {

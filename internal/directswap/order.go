@@ -44,6 +44,7 @@ type Order struct {
 	ID              string              `json:"id"`
 	Provider        string              `json:"provider"`
 	ProviderOrderID string              `json:"provider_order_id,omitempty"`
+	IdempotencyKey  string              `json:"idempotency_key,omitempty"`
 	Status          string              `json:"status"`
 	FromChainID     string              `json:"from_chain_id"`
 	ToChainID       string              `json:"to_chain_id"`

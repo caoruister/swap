@@ -216,3 +216,45 @@ test("shareable direct order tracking page loads and refreshes status", async ({
   });
   await expect(page.getByText("Completed", { exact: true })).toBeVisible();
 });
+
+test("direct order creation reuses an idempotency key when retried", async ({ page }) => {
+  const bodies: Array<Record<string, unknown>> = [];
+  let attempts = 0;
+  await page.route("**/api/v1/direct/orders", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    attempts += 1;
+    bodies.push((route.request().postDataJSON() ?? {}) as Record<string, unknown>);
+    if (attempts === 1) {
+      await route.fulfill({
+        status: 502,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "provider temporarily unavailable" }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto("/direct");
+  await page.getByLabel("You send amount").fill("0.1");
+  await page.getByLabel("Recipient address").fill("T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb");
+  await page.getByRole("button", { name: "Get transfer quotes" }).click();
+  await expect(page.getByText("1 provider compared")).toBeVisible({ timeout: 15_000 });
+
+  await page.getByRole("button", { name: "Create transfer order" }).click();
+  await expect(page.getByText("provider temporarily unavailable")).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Create transfer order" }).click();
+  await expect(page.getByRole("heading", { name: "Transfer order" })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  expect(bodies).toHaveLength(2);
+  const [firstKey, secondKey] = bodies.map((body) => String(body.idempotency_key ?? ""));
+  expect(firstKey).toMatch(/^[A-Za-z0-9_-]{8,128}$/);
+  expect(secondKey).toBe(firstKey);
+});

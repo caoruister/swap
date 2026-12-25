@@ -283,6 +283,15 @@ Endpoints:
   `custodial`, `refund_policy`, `terms_url`, timestamps and `expires_at`.
   `502` is returned when the provider fails or omits the deposit address/order
   id; `503` when no provider is configured or the order store is full.
+
+  Send `idempotency_key` in the body or an `Idempotency-Key` header (1–128
+  characters of letters, digits, `.`, `_`, `:`, `-`) to make creation retry-safe:
+  repeating the same request with the same key returns `200` with the original
+  `order` and `replayed: true` without creating a second provider deposit
+  order, while reusing the key with a different route, amount, recipient,
+  refund address or provider returns `409 Conflict`. Requests without a key keep
+  the original create behaviour. The Web `/direct` page generates a key per
+  order and reuses it when an attempt is retried.
 - `GET /v1/direct/orders?id=dso-...` — returns the stored order and refreshes
   non-terminal orders from the provider. Statuses are normalized to
   `awaiting_deposit`, `confirming`, `processing`, `sending`, `completed`,

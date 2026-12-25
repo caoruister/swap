@@ -303,6 +303,37 @@ func TestStorePersistenceAndLimits(t *testing.T) {
 	}
 }
 
+func TestStoreFindByIdempotencyKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "orders.json")
+	store, err := NewStore(StoreOptions{Path: path, Max: 10})
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	created, err := store.Create(Order{Provider: "acme", Status: StatusAwaitingDeposit, IdempotencyKey: "key-1"})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	got, ok := store.FindByIdempotencyKey("key-1")
+	if !ok || got.ID != created.ID || got.IdempotencyKey != "key-1" {
+		t.Fatalf("find = %+v (ok=%v)", got, ok)
+	}
+	if _, ok := store.FindByIdempotencyKey("missing"); ok {
+		t.Fatal("expected no match for unknown key")
+	}
+	if _, ok := store.FindByIdempotencyKey("  "); ok {
+		t.Fatal("expected no match for empty key")
+	}
+
+	reloaded, err := NewStore(StoreOptions{Path: path, Max: 10})
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	got, ok = reloaded.FindByIdempotencyKey("key-1")
+	if !ok || got.ID != created.ID {
+		t.Fatalf("reloaded find = %+v (ok=%v)", got, ok)
+	}
+}
+
 func TestHTTPProviderContract(t *testing.T) {
 	var sawAuth string
 	expires := time.Now().Add(15 * time.Minute).UTC().Truncate(time.Second)

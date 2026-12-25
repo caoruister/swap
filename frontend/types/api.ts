@@ -745,6 +745,7 @@ export interface DirectSwapQuoteRequest {
 export interface DirectSwapOrderRequest extends DirectSwapQuoteRequest {
   recipient: string;
   provider?: string;
+  idempotency_key?: string;
 }
 
 export interface DirectSwapQuote {

@@ -393,6 +393,87 @@ func TestDirectOrderCreateAndStatusLifecycle(t *testing.T) {
 	}
 }
 
+func TestDirectOrderCreateIdempotency(t *testing.T) {
+	provider := newDirectQuoteProvider("acme", "9842.16", 720)
+	store := withDirectRegistry(t, provider)
+
+	post := func(body string, headers map[string]string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/v1/direct/orders", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		directOrdersHandler(w, req)
+		return w
+	}
+
+	body := directQuoteBody(`"provider":"acme","idempotency_key":"order-key-1"`)
+	first := post(body, nil)
+	if first.Code != http.StatusCreated {
+		t.Fatalf("first create status=%d body=%s", first.Code, first.Body.String())
+	}
+	var firstResp directOrderResponse
+	if err := json.Unmarshal(first.Body.Bytes(), &firstResp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if firstResp.Order.IdempotencyKey != "order-key-1" || firstResp.Replayed {
+		t.Fatalf("first response = %+v", firstResp)
+	}
+	if stored, ok := store.Get(firstResp.Order.ID); !ok || stored.IdempotencyKey != "order-key-1" {
+		t.Fatalf("stored order = %+v (ok=%v)", stored, ok)
+	}
+
+	// Same key and same payload replays the existing order instead of creating
+	// a second provider deposit order.
+	replay := post(body, nil)
+	if replay.Code != http.StatusOK {
+		t.Fatalf("replay status=%d body=%s", replay.Code, replay.Body.String())
+	}
+	var replayResp directOrderResponse
+	if err := json.Unmarshal(replay.Body.Bytes(), &replayResp); err != nil {
+		t.Fatalf("decode replay: %v", err)
+	}
+	if !replayResp.Replayed || replayResp.Order.ID != firstResp.Order.ID {
+		t.Fatalf("replay response = %+v", replayResp)
+	}
+	// The header form selects the same idempotency key as the body field.
+	headerReplay := post(directQuoteBody(`"provider":"acme"`), map[string]string{"Idempotency-Key": "order-key-1"})
+	if headerReplay.Code != http.StatusOK {
+		t.Fatalf("header replay status=%d body=%s", headerReplay.Code, headerReplay.Body.String())
+	}
+	provider.mu.Lock()
+	if len(provider.orderReqs) != 1 {
+		t.Fatalf("provider order calls = %d, want 1", len(provider.orderReqs))
+	}
+	provider.mu.Unlock()
+
+	// Same key with a different amount is a conflict, not a silent replay.
+	conflict := post(directQuoteBody(`"provider":"acme","amount":"0.2","idempotency_key":"order-key-1"`), nil)
+	if conflict.Code != http.StatusConflict {
+		t.Fatalf("conflict status=%d body=%s", conflict.Code, conflict.Body.String())
+	}
+	if len(store.All()) != 1 {
+		t.Fatalf("orders stored = %d, want 1", len(store.All()))
+	}
+
+	// A new key creates a second order.
+	second := post(directQuoteBody(`"provider":"acme","idempotency_key":"order-key-2"`), nil)
+	if second.Code != http.StatusCreated {
+		t.Fatalf("second key status=%d body=%s", second.Code, second.Body.String())
+	}
+	// Invalid keys are rejected.
+	invalid := post(directQuoteBody(`"provider":"acme","idempotency_key":"bad key!"`), nil)
+	if invalid.Code != http.StatusBadRequest {
+		t.Fatalf("invalid key status=%d body=%s", invalid.Code, invalid.Body.String())
+	}
+	// Requests without a key keep the old behaviour.
+	noKey := post(directQuoteBody(`"provider":"acme"`), nil)
+	if noKey.Code != http.StatusCreated {
+		t.Fatalf("no key status=%d body=%s", noKey.Code, noKey.Body.String())
+	}
+}
+
 func TestDirectOrderCreateValidation(t *testing.T) {
 	provider := newDirectQuoteProvider("acme", "9842.16", 720)
 	withDirectRegistry(t, provider)
