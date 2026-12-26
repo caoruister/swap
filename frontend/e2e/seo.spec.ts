@@ -129,6 +129,48 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   await page.goto("/coins/not-a-coin");
   await expect(page.getByRole("heading", { name: "404", exact: true })).toBeVisible();
 
+  const longTailSwap = await page.goto("/swap/usdt-to-eth");
+  expect(longTailSwap?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "Swap USDT to ETH", level: 1, exact: true }),
+  ).toBeVisible();
+
+  const sameChainSwap = await page.goto("/swap/bnb-to-usdt");
+  expect(sameChainSwap?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "Swap BNB to USDT", level: 1, exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /USDT → USDC/ }).first()).toHaveAttribute(
+    "href",
+    "/swap/usdt-to-usdc",
+  );
+
+  const longTailBridge = await page.goto("/bridge/ethereum-to-bsc");
+  expect(longTailBridge?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "Ethereum to BNB Smart Chain bridge", exact: true }),
+  ).toBeVisible();
+
+  const daiCoin = await page.goto("/coins/dai");
+  expect(daiCoin?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "Swap Dai (DAI) across chains", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /ETH to DAI/ }).first()).toHaveAttribute(
+    "href",
+    "/swap/eth-to-dai",
+  );
+
+  const bnbCoin = await page.goto("/coins/bnb");
+  expect(bnbCoin?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "Swap BNB to USDT on BNB Smart Chain", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /BNB to USDT/ }).first()).toHaveAttribute(
+    "href",
+    "/swap/bnb-to-usdt",
+  );
+
   const sitemap = await request.get("/sitemap.xml");
   expect(sitemap.status()).toBe(200);
   const xml = await sitemap.text();
@@ -145,6 +187,13 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   expect(xml).toContain("/coins");
   expect(xml).toContain("/coins/btc");
   expect(xml).toContain("/coins/usdt");
+  expect(xml).toContain("/coins/dai");
+  expect(xml).toContain("/coins/bnb");
+  expect(xml).toContain("/swap/usdt-to-eth");
+  expect(xml).toContain("/swap/sol-to-btc");
+  expect(xml).toContain("/swap/bnb-to-usdt");
+  expect(xml).toContain("/bridge/ethereum-to-bsc");
+  expect(xml).toContain("/bridge/arbitrum-to-solana");
 });
 
 test("TON swap page falls back to direct transfer when wallet routes fail", async ({ page }) => {

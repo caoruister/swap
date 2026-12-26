@@ -109,7 +109,7 @@ export const COIN_PAGES: ReadonlyArray<CoinPage> = [
           "Any injected EVM wallet works, and WalletConnect is used for mobile wallets. SwapMesh never asks for your seed phrase and cannot move funds without your signature.",
       },
     ],
-    related: ["usdc", "usdt", "btc", "sol"],
+    related: ["usdc", "usdt", "btc", "sol", "dai"],
   },
   {
     slug: "usdt",
@@ -160,7 +160,7 @@ export const COIN_PAGES: ReadonlyArray<CoinPage> = [
           "TRON and Solana routes are usually the cheapest because fees are small and finality is fast; Ethereum routes add mainnet gas. Each quote lists gas, provider fees and the net amount you receive.",
       },
     ],
-    related: ["usdc", "btc", "eth", "ton"],
+    related: ["usdc", "btc", "eth", "ton", "dai", "bnb"],
   },
   {
     slug: "usdc",
@@ -207,7 +207,7 @@ export const COIN_PAGES: ReadonlyArray<CoinPage> = [
           "Yes. Same-chain Solana swaps are built through Jupiter and cross-chain routes through the configured bridge aggregators, with the destination Solana address validated before signing.",
       },
     ],
-    related: ["usdt", "eth", "sol", "btc"],
+    related: ["usdt", "eth", "sol", "btc", "dai"],
   },
   {
     slug: "sol",
@@ -326,7 +326,90 @@ export const COIN_PAGES: ReadonlyArray<CoinPage> = [
     ],
     related: ["btc", "usdt"],
   },
+  {
+    slug: "dai",
+    symbol: "DAI",
+    name: "Dai",
+    title: "Swap Dai (DAI) across chains",
+    summary:
+      "Compare DAI swaps against ETH, USDT and USDC: live quotes from same-chain DEX aggregators with the DAI you receive, gas and price impact before you sign.",
+    intro:
+      "DAI is an overcollateralised stablecoin issued on Ethereum and bridged to the major rollups and sidechains. Most DAI moves are same-chain swaps, so SwapMesh compares DEX aggregator quotes by the DAI you actually receive after fees instead of the headline rate.",
+    chains: [
+      {
+        name: "Ethereum",
+        note: "Native DAI with 18 decimals. Selling ETH for DAI takes one signature; selling an ERC20 for DAI needs an approval first.",
+      },
+      {
+        name: "Arbitrum, Base, Optimism, Polygon, BNB Chain, Avalanche",
+        note: "Bridged DAI on each chain. Confirm you are swapping the DAI contract for that network, because the same symbol exists on several chains.",
+      },
+    ],
+    highlights: [
+      "ETH to DAI and DAI to USDT quotes come from same-chain DEX aggregators such as OKX DEX and ParaSwap when enabled.",
+      "Gas is reported in USD when the provider returns it, which matters most for small DAI swaps on Ethereum mainnet.",
+      "Stablecoin pairs should land close to 1:1 minus fees; a large gap usually means thin liquidity or high price impact.",
+    ],
+    faq: [
+      {
+        question: "Is DAI the same token on every chain?",
+        answer:
+          "The symbol is the same but the contracts are not: DAI on Arbitrum, Base, Optimism, Polygon, BNB Chain and Avalanche are bridged versions of Ethereum DAI. SwapMesh quotes the contract registered for the chain you select.",
+      },
+      {
+        question: "How do I swap ETH to DAI?",
+        answer:
+          "Choose Ethereum as both the source and destination chain, ETH as the input and DAI as the output. A same-chain aggregator quote returns the DAI amount after fees and you execute it with one signature.",
+      },
+      {
+        question: "Why is my DAI to USDT quote below 1:1?",
+        answer:
+          "The gap is the pool fee, price impact and gas on the route. Small trades in deep pools stay close to parity while large trades move the pool price, which the price impact field shows before you sign.",
+      },
+    ],
+    related: ["usdt", "usdc", "eth"],
+  },
+  {
+    slug: "bnb",
+    symbol: "BNB",
+    name: "BNB",
+    title: "Swap BNB to USDT on BNB Smart Chain",
+    summary:
+      "Compare BNB to USDT swaps on BNB Smart Chain: live DEX aggregator quotes with the USDT you receive, gas and price impact before you sign.",
+    intro:
+      "BNB is the native gas token of BNB Smart Chain (chain id 56). Swaps against BEP20 stablecoins stay on one chain, so the whole comparison is the DEX aggregator output: best executable amount, gas and price impact.",
+    chains: [
+      {
+        name: "BNB Smart Chain",
+        note: "Native BNB with 18 decimals. USDT on BSC also uses 18 decimals, unlike the 6-decimal USDT contracts on Ethereum, Tron and Solana.",
+      },
+    ],
+    highlights: [
+      "BNB to USDT is quoted by same-chain DEX aggregators such as OKX DEX and ParaSwap when enabled.",
+      "USDT on BNB Smart Chain uses 18 decimals; confirm the BEP20 contract address in your wallet before signing.",
+      "Same-chain swaps settle in one transaction, so gas and price impact are the only costs beyond the rate.",
+    ],
+    faq: [
+      {
+        question: "Can I bridge native BNB to another chain?",
+        answer:
+          "Bridge coverage for native BNB as a transfer asset depends on the configured providers. The listed page compares the same-chain BNB to USDT route, which DEX aggregators quote directly.",
+      },
+      {
+        question: "Why does USDT on BSC have 18 decimals?",
+        answer:
+          "BNB Smart Chain's BEP20 USDT uses 18 decimals while ERC20, TRC20 and SPL USDT use 6. Raw units are converted before quoting, so amounts stay comparable, but the contract in your wallet must be the BSC one.",
+      },
+      {
+        question: "What does a BNB to USDT swap cost?",
+        answer:
+          "One swap transaction on BSC, usually a fraction of a cent in BNB gas, plus the pool fee and price impact already reflected in the quoted output. Gas is reported in USD when the provider supplies it.",
+      },
+    ],
+    related: ["usdt", "usdc", "eth"],
+  },
 ];
+
 
 const COIN_BY_SLUG = new Map(COIN_PAGES.map((coin) => [coin.slug, coin]));
 
