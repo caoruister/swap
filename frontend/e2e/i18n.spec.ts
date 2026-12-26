@@ -112,6 +112,16 @@ test("English direct swap page links to the Chinese direct swap page", async ({ 
   await expect(page.getByRole("heading", { name: "Direct swap FAQ" })).toBeVisible();
 });
 
+test("untranslated English pages fall back to the Chinese home in the switcher", async ({
+  page,
+}) => {
+  await page.goto("/swap");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(
+    page.getByRole("link", { name: "Switch to Chinese" }).first(),
+  ).toHaveAttribute("href", "/zh");
+});
+
 test.describe("Chinese home on phone viewport", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 

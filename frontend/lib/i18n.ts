@@ -38,12 +38,15 @@ export function localizedHref(locale: Locale, path: string): string {
 // translation exists, otherwise at that locale's home page.
 export function localeSwitchHref(locale: Locale, pathname?: string): string {
   const target = otherLocale(locale);
+  const current = pathname ?? "/";
   if (target === DEFAULT_LOCALE) {
     // Switching from /zh/... back to English.
-    const suffix = (pathname ?? "/").replace(/^\/zh(?=\/|$)/, "") || "/";
+    const suffix = current.replace(/^\/zh(?=\/|$)/, "") || "/";
     return TRANSLATED_PATHS.has(suffix) ? suffix : "/";
   }
-  return localizedHref(target, pathname && TRANSLATED_PATHS.has(pathname) ? pathname : "/");
+  const stripped = current.replace(/^\/zh(?=\/|$)/, "") || "/";
+  const localized = localizedHref(target, stripped);
+  return localized === stripped ? `/${target}` : localized;
 }
 
 const en = {
