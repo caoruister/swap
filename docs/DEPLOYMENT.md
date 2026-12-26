@@ -161,6 +161,12 @@ The script accepts `SWAPMESH_PROJECT_DIR`, `SWAPMESH_PROJECT_NAME`, `SWAPMESH_TR
 
 ### Edge config self-heal (`swapmesh.best`)
 
+> Production migrated to the isolated edge on 2026-12-26: Cloudflare routes
+> `swapmesh.best` to `caddy-edge` on port 8443, the `swapmesh.best` block was
+> removed from `/etc/crossflow/caddy/Caddyfile` and
+> `swapmesh-edge-repair.timer` was disabled and deleted. The self-heal path
+> below is kept for rollback or for hosts that still share the crossflow Caddy.
+
 The host Caddy config (`/etc/crossflow/caddy/Caddyfile`) is shared with the
 crossflow deployment. A crossflow release can overwrite it with an
 `xfswap.best`-only file, which drops the `swapmesh.best` site block and makes
