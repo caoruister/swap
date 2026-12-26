@@ -5,13 +5,22 @@
 # volume. Other projects on the same host (for example CrossFlowSwap) cannot
 # overwrite it, unlike the shared /etc/crossflow/caddy/Caddyfile.
 #
-# Upstreams use the Compose service names (api:8081 and frontend:3000). Publish
-# this container on dedicated host ports (SWAPMESH_HTTP_PORT/SWAPMESH_HTTPS_PORT)
-# and route swapmesh.best to them with a Cloudflare origin rule. If Cloudflare
-# proxies the origin, either mount a Cloudflare Origin certificate and add
-# `tls <cert> <key>` below or allow the ACME HTTP-01 path through the proxy.
+# Upstreams use the Compose service names (api:8081 and frontend:3000) by
+# default. Override SWAP_API_UPSTREAM / SWAP_FRONTEND_UPSTREAM when the API or
+# frontend only listen on the host loopback (host networking).
+#
+# TLS uses the Cloudflare Origin certificate mounted at /etc/caddy/tls (see
+# docs/DEPLOYMENT.md "Edge isolation"). SWAP_HTTP_PORT / SWAP_HTTPS_PORT let the
+# container listen on non-default ports so it can share a host with another
+# Caddy instance that owns 80/443.
+{
+	http_port {$SWAP_HTTP_PORT:80}
+	https_port {$SWAP_HTTPS_PORT:443}
+}
 
 {$SWAP_DOMAIN:swapmesh.best} {
+	tls {$SWAP_TLS_CERT:/etc/caddy/tls/origin.pem} {$SWAP_TLS_KEY:/etc/caddy/tls/origin.key}
+
 	encode zstd gzip
 
 	header {
@@ -25,14 +34,14 @@
 	}
 
 	handle_path /api/* {
-		reverse_proxy api:8081 {
+		reverse_proxy {$SWAP_API_UPSTREAM:api:8081} {
 			header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
 			header_up X-Real-IP {remote_host}
 		}
 	}
 
 	handle {
-		reverse_proxy frontend:3000
+		reverse_proxy {$SWAP_FRONTEND_UPSTREAM:frontend:3000}
 	}
 
 	log {

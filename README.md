@@ -569,7 +569,7 @@ The script quotes a fixed route matrix (BTC, ETH, SOL, USDT and USDC across Bitc
 
 The deployable `deploy/systemd/swapmesh-benchmark.service` + `.timer` run the script against the local API every 30 minutes for the tracked `/rates` pairs, so quote history and trend charts accumulate continuously without extra dependencies. Install instructions are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-Production also installs `deploy/systemd/swapmesh-edge-repair.service` + `.timer`, which run `scripts/edge-config-repair.sh` every minute to restore the `swapmesh.best` site block in the shared crossflow Caddy config if a crossflow release overwrites it (otherwise Cloudflare returns 525 for the whole site).
+Production also installs `deploy/systemd/swapmesh-edge-repair.service` + `.timer`, which run `scripts/edge-config-repair.sh` every minute to restore the `swapmesh.best` site block in the shared crossflow Caddy config if a crossflow release overwrites it (otherwise Cloudflare returns 525 for the whole site). Once SwapMesh runs its own edge, these become unnecessary: the `isolated-edge` Compose profile starts a dedicated `caddy-edge` container (own Caddyfile, own Cloudflare Origin TLS certificate, ports 8080/8443) that Cloudflare routes to with an origin rule, and the repair timer is disabled. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#edge-isolation-dedicated-swapmesh-edge).
 
 ### Price alerts
 

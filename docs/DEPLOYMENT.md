@@ -193,37 +193,92 @@ edge config is intentionally managed elsewhere, disable the timer.
 The self-heal timer above is an emergency stopgap, not an isolation boundary:
 SwapMesh still shares the `crossflow-caddy` container and its Caddyfile with
 CrossFlowSwap, so a CrossFlowSwap release can drop `swapmesh.best` again. Run a
-dedicated edge container so SwapMesh owns its config, TLS data and lifecycle:
+dedicated edge container so SwapMesh owns its config, TLS data and lifecycle.
 
-1. Pick dedicated host ports in `.env.production` (defaults:
-   `SWAPMESH_HTTP_PORT=8080`, `SWAPMESH_HTTPS_PORT=8443`).
-2. Start the isolated edge container with the Compose profile:
+`caddy-edge` (Compose profile `isolated-edge`) mounts
+`deploy/caddy/swapmesh.isolated.caddy` (read-only, owned by this repository),
+keeps TLS state in the `caddy-edge-data` volume, terminates TLS with a
+Cloudflare Origin certificate and never writes to `/etc/crossflow/caddy`.
+Because Cloudflare origin rules pick the origin port per hostname,
+`crossflow-caddy` can keep 80/443 while `caddy-edge` owns 8080/8443.
+
+1. Set dedicated host ports in `.env.production` (defaults shown):
+
+   ```bash
+   SWAPMESH_HTTP_PORT=8080
+   SWAPMESH_HTTPS_PORT=8443
+   ```
+
+2. Install a Cloudflare Origin certificate (`swapmesh.best` zone → SSL/TLS →
+   Origin Server → Create Certificate; hostnames `swapmesh.best` and
+   `*.swapmesh.best`, 15 years):
+
+   ```bash
+   sudo install -d -m 700 /opt/swapmesh/deploy/caddy/tls
+   sudo tee /opt/swapmesh/deploy/caddy/tls/origin.pem >/dev/null   # paste certificate
+   sudo tee /opt/swapmesh/deploy/caddy/tls/origin.key >/dev/null   # paste private key
+   sudo chmod 600 /opt/swapmesh/deploy/caddy/tls/origin.pem /opt/swapmesh/deploy/caddy/tls/origin.key
+   ```
+
+   `deploy/caddy/tls/` is git-ignored. `caddy-edge` mounts it at `/etc/caddy/tls`
+   and the Caddyfile reads `/etc/caddy/tls/origin.pem` and `origin.key`
+   (override with `SWAPMESH_TLS_CERT` / `SWAPMESH_TLS_KEY`).
+
+3. Admit the edge port in the host firewall. UFW on this host only allows
+   80/443 from Cloudflare ranges, so replicate those ranges for the edge port:
+
+   ```bash
+   for net in $(sudo ufw status | awk '/# cloudflare-https/ {print $3}'); do
+     sudo ufw allow proto tcp from "$net" to any port 8443 comment 'cloudflare-edge'
+   done
+   ```
+
+4. Start the isolated edge container:
 
    ```bash
    docker compose --env-file .env.production -f docker-compose.prod.yml \
-     --profile isolated-edge up -d caddy-edge
+     --profile isolated-edge up -d --no-deps caddy-edge
    ```
 
-   It mounts `deploy/caddy/swapmesh.isolated.caddy` (a read-only file owned by
-   this repository) and keeps its certificates in the `caddy-edge-data` volume,
-   proxying `api:8081` and `frontend:3000` on the Compose network.
-3. In Cloudflare, add an origin rule for `swapmesh.best` (and `www` if used)
-   that rewrites the destination port to `SWAPMESH_HTTPS_PORT` (8443 by
-   default), and make sure TLS validates against the origin:
-   - Either allow the ACME HTTP-01 challenge path through the proxy so Caddy can
-     issue a certificate (add a global `email` block to the Caddyfile if you
-     want ACME account emails), or mount a Cloudflare Origin certificate and add
-     a `tls <cert> <key>` line to `deploy/caddy/swapmesh.isolated.caddy`.
-4. Verify the origin directly, then publicly, and confirm the shared Caddyfile
-   is no longer involved:
+   It proxies `api:8081` and `frontend:3000` on the Compose network. When `api`
+   and `frontend` only listen on the host loopback (for example `api` uses
+   `network_mode: host` in `docker-compose.override.yml`), run `caddy-edge` on
+   the host network and point it at the loopback ports:
+
+   ```yaml
+   services:
+     caddy-edge:
+       network_mode: host
+       ports: !reset []
+       environment:
+         SWAP_HTTP_PORT: "8080"
+         SWAP_HTTPS_PORT: "8443"
+         SWAP_API_UPSTREAM: "127.0.0.1:18081"
+         SWAP_FRONTEND_UPSTREAM: "127.0.0.1:13000"
+   ```
+
+5. Verify the origin before touching Cloudflare (the Cloudflare Origin CA is not
+   in the system trust store, hence `-k`):
 
    ```bash
-   curl -fsS --resolve swapmesh.best:8443:127.0.0.1 https://swapmesh.best:8443/api/healthz
+   curl -fsSk --resolve swapmesh.best:8443:127.0.0.1 https://swapmesh.best:8443/api/healthz
+   echo | openssl s_client -connect 127.0.0.1:8443 -servername swapmesh.best 2>/dev/null \
+     | openssl x509 -noout -issuer -subject
+   docker logs --tail=20 swapmesh-caddy
+   ```
+
+6. Switch production traffic in Cloudflare. In the `swapmesh.best` zone, add an
+   Origin Rule (Rules → Origin Rules) matching `Hostname equals swapmesh.best`
+   with `Destination Port` = `8443` (`SWAPMESH_HTTPS_PORT`), and keep SSL/TLS
+   encryption mode on **Full (strict)** — the origin presents a Cloudflare
+   Origin certificate. Then confirm traffic lands on the new container:
+
+   ```bash
    curl -fsS https://swapmesh.best/api/v1/config
    docker logs --tail=20 swapmesh-caddy
    ```
 
-5. Once traffic is stable on the isolated edge, remove the transitional
+7. Once traffic is stable on the isolated edge, remove the transitional
    dependency on the shared Caddy:
 
    ```bash
@@ -232,15 +287,17 @@ dedicated edge container so SwapMesh owns its config, TLS data and lifecycle:
    sudo systemctl daemon-reload
    ```
 
+   Drop the `swapmesh.best` block from `/etc/crossflow/caddy/Caddyfile` and
+   reload `crossflow-caddy` so the shared edge keeps no SwapMesh remnants.
    Future SwapMesh releases only rebuild `api`/`frontend`; `caddy-edge` picks up
    the new containers without touching `/etc/crossflow/caddy/Caddyfile`. Keep
    `scripts/edge-config-repair.sh` in the repository only for rollback to the
    shared edge; it is not needed on an isolated host.
 
-If both projects must keep sharing the host's port 443, restrict who writes the
-Caddyfile instead: run the edge container as a separate systemd/Docker unit per
-project behind an SNI-aware front proxy, or make `/etc/crossflow/caddy/Caddyfile`
-read-only to the CrossFlowSwap release process and manage site blocks through
+If origin rules are unavailable, restrict who writes the Caddyfile instead: run
+the edge container as a separate systemd/Docker unit per project behind an
+SNI-aware front proxy, or make `/etc/crossflow/caddy/Caddyfile` read-only to the
+CrossFlowSwap release process and manage site blocks through
 `import /etc/caddy/sites/*.caddy` files owned by each project. Either way,
 SwapMesh releases must never write to a path owned by another project.
 
