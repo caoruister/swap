@@ -183,7 +183,7 @@ fetch "/zh"
 expect_status "Chinese home page" 200
 expect_body "Chinese home lang" 'lang="zh-Hans"'
 expect_body "Chinese home positioning" "热门兑换路线"
-expect_body "Chinese home hreflang" 'hreflang="zh-Hans"'
+expect_body "Chinese home hreflang" 'hrefLang="zh-Hans"'
 
 fetch "/swap"
 expect_status "Swap routes index" 200
