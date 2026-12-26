@@ -161,6 +161,44 @@ test("English swap pair pages keep English copy and link to the Chinese page", a
   ).toHaveAttribute("href", "/zh/swap/btc-to-usdt");
 });
 
+test("Chinese bridge routes are localized and mirror the English pages", async ({
+  page,
+  request,
+}) => {
+  const indexResponse = await page.goto("/zh/bridge");
+  expect(indexResponse?.status()).toBe(200);
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+  await expect(page.getByRole("heading", { name: "跨链桥路线", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Ethereum → Solana/ }).first()).toHaveAttribute(
+    "href",
+    "/zh/bridge/ethereum-to-solana",
+  );
+
+  const routeResponse = await page.goto("/zh/bridge/ethereum-to-solana");
+  expect(routeResponse?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "Ethereum 到 Solana 跨链桥", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Ethereum 到 Solana 跨链桥常见问题" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Switch to English" }).first(),
+  ).toHaveAttribute("href", "/bridge/ethereum-to-solana");
+
+  const sitemap = await request.get("/sitemap.xml");
+  expect(await sitemap.text()).toContain("/zh/bridge/ethereum-to-solana");
+});
+
+test("English bridge pages keep English copy", async ({ page }) => {
+  await page.goto("/bridge/ethereum-to-solana");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(
+    page.getByRole("heading", { name: "Ethereum to Solana bridge", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Before you bridge" })).toBeVisible();
+});
+
 test("untranslated English pages fall back to the Chinese home in the switcher", async ({
   page,
 }) => {

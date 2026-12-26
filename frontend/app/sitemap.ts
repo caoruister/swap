@@ -109,13 +109,46 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "daily",
       priority: 0.8,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/bridge`,
+          "zh-Hans": `${siteUrl}/zh/bridge`,
+        },
+      },
     },
-    ...BRIDGE_ROUTES.map((route) => ({
-      url: `${siteUrl}${bridgeRouteHref(route.slug)}`,
+    {
+      url: `${siteUrl}/zh/bridge`,
       lastModified,
-      changeFrequency: "hourly" as const,
-      priority: 0.8,
-    })),
+      changeFrequency: "daily",
+      priority: 0.7,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/bridge`,
+          "zh-Hans": `${siteUrl}/zh/bridge`,
+        },
+      },
+    },
+    ...BRIDGE_ROUTES.flatMap((route) => {
+      const en = bridgeRouteHref(route.slug);
+      const zh = `/zh${en}`;
+      const languages = { en: `${siteUrl}${en}`, "zh-Hans": `${siteUrl}${zh}` };
+      return [
+        {
+          url: `${siteUrl}${en}`,
+          lastModified,
+          changeFrequency: "hourly" as const,
+          priority: 0.8,
+          alternates: { languages },
+        },
+        {
+          url: `${siteUrl}${zh}`,
+          lastModified,
+          changeFrequency: "hourly" as const,
+          priority: 0.7,
+          alternates: { languages },
+        },
+      ];
+    }),
     {
       url: `${siteUrl}/coins`,
       lastModified,

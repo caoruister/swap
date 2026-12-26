@@ -22,9 +22,9 @@ export function otherLocale(locale: Locale): Locale {
 // Paths that exist under every locale. Anything not listed falls back to the
 // English path so links on a localized page keep working while translations
 // roll out page by page.
-const TRANSLATED_PATHS = new Set<string>(["/", "/direct", "/swap"]);
+const TRANSLATED_PATHS = new Set<string>(["/", "/direct", "/swap", "/bridge"]);
 // Sections whose detail routes are translated as a whole (e.g. /swap/btc-to-usdt).
-const TRANSLATED_SECTIONS: ReadonlyArray<string> = ["/swap"];
+const TRANSLATED_SECTIONS: ReadonlyArray<string> = ["/swap", "/bridge"];
 
 export function isTranslatedPath(pathname: string): boolean {
   const clean = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
@@ -499,6 +499,37 @@ const en = {
   "spi.missing.suffix": " to pick any supported chain and token.",
 
   "direct.pairLine": "{from} on {fromChain} → {to} on {toChain}",
+  // Bridge route pages
+  "br.badge": "Cross-chain bridge comparison",
+  "br.h1": "{from} to {to} bridge",
+  "br.notesTitle": "Bridge route notes",
+  "br.beforeTitle": "Before you bridge",
+  "br.before.i2": "Check bridge fee, gas, price impact, minimum received and ETA together.",
+  "br.howTitle": "How bridge routes are compared",
+  "br.how.i1": "Configured cross-chain providers are queried concurrently.",
+  "br.how.i2": "Quotes are normalized into decimal and base-unit amounts.",
+  "br.how.i3": "Executable routes are ranked according to your routing strategy.",
+  "br.how.i4": "Non-executable demo quotes are flagged and never recommended.",
+  "br.faq.title": "{from} to {to} bridge FAQ",
+  "br.related.title": "Related swap routes",
+  "br.crumbBridge": "Bridge",
+  "br.notFound": "Bridge route not found",
+  "bri.metaTitle": "Crypto Bridge Routes",
+  "bri.metaDescription":
+    "Compare crypto bridge routes across Ethereum, Solana, Tron, Arbitrum, Base, Bitcoin, TON and Litecoin. See bridge fees, ETA and risk before you bridge.",
+  "bri.ogDescription":
+    "Compare crypto bridge routes across Ethereum, Solana, Tron, Arbitrum, Base, Bitcoin, TON and Litecoin.",
+  "bri.h1": "Crypto bridge routes",
+  "bri.intro":
+    "Choose a chain pair to compare cross-chain bridge quotes from configured providers. Bridge routes usually include a source swap, bridge transfer and destination step — compare the real amount received, fees, ETA and risk flags before signing.",
+  "bri.crumb": "Bridge",
+  "bri.pairLabel": "{from} to {to}",
+  "bri.missing.prefix": "Need a token pair instead? Browse ",
+  "bri.missing.swap": "swap routes",
+  "bri.missing.mid": " or compare live quotes on the ",
+  "bri.missing.widget": "main swap widget",
+  "bri.missing.suffix": ".",
+
   // Shared chips
   "coins.browse": "Browse by coin",
 
@@ -989,6 +1020,36 @@ const zh: Record<MessageKey, string> = {
   "spi.missing.suffix": "选择任意受支持的链与币种。",
 
   "direct.pairLine": "{fromChain} 上的 {from} → {toChain} 上的 {to}",
+  "br.badge": "跨链桥路线对比",
+  "br.h1": "{from} 到 {to} 跨链桥",
+  "br.notesTitle": "跨链桥路线说明",
+  "br.beforeTitle": "跨链前请确认",
+  "br.before.i2": "同时查看跨链桥费用、gas、价格影响、最少到账与耗时。",
+  "br.howTitle": "跨链桥路线如何对比",
+  "br.how.i1": "同时查询所有已配置的跨链服务商。",
+  "br.how.i2": "报价统一换算为十进制与最小单位金额。",
+  "br.how.i3": "按你选择的路由策略排序可执行路线。",
+  "br.how.i4": "不可执行的演示报价会被标记，且不会被推荐。",
+  "br.faq.title": "{from} 到 {to} 跨链桥常见问题",
+  "br.related.title": "相关兑换路线",
+  "br.crumbBridge": "跨链路线",
+  "br.notFound": "未找到该跨链路线",
+  "bri.metaTitle": "跨链桥路线",
+  "bri.metaDescription":
+    "对比 Ethereum、Solana、Tron、Arbitrum、Base、Bitcoin、TON 与 Litecoin 之间的跨链桥路线，跨链前查看费用、耗时与风险。",
+  "bri.ogDescription":
+    "对比 Ethereum、Solana、Tron、Arbitrum、Base、Bitcoin、TON 与 Litecoin 之间的跨链桥路线。",
+  "bri.h1": "跨链桥路线",
+  "bri.intro":
+    "选择链对即可对比各服务商的跨链桥报价。跨链路线通常包含源链兑换、跨链转移与目标链步骤 —— 签名前先比较实际到手金额、费用、耗时与风险标记。",
+  "bri.crumb": "跨链路线",
+  "bri.pairLabel": "{from} 兑换 {to}",
+  "bri.missing.prefix": "需要按币种对查看？浏览",
+  "bri.missing.swap": "兑换路线",
+  "bri.missing.mid": "，或在",
+  "bri.missing.widget": "主兑换面板",
+  "bri.missing.suffix": "对比实时报价。",
+
   "coins.browse": "按币种浏览",
 
   "ev.aria": "已记录的路线数据",

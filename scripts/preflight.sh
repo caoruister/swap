@@ -199,6 +199,15 @@ expect_status "Chinese swap pair page" 200
 expect_body "Chinese swap pair heading" "将 BTC 兑换为 USDT"
 expect_body "Chinese swap pair hreflang" 'hrefLang="zh-Hans"'
 
+fetch "/zh/bridge"
+expect_status "Chinese bridge routes index" 200
+expect_body "Chinese bridge routes index payload" "跨链桥路线"
+
+fetch "/zh/bridge/ethereum-to-solana"
+expect_status "Chinese bridge route page" 200
+expect_body "Chinese bridge route heading" "Ethereum 到 Solana 跨链桥"
+expect_body "Chinese bridge route hreflang" 'hrefLang="zh-Hans"'
+
 fetch "/swap"
 expect_status "Swap routes index" 200
 expect_body "Swap routes index payload" "Crypto swap routes"
@@ -307,6 +316,7 @@ expect_body "sitemap EVM chain bridges" "/bridge/ethereum-to-bsc"
 expect_body "sitemap benchmark" "/benchmark"
 expect_body "sitemap Chinese pages" "/zh/direct"
 expect_body "sitemap Chinese swap routes" "/zh/swap/btc-to-usdt"
+expect_body "sitemap Chinese bridge routes" "/zh/bridge/ethereum-to-solana"
 if [[ -n "${EXPECTED_SITE_URL:-}" ]]; then
   expect_body "sitemap site URL" "${EXPECTED_SITE_URL%/}"
 fi
