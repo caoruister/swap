@@ -119,7 +119,7 @@ export default function SplitRoutePlanner({ quoteRequest }: SplitRoutePlannerPro
             </span>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
               <p className="text-[11px] uppercase tracking-wide text-slate-500">Best direct</p>
               {result.direct ? (

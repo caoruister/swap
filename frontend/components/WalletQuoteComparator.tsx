@@ -208,7 +208,7 @@ export default function WalletQuoteComparator({
         </span>
       </div>
 
-      <form onSubmit={handleSubmit} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <form onSubmit={handleSubmit} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label htmlFor="benchmark-route" className="block text-[11px] text-slate-500">
           Route
           <select
@@ -316,7 +316,7 @@ export default function WalletQuoteComparator({
             </span>
           </div>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-3">
               <p className="text-[10px] uppercase tracking-wide text-slate-600">
                 Your wallet ({result.wallet})
@@ -355,7 +355,7 @@ export default function WalletQuoteComparator({
             </div>
           </div>
 
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-3 text-[11px]">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium text-slate-300">Wallet-signed route</span>

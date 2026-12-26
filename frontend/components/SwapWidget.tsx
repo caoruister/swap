@@ -25,7 +25,7 @@ import {
   normalizeStrategy,
   type RoutingStrategy,
 } from "@/lib/routing";
-import { SwapVerticalIcon } from "@/components/icons";
+import { ChevronDownIcon, SwapVerticalIcon } from "@/components/icons";
 
 interface SwapWidgetProps {
   initialFromChain?: string;
@@ -40,6 +40,11 @@ interface SwapWidgetProps {
   showAlerts?: boolean;
   showSplitPlanner?: boolean;
   showMultiHopPlanner?: boolean;
+  /**
+   * Collapses the secondary tools (price alerts, split and multi-hop planners)
+   * behind a disclosure so the home page leads with quote, compare and execute.
+   */
+  advancedToolsCollapsed?: boolean;
   showDirectSwap?: boolean;
   showDisclaimer?: boolean;
   title?: string;
@@ -98,6 +103,7 @@ export default function SwapWidget({
   showAlerts = true,
   showSplitPlanner = true,
   showMultiHopPlanner = true,
+  advancedToolsCollapsed = false,
   showDirectSwap = true,
   showDisclaimer = true,
   title = DEFAULT_BRAND_NAME,
@@ -427,6 +433,37 @@ export default function SwapWidget({
         ? "Non-custodial"
         : "Cross-chain · Non-custodial";
 
+  const walletConnected = Boolean(wallet.address || wallet.solanaAddress);
+  const hasAdvancedTools = showAlerts || showSplitPlanner || showMultiHopPlanner;
+  const advancedTools = (
+    <>
+      {showAlerts ? (
+        <PriceAlerts
+          quoteRequest={quoteRequest}
+          selectedQuote={selectedQuote}
+          source={alertSource}
+          directQuoteRequest={directQuoteRequest}
+          directQuote={directBestQuote}
+        />
+      ) : null}
+      {showSplitPlanner ? <SplitRoutePlanner quoteRequest={quoteRequest} /> : null}
+      {showMultiHopPlanner ? (
+        <MultiHopPlanner quoteRequest={quoteRequest} chains={chains} />
+      ) : null}
+    </>
+  );
+  const historyPanel = (
+    <TransactionHistory
+      records={history.records}
+      loading={history.loading}
+      error={history.error}
+      connectedAddress={wallet.address ?? wallet.solanaAddress}
+      chains={chains}
+      onRefresh={history.refresh}
+      onRefreshStatus={history.refreshStatus}
+    />
+  );
+
   return (
     <>
       <div
@@ -662,7 +699,7 @@ export default function SwapWidget({
         </div>
       </section>
 
-      <div className="grid min-w-0 gap-4">
+      <div className="grid grid-cols-1 min-w-0 gap-4">
         {directFirst ? directPanel : null}
         <QuotePanel
           quotes={quotes}
@@ -681,33 +718,30 @@ export default function SwapWidget({
       </div>
       </div>
 
-      {showAlerts ? (
-        <PriceAlerts
-          quoteRequest={quoteRequest}
-          selectedQuote={selectedQuote}
-          source={alertSource}
-          directQuoteRequest={directQuoteRequest}
-          directQuote={directBestQuote}
-        />
-      ) : null}
-
-      {showSplitPlanner ? <SplitRoutePlanner quoteRequest={quoteRequest} /> : null}
-
-      {showMultiHopPlanner ? (
-        <MultiHopPlanner quoteRequest={quoteRequest} chains={chains} />
-      ) : null}
-
-      {showHistory ? (
-        <TransactionHistory
-          records={history.records}
-          loading={history.loading}
-          error={history.error}
-          connectedAddress={wallet.address ?? wallet.solanaAddress}
-          chains={chains}
-          onRefresh={history.refresh}
-          onRefreshStatus={history.refreshStatus}
-        />
-      ) : null}
+      {advancedToolsCollapsed ? (
+        <>
+          {showHistory && walletConnected ? historyPanel : null}
+          {hasAdvancedTools ? (
+            <details className="group mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 sm:p-5">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-white">More tools</span>
+                  <span className="mt-0.5 block text-[11px] text-slate-500">
+                    Price alerts · Split route planner · Multi-hop planner
+                  </span>
+                </span>
+                <ChevronDownIcon className="h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-180" />
+              </summary>
+              <div className="mt-4 flex flex-col gap-4 [&>section]:mt-0">{advancedTools}</div>
+            </details>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {advancedTools}
+          {showHistory ? historyPanel : null}
+        </>
+      )}
     </>
   );
 }

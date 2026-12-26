@@ -102,7 +102,7 @@ export default function ComparePage() {
           <CompareBoard />
         </section>
 
-        <section className="mt-10 grid gap-4 sm:grid-cols-3">
+        <section className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-3">
           {PRINCIPLES.map(({ title, description, icon: Icon }) => (
             <article
               key={title}
@@ -119,7 +119,7 @@ export default function ComparePage() {
 
         <section className="mt-10">
           <h2 className="text-base font-semibold text-white">Popular swap comparisons</h2>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {SWAP_PAIRS.slice(0, 6).map((pair) => (
               <Link
                 key={pair.slug}
@@ -142,7 +142,7 @@ export default function ComparePage() {
 
         <section className="mt-10">
           <h2 className="text-base font-semibold text-white">Popular bridge comparisons</h2>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {BRIDGE_ROUTES.slice(0, 6).map((route) => (
               <Link
                 key={route.slug}

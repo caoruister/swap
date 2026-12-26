@@ -43,7 +43,7 @@ export default function BridgeIndexPage() {
           </p>
         </header>
 
-        <section className="mt-8 grid gap-3 sm:grid-cols-2">
+        <section className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {BRIDGE_ROUTES.map((route) => (
             <Link
               key={route.slug}

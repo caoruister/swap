@@ -127,7 +127,7 @@ export default function BenchmarkPage() {
 
         <BenchmarkWorkspace />
 
-        <section className="mt-10 grid gap-4 lg:grid-cols-3">
+        <section className="mt-10 grid grid-cols-1 gap-4 lg:grid-cols-3">
           <article className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]">
               <SparkIcon className="h-4 w-4" />
@@ -162,7 +162,7 @@ export default function BenchmarkPage() {
           </article>
         </section>
 
-        <section className="mt-10 grid gap-4 lg:grid-cols-2">
+        <section className="mt-10 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <article className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5 sm:p-6">
             <h2 className="text-base font-semibold text-white">How to capture a sample</h2>
             <p className="mt-2 text-xs leading-relaxed text-slate-500">
@@ -207,7 +207,7 @@ BASE_URL=https://swapmesh.best/api SUMMARY=1 \\
               Benchmark these cross-ecosystem routes first; each route opens the live swap
               comparison page.
             </p>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
               {P0_BENCHMARK_ROUTES.map((route) => (
                 <Link
                   key={route.id}
@@ -229,7 +229,7 @@ BASE_URL=https://swapmesh.best/api SUMMARY=1 \\
 
         <section className="mt-10 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-5 sm:p-6">
           <h2 className="text-base font-semibold text-white">Benchmark FAQ</h2>
-          <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+          <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             {FAQ.map((item) => (
               <div key={item.question}>
                 <dt className="text-sm font-medium text-slate-200">{item.question}</dt>

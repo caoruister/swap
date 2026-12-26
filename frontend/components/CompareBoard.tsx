@@ -202,7 +202,7 @@ export default function CompareBoard() {
 
       {loading ? (
         <div
-          className="mt-4 grid gap-3 lg:grid-cols-2"
+          className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2"
           aria-label="Loading comparison data"
         >
           {[0, 1, 2, 3].map((item) => (
@@ -272,7 +272,7 @@ export default function CompareBoard() {
             </div>
           </div>
 
-          <section className="mt-4 grid gap-4 lg:grid-cols-2">
+          <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
             {pairs.map((entry) => {
               const summary = entry.summary;
               const swapPair = findSwapPair(entry);

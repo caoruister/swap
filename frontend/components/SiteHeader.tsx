@@ -10,6 +10,14 @@ import { DEFAULT_BRAND_LOGO, DEFAULT_BRAND_NAME } from "@/lib/brand";
 import { getSolanaProvider } from "@/lib/solana";
 import { chainNameFromId, getEthereumProvider } from "@/lib/wallet";
 
+const MOBILE_NAV_LINKS = [
+  { href: "/swap", label: "Swap routes" },
+  { href: "/direct", label: "Direct swap" },
+  { href: "/bridge", label: "Bridge routes" },
+  { href: "/providers", label: "Providers" },
+  { href: "/benchmark", label: "Benchmark" },
+];
+
 export default function SiteHeader() {
   const {
     address,
@@ -82,7 +90,8 @@ export default function SiteHeader() {
   };
 
   return (
-    <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 pt-5 sm:px-6">
+    <header className="pt-5">
+    <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
       <Link
         href="/"
         className="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)]"
@@ -340,6 +349,21 @@ export default function SiteHeader() {
         ) : null}
         </div>
       </div>
+    </div>
+      <nav
+        aria-label="Sections"
+        className="mx-auto mt-3 flex w-full max-w-6xl gap-2 overflow-x-auto px-4 sm:hidden"
+      >
+        {MOBILE_NAV_LINKS.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            className="shrink-0 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
+          >
+            {item.label}
+          </Link>
+        ))}
+      </nav>
     </header>
   );
 }

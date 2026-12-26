@@ -444,7 +444,7 @@ export default function DirectSwapWidget() {
     : orderHistory;
 
   return (
-    <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:items-start">
+    <div className="grid grid-cols-1 min-w-0 gap-6 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:items-start">
       <section className="min-w-0">
         <div className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
@@ -671,7 +671,7 @@ export default function DirectSwapWidget() {
               </div>
             ) : null}
 
-            <dl className="mt-3 grid gap-2 text-[11px] sm:grid-cols-2">
+            <dl className="mt-3 grid grid-cols-1 gap-2 text-[11px] sm:grid-cols-2">
               <div>
                 <dt className="text-slate-500">You send</dt>
                 <dd className="text-slate-200">

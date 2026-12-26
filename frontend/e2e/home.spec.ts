@@ -1,4 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function openMoreTools(page: Page) {
+  await page.locator("summary", { hasText: "More tools" }).click();
+}
+
+async function openWalletComparison(page: Page) {
+  await page.locator("summary", { hasText: "Compare SwapMesh with a typical wallet swap" }).click();
+}
 
 test("home page compares routes and switches the selected quote", async ({ page }) => {
   const response = await page.goto("/");
@@ -130,6 +138,7 @@ test("price alerts can be created, triggered, re-armed and removed", async ({ pa
   await page.getByRole("option", { name: /Ethereum/ }).click();
   await page.getByLabel("You send amount").fill("1");
   await expect(page.getByText("3 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await openMoreTools(page);
 
   const alertsPanel = page.locator("section").filter({ hasText: "Price alerts" });
   await expect(alertsPanel).toBeVisible();
@@ -216,6 +225,7 @@ test("split route planner compares split legs with the direct quote", async ({ p
   await page.getByRole("option", { name: /Ethereum/ }).click();
   await page.getByLabel("You send amount").fill("1");
   await expect(page.getByText("3 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await openMoreTools(page);
 
   const planner = page.locator("section").filter({ hasText: "Split route planner" });
   await expect(planner).toBeVisible();
@@ -339,6 +349,7 @@ test("multi-hop route planner compares paths and shows hop details", async ({ pa
   await page.getByRole("option", { name: /Ethereum/ }).click();
   await page.getByLabel("You send amount").fill("1");
   await expect(page.getByText("3 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await openMoreTools(page);
 
   const planner = page.locator("section").filter({ hasText: "Multi-hop route planner" });
   await expect(planner).toBeVisible();
@@ -361,6 +372,7 @@ test("home page explains why SwapMesh differs from wallet swaps", async ({ page 
       name: "Your wallet holds assets. SwapMesh helps you choose where to swap.",
     }),
   ).toBeVisible();
+  await openWalletComparison(page);
   await expect(why.getByRole("columnheader", { name: "Capability" })).toBeVisible();
   await expect(
     why.getByRole("cell", { name: "Quote without connecting a wallet" }),
@@ -375,4 +387,37 @@ test("home page explains why SwapMesh differs from wallet swaps", async ({ page 
   await expect(
     why.getByRole("link", { name: /Provider scores and disclosures/ }),
   ).toHaveAttribute("href", "/providers");
+});
+
+test.describe("phone viewport", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("home page leads with quote, comparison and execution and collapses secondary tools", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const mobileNav = page.getByRole("navigation", { name: "Sections" });
+    await expect(mobileNav).toBeVisible();
+    await expect(mobileNav.getByRole("link", { name: "Swap routes" })).toBeVisible();
+
+    await expect(page.getByRole("heading", { name: "Compare. Route. Swap." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Price alerts" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Split route planner" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Recent swaps" })).toBeHidden();
+
+    await page.getByRole("button", { name: "You receive network" }).click();
+    await page.getByRole("option", { name: /Ethereum/ }).click();
+    await page.getByLabel("You send amount").fill("1");
+    await expect(page.getByText("3 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: "Connect Wallet to Execute" })).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    await openMoreTools(page);
+    await expect(page.getByRole("heading", { name: "Price alerts" })).toBeVisible();
+  });
 });

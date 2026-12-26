@@ -201,6 +201,7 @@ export default async function SwapPairPage({
             initialFromToken={pair.fromToken}
             initialToToken={pair.toToken}
             initialAmount={pair.defaultAmount}
+            advancedToolsCollapsed
             title={`${pair.fromLabel} → ${pair.toLabel}`}
           />
         </div>
@@ -242,7 +243,7 @@ export default async function SwapPairPage({
           benchmarkHref={benchmarkHref}
         />
 
-        <section className="mt-12 grid gap-4 lg:grid-cols-3">
+        <section className="mt-12 grid grid-cols-1 gap-4 lg:grid-cols-3">
           <article className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]">
               <ShieldIcon className="h-4 w-4" />
@@ -288,7 +289,7 @@ export default async function SwapPairPage({
           <h2 className="text-base font-semibold text-white">
             {pair.fromLabel} to {pair.toLabel} FAQ
           </h2>
-          <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+          <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             {faq.map((item) => (
               <div key={item.question}>
                 <dt className="text-sm font-medium text-slate-200">{item.question}</dt>
@@ -303,7 +304,7 @@ export default async function SwapPairPage({
         {related.length > 0 ? (
           <section className="mt-10">
             <h2 className="text-base font-semibold text-white">Related swap routes</h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
               {related.map((item) => (
                 <PairCard key={item.slug} pair={item} />
               ))}

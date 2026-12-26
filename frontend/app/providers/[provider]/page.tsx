@@ -138,7 +138,7 @@ export default async function ProviderProfilePage({
           <span className="text-slate-400">{profile.name}</span>
         </nav>
 
-        <header className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_0.65fr] lg:items-start">
+        <header className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1.35fr_0.65fr] lg:items-start">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.2em] text-[var(--brand-accent)]">
@@ -260,7 +260,7 @@ export default async function ProviderProfilePage({
 
         <ProviderProfile slug={profile.slug} source={profile.source} />
 
-        <section className="mt-8 grid gap-4 lg:grid-cols-3">
+        <section className="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-3">
           <article className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]">
               <SparkIcon className="h-4 w-4" />
@@ -335,7 +335,7 @@ export default async function ProviderProfilePage({
                 All swap routes
               </Link>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {swaps.map((pair) => (
                 <Link
                   key={pair.slug}
@@ -378,7 +378,7 @@ export default async function ProviderProfilePage({
           <h2 className="text-base font-semibold text-white">
             {profile.name} FAQ
           </h2>
-          <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+          <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             {faq.map((item) => (
               <div key={item.question}>
                 <dt className="text-sm font-medium text-slate-200">{item.question}</dt>

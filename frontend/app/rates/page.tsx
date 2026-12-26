@@ -53,7 +53,7 @@ export default function RatesPage() {
 
         <section className="mt-10 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-5 sm:p-6">
           <h2 className="text-base font-semibold text-white">How recorded rates work</h2>
-          <div className="mt-4 grid gap-4 text-xs leading-relaxed text-slate-500 sm:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-4 text-xs leading-relaxed text-slate-500 sm:grid-cols-3">
             <p>
               Every successful multi-provider quote response is stored as a sanitized snapshot
               (chain/token references, amounts, fees, ETA, risk flags and provider names). Wallet

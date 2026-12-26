@@ -370,7 +370,7 @@ export default function PriceAlerts({
         </button>
       </div>
 
-      <form onSubmit={handleCreate} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <form onSubmit={handleCreate} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="block text-[11px] text-slate-500">
           Minimum amount received
           <input

@@ -491,7 +491,7 @@ export default function AdminConsole() {
               </button>
             </div>
 
-            <form onSubmit={handleCreate} className="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto]">
+            <form onSubmit={handleCreate} className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto]">
               <div>
                 <label htmlFor="new-key-label" className="sr-only">
                   Key label
@@ -710,7 +710,7 @@ export default function AdminConsole() {
                     No v2 providers configured.
                   </p>
                 ) : (
-                  <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                  <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
                     {providerHealth.providers.map((provider) => {
                       const operations = Object.entries(provider.operations ?? {});
                       return (
@@ -839,7 +839,7 @@ export default function AdminConsole() {
                     No providers to score.
                   </p>
                 ) : (
-                  <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                  <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
                     {providerScores.providers.map((item) => (
                       <article
                         key={item.provider}
@@ -881,7 +881,7 @@ export default function AdminConsole() {
                           <p className="mt-1 text-[11px] text-amber-200/80">{item.reason}</p>
                         ) : null}
 
-                        <div className="mt-3 grid gap-1.5">
+                        <div className="mt-3 grid grid-cols-1 gap-1.5">
                           {item.dimensions.map((dim) => (
                             <div
                               key={dim.key}
@@ -1009,7 +1009,7 @@ export default function AdminConsole() {
                     </tbody>
                   </table>
                 </div>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[11px] leading-relaxed text-slate-400">
                     <span className="font-medium text-slate-200">Wallet outcomes</span> · tracked{" "}
                     {funnel.wallet.tracked} · pending {funnel.wallet.pending} · done{" "}
@@ -1190,7 +1190,7 @@ export default function AdminConsole() {
 
             <form
               onSubmit={handleBenchmarkSubmit}
-              className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+              className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
             >
               <label className="block text-[11px] text-slate-500">
                 Wallet label

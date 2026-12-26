@@ -93,7 +93,7 @@ export default function BenchmarkEvidence() {
       </div>
 
       {loading ? (
-        <div className="mt-4 grid gap-3 sm:grid-cols-4" aria-label="Loading provider spread">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-4" aria-label="Loading provider spread">
           {[0, 1, 2, 3].map((item) => (
             <div
               key={item}

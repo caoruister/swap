@@ -327,7 +327,7 @@ export default function DevelopersPage() {
           </div>
         </header>
 
-        <section className="mt-10 grid gap-4 sm:grid-cols-3">
+        <section className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <article className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]">
               <RouteIcon className="h-4 w-4" />
@@ -395,7 +395,7 @@ export default function DevelopersPage() {
           </div>
         </section>
 
-        <section className="mt-10 grid gap-4 lg:grid-cols-2">
+        <section className="mt-10 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div>
             <h2 className="text-base font-semibold text-white">Quickstart: quote</h2>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
@@ -432,7 +432,7 @@ export default function DevelopersPage() {
             <code className="font-mono">swap:tracked</code> and{" "}
             <code className="font-mono">swap:resize</code> messages.
           </p>
-          <div className="mt-4 grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.2fr_0.8fr]">
             <CodeBlock label="html">{sdkExample}</CodeBlock>
             <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4">
               <h3 className="text-sm font-semibold text-white">SDK options</h3>
@@ -468,7 +468,7 @@ export default function DevelopersPage() {
 
         <section className="mt-10 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-5 sm:p-6">
           <h2 className="text-base font-semibold text-white">Developer FAQ</h2>
-          <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+          <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             {FAQ.map((item) => (
               <div key={item.question}>
                 <dt className="text-sm font-medium text-slate-200">{item.question}</dt>

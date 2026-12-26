@@ -115,7 +115,7 @@ export default function DirectOrderTracker({ orderId }: { orderId: string }) {
 
   if (loading) {
     return (
-      <div className="mt-6 grid gap-4 lg:grid-cols-2" aria-label="Loading direct order">
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2" aria-label="Loading direct order">
         <div className="h-48 animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.03]" />
         <div className="h-48 animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.03]" />
       </div>
@@ -232,7 +232,7 @@ export default function DirectOrderTracker({ orderId }: { orderId: string }) {
           </div>
         ) : null}
 
-        <div className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
           <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-3">
             <p className="text-[10px] uppercase tracking-wide text-slate-600">You send</p>
             <p className="mt-1 text-slate-200">
@@ -272,7 +272,7 @@ export default function DirectOrderTracker({ orderId }: { orderId: string }) {
           ) : null}
         </div>
 
-        <dl className="mt-4 grid gap-2 text-[11px] text-slate-500 sm:grid-cols-3">
+        <dl className="mt-4 grid grid-cols-1 gap-2 text-[11px] text-slate-500 sm:grid-cols-3">
           <div>
             <dt>Created</dt>
             <dd className="mt-0.5 text-slate-400">{formatTimestamp(order.created_at)}</dd>

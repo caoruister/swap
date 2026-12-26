@@ -42,7 +42,7 @@ export default function SwapIndexPage() {
           </p>
         </header>
 
-        <section className="mt-8 grid gap-3 sm:grid-cols-2">
+        <section className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {SWAP_PAIRS.map((pair) => (
             <Link
               key={pair.slug}

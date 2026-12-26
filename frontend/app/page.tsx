@@ -4,33 +4,11 @@ import SwapWidget from "@/components/SwapWidget";
 import {
   ArrowRightIcon,
   CheckIcon,
-  RouteIcon,
+  ChevronDownIcon,
   SearchIcon,
-  ShieldIcon,
-  SparkIcon,
 } from "@/components/icons";
 import { SWAP_PAIRS, swapPairHref } from "@/lib/swapPairs";
 
-const FEATURES = [
-  {
-    title: "Best route first",
-    description:
-      "Quotes are normalized across providers and ranked by executable output amount.",
-    icon: RouteIcon,
-  },
-  {
-    title: "Clear custody boundaries",
-    description:
-      "Wallet-signed routes keep funds in your wallet until you sign each transaction. Direct transfer orders send funds to a temporary third-party deposit address, which is disclosed before you send.",
-    icon: ShieldIcon,
-  },
-  {
-    title: "Clear risk signals",
-    description:
-      "Fees, ETA, minimum received and risk checks are surfaced before you sign.",
-    icon: SparkIcon,
-  },
-];
 
 const WALLET_COMPARISON = [
   {
@@ -107,105 +85,16 @@ export default function Home() {
             <span className="brand-gradient-text">Swap.</span>
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-balance text-sm leading-relaxed text-slate-400 sm:text-base">
-            SwapMesh searches across cross-chain aggregators and direct-transfer
-            providers so you can compare real output, fees, ETA and risk before
-            you connect a wallet or send funds.
+            Compare live swap quotes from DEX aggregators, bridges and direct-transfer
+            providers — then execute in your wallet or by direct transfer.
           </p>
         </section>
 
-        <div className="mt-10">
-          <SwapWidget />
+        <div className="mt-8 sm:mt-10">
+          <SwapWidget advancedToolsCollapsed />
         </div>
 
-        <section className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4">
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-white">
-              No wallet connection? Use direct transfer
-            </h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
-              Compare providers that accept funds at a temporary deposit address and send the
-              output to your recipient address — useful for hardware wallets and exchange
-              withdrawals.
-            </p>
-          </div>
-          <Link
-            href="/direct"
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-[var(--brand-accent-border)] hover:text-white"
-          >
-            Open direct swap
-            <ArrowRightIcon className="h-3.5 w-3.5" />
-          </Link>
-        </section>
-
-        <section aria-label="Why SwapMesh" className="mt-12">
-          <div className="max-w-3xl">
-            <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-[var(--brand-accent)]">
-              Why open SwapMesh instead of your wallet?
-            </span>
-            <h2 className="mt-3 text-2xl font-semibold tracking-tight text-white">
-              Your wallet holds assets. SwapMesh helps you choose where to swap.
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-400">
-              Wallets excel at custody, balances and signing. SwapMesh is a
-              wallet-agnostic search layer that compares multiple liquidity
-              sources, exposes the real cost and lets you choose between
-              wallet-signed and direct-transfer execution.
-            </p>
-          </div>
-
-          <div className="mt-5 overflow-x-auto rounded-2xl border border-white/[0.07]">
-            <table className="w-full min-w-[44rem] text-left text-xs">
-              <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Capability</th>
-                  <th className="px-4 py-3 font-medium">Typical wallet swap</th>
-                  <th className="px-4 py-3 font-medium text-slate-300">SwapMesh</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.05]">
-                {WALLET_COMPARISON.map((row) => (
-                  <tr key={row.capability} className="align-top">
-                    <td className="px-4 py-3 font-medium text-slate-200">
-                      {row.capability}
-                    </td>
-                    <td className="px-4 py-3 text-slate-500">{row.wallet}</td>
-                    <td className="px-4 py-3 text-slate-300">
-                      <span className="flex items-start gap-2">
-                        <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--brand-accent)]" />
-                        <span>{row.swapmesh}</span>
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
-            Wallet capabilities vary by app, version, region and account tier.
-            This comparison describes SwapMesh&apos;s target workflow rather than a
-            claim that every wallet lacks these features.
-          </p>
-
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            {PROOF_LINKS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="group rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4 transition hover:border-[var(--brand-accent-border)] hover:bg-white/[0.05]"
-              >
-                <span className="flex items-center justify-between gap-2 text-sm font-medium text-white">
-                  {item.title}
-                  <ArrowRightIcon className="h-4 w-4 shrink-0 text-slate-500 transition group-hover:text-[var(--brand-accent)]" />
-                </span>
-                <span className="mt-1.5 block text-xs leading-relaxed text-slate-500">
-                  {item.description}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-12">
+        <section className="mt-10 sm:mt-12">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-semibold text-white">Popular swap routes</h2>
             <Link
@@ -216,7 +105,7 @@ export default function Home() {
               <ArrowRightIcon className="h-3.5 w-3.5" />
             </Link>
           </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             {SWAP_PAIRS.slice(0, 6).map((pair) => (
               <Link
                 key={pair.slug}
@@ -237,21 +126,98 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="mt-12 grid gap-4 sm:grid-cols-3">
-          {FEATURES.map(({ title, description, icon: Icon }) => (
-            <div
-              key={title}
-              className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4"
-            >
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]">
-                <Icon className="h-4 w-4" />
-              </div>
-              <h2 className="mt-3 text-sm font-semibold text-white">{title}</h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                {description}
-              </p>
+        <section className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-white">
+              No wallet connection? Use direct transfer
+            </h2>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
+              Compare providers that accept funds at a temporary deposit address and send the
+              output to your recipient address — useful for hardware wallets and exchange
+              withdrawals.
+            </p>
+          </div>
+          <Link
+            href="/direct"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-[var(--brand-accent-border)] hover:text-white"
+          >
+            Open direct swap
+            <ArrowRightIcon className="h-3.5 w-3.5" />
+          </Link>
+        </section>
+
+        <section aria-label="Why SwapMesh" className="mt-10 sm:mt-12">
+          <div className="max-w-3xl">
+            <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-[var(--brand-accent)]">
+              Why open SwapMesh instead of your wallet?
+            </span>
+            <h2 className="mt-3 text-2xl font-semibold tracking-tight text-white">
+              Your wallet holds assets. SwapMesh helps you choose where to swap.
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-400">
+              Wallets excel at custody, balances and signing. SwapMesh is a
+              wallet-agnostic search layer that compares multiple liquidity
+              sources, exposes the real cost and lets you choose between
+              wallet-signed and direct-transfer execution.
+            </p>
+          </div>
+
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {PROOF_LINKS.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="group rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4 transition hover:border-[var(--brand-accent-border)] hover:bg-white/[0.05]"
+              >
+                <span className="flex items-center justify-between gap-2 text-sm font-medium text-white">
+                  {item.title}
+                  <ArrowRightIcon className="h-4 w-4 shrink-0 text-slate-500 transition group-hover:text-[var(--brand-accent)]" />
+                </span>
+                <span className="mt-1.5 block text-xs leading-relaxed text-slate-500">
+                  {item.description}
+                </span>
+              </Link>
+            ))}
+          </div>
+
+          <details className="group mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 sm:p-5">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] [&::-webkit-details-marker]:hidden">
+              Compare SwapMesh with a typical wallet swap
+              <ChevronDownIcon className="h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-180" />
+            </summary>
+            <div className="mt-4 overflow-x-auto rounded-2xl border border-white/[0.07]">
+              <table className="w-full min-w-[44rem] text-left text-xs">
+                <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Capability</th>
+                    <th className="px-4 py-3 font-medium">Typical wallet swap</th>
+                    <th className="px-4 py-3 font-medium text-slate-300">SwapMesh</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {WALLET_COMPARISON.map((row) => (
+                    <tr key={row.capability} className="align-top">
+                      <td className="px-4 py-3 font-medium text-slate-200">
+                        {row.capability}
+                      </td>
+                      <td className="px-4 py-3 text-slate-500">{row.wallet}</td>
+                      <td className="px-4 py-3 text-slate-300">
+                        <span className="flex items-start gap-2">
+                          <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--brand-accent)]" />
+                          <span>{row.swapmesh}</span>
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
+              Wallet capabilities vary by app, version, region and account tier.
+              This comparison describes SwapMesh&apos;s target workflow rather than a
+              claim that every wallet lacks these features.
+            </p>
+          </details>
         </section>
       </main>
 

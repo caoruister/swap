@@ -287,7 +287,7 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
             {score.reason ? (
               <p className="mt-1 text-xs leading-relaxed text-amber-200/80">{score.reason}</p>
             ) : null}
-            <dl className="mt-4 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+            <dl className="mt-4 grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
               {score.dimensions.map((dimension) => (
                 <div
                   key={dimension.key}

@@ -92,7 +92,7 @@ export default function ProviderDirectory() {
 
   if (loading) {
     return (
-      <div className="mt-8 grid gap-3 lg:grid-cols-2" aria-label="Loading provider ratings">
+      <div className="mt-8 grid grid-cols-1 gap-3 lg:grid-cols-2" aria-label="Loading provider ratings">
         {[0, 1, 2, 3].map((item) => (
           <div
             key={item}
@@ -144,7 +144,7 @@ export default function ProviderDirectory() {
         ) : null}
       </div>
 
-      <section className="mt-6 grid gap-4 lg:grid-cols-2">
+      <section className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
         {data.providers.map((provider) => {
           const profile = getProviderProfile(provider.provider);
           const displayName = profile?.name ?? providerLabel(provider.provider);
@@ -218,7 +218,7 @@ export default function ProviderDirectory() {
               <p className="mt-1 text-xs text-amber-200/80">{provider.reason}</p>
             ) : null}
 
-            <dl className="mt-4 grid gap-1.5 sm:grid-cols-2">
+            <dl className="mt-4 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
               {provider.dimensions.map((dimension) => (
                 <div
                   key={dimension.key}

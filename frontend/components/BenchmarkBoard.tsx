@@ -70,7 +70,7 @@ export default function BenchmarkBoard({ refreshKey = 0 }: { refreshKey?: number
 
   if (loading) {
     return (
-      <div className="mt-6 grid gap-3 lg:grid-cols-2" aria-label="Loading benchmark data">
+      <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-2" aria-label="Loading benchmark data">
         {[0, 1, 2, 3].map((item) => (
           <div
             key={item}

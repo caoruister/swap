@@ -182,6 +182,10 @@ test("TON fallback price alerts use direct transfer quotes", async ({ page }) =>
   });
 
   await page.goto("/swap/usdt-to-ton");
+  await expect(page.getByText("Wallet-signed routes unavailable")).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.locator("summary", { hasText: "More tools" }).click();
   const alertsPanel = page.locator("section").filter({ hasText: "Price alerts" });
   await expect(alertsPanel).toBeVisible({ timeout: 15_000 });
   await expect(
