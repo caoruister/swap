@@ -589,7 +589,10 @@ type changeNOWAPIError struct {
 // Business reports whether ChangeNOW rejected the request parameters (for
 // example an amount outside the pair limits) instead of failing availability.
 func (e *changeNOWAPIError) Business() bool {
-	return e != nil && isBusinessStatusCode(e.StatusCode)
+	if e == nil {
+		return false
+	}
+	return isBusinessStatusCode(e.StatusCode) || isBusinessErrorDetail(e.Code, e.Message)
 }
 
 func (e *changeNOWAPIError) Error() string {

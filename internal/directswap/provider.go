@@ -170,6 +170,34 @@ func isBusinessStatusCode(status int) bool {
 	return status == http.StatusBadRequest || status == http.StatusUnprocessableEntity
 }
 
+// businessErrorHints are lowercase fragments of provider error codes and
+// messages that signal a request-level rejection even when the provider
+// reports it with a non-4xx status. SideShift answers HTTP 500 with code
+// QUOTE_UNAVAILABLE when an amount is below the pair minimum.
+var businessErrorHints = []string{
+	"amount too low", "amount is too low", "amount is below", "below the minimum",
+	"below min", "minimum deposit", "minimum amount", "min amount", "deposit minimum",
+	"amount too small", "amount is too small", "amount too big", "amount is too big",
+	"amount too large", "amount is too large", "amount too high", "amount is too high",
+	"amount is above", "above the maximum", "above max", "exceeds the maximum",
+	"exceeds maximum", "maximum amount", "max amount",
+	"invalid amount", "amount is invalid", "amount must be",
+	"pair is not available", "pair not available", "unsupported pair", "pair is not supported",
+	"does not support", "is not supported", "invalid address", "address is invalid",
+}
+
+// isBusinessErrorDetail reports whether a provider error code or message
+// describes a rejected request instead of an availability failure.
+func isBusinessErrorDetail(code, message string) bool {
+	text := strings.ToLower(strings.TrimSpace(code) + " " + strings.TrimSpace(message))
+	for _, hint := range businessErrorHints {
+		if strings.Contains(text, hint) {
+			return true
+		}
+	}
+	return false
+}
+
 // IsBusinessError reports whether err is a request-level rejection from a
 // direct provider (amount below the minimum, unsupported pair, invalid
 // request). Availability metrics exclude these from error rates.

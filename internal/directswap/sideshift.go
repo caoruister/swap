@@ -434,8 +434,13 @@ type sideShiftAPIError struct {
 
 // Business reports whether SideShift rejected the request parameters (for
 // example an amount below the minimum) instead of failing availability.
+// SideShift reports minimum-amount rejections as HTTP 500 QUOTE_UNAVAILABLE,
+// so the error code and message are checked as well as the status code.
 func (e *sideShiftAPIError) Business() bool {
-	return e != nil && isBusinessStatusCode(e.StatusCode)
+	if e == nil {
+		return false
+	}
+	return isBusinessStatusCode(e.StatusCode) || isBusinessErrorDetail(e.Code, e.Message)
 }
 
 func (e *sideShiftAPIError) Error() string {
