@@ -208,6 +208,14 @@ expect_status "Chinese bridge route page" 200
 expect_body "Chinese bridge route heading" "Ethereum 到 Solana 跨链桥"
 expect_body "Chinese bridge route hreflang" 'hrefLang="zh-Hans"'
 
+fetch "/zh/coins"
+expect_status "Chinese coin hub" 200
+expect_body "Chinese coin hub payload" "按币种兑换"
+
+fetch "/zh/coins/btc"
+expect_status "Chinese coin page" 200
+expect_body "Chinese coin page heading" "跨链兑换比特币"
+
 fetch "/swap"
 expect_status "Swap routes index" 200
 expect_body "Swap routes index payload" "Crypto swap routes"
@@ -317,6 +325,7 @@ expect_body "sitemap benchmark" "/benchmark"
 expect_body "sitemap Chinese pages" "/zh/direct"
 expect_body "sitemap Chinese swap routes" "/zh/swap/btc-to-usdt"
 expect_body "sitemap Chinese bridge routes" "/zh/bridge/ethereum-to-solana"
+expect_body "sitemap Chinese coin pages" "/zh/coins/btc"
 if [[ -n "${EXPECTED_SITE_URL:-}" ]]; then
   expect_body "sitemap site URL" "${EXPECTED_SITE_URL%/}"
 fi

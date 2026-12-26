@@ -22,9 +22,9 @@ export function otherLocale(locale: Locale): Locale {
 // Paths that exist under every locale. Anything not listed falls back to the
 // English path so links on a localized page keep working while translations
 // roll out page by page.
-const TRANSLATED_PATHS = new Set<string>(["/", "/direct", "/swap", "/bridge"]);
+const TRANSLATED_PATHS = new Set<string>(["/", "/direct", "/swap", "/bridge", "/coins"]);
 // Sections whose detail routes are translated as a whole (e.g. /swap/btc-to-usdt).
-const TRANSLATED_SECTIONS: ReadonlyArray<string> = ["/swap", "/bridge"];
+const TRANSLATED_SECTIONS: ReadonlyArray<string> = ["/swap", "/bridge", "/coins"];
 
 export function isTranslatedPath(pathname: string): boolean {
   const clean = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
@@ -529,6 +529,40 @@ const en = {
   "bri.missing.mid": " or compare live quotes on the ",
   "bri.missing.widget": "main swap widget",
   "bri.missing.suffix": ".",
+
+  // Coin hub pages
+  "cp.badge": "Coin routes",
+  "cp.compareCta": "Compare live quotes",
+  "cp.rateHistory": "{symbol} rate history",
+  "cp.benchmarkCta": "Compare against your wallet",
+  "cp.swapRoutes.title": "{symbol} swap routes",
+  "cp.swapRoutes.note":
+    "Curated route pages with live quote comparison, provider evidence and risk checks.",
+  "cp.bridgeRoutes.title": "{symbol} bridge routes",
+  "cp.bridgeRoutes.note": "Cross-chain bridge pages that move {name} between networks.",
+  "cp.check.title": "What to check before swapping {symbol}",
+  "cp.checklist.i1": "Compare the amount you receive, not only the headline rate.",
+  "cp.checklist.i2": "Read gas, provider fees, ETA and price impact together.",
+  "cp.checklist.i3":
+    "Make sure the destination chain and token contract match your recipient.",
+  "cp.faq.title": "{name} FAQ",
+  "cp.related.title": "Related coins",
+  "cp.notFound": "Coin not found",
+  "ci.metaTitle": "Swap by coin",
+  "ci.metaDescription":
+    "Browse swap and bridge routes by coin: Bitcoin, Ethereum, Tether, USD Coin, Solana, Toncoin and Litecoin. Each page lists the pairs, chains and live quote entry point.",
+  "ci.ogDescription":
+    "Browse swap and bridge routes by coin: BTC, ETH, USDT, USDC, SOL, TON and LTC.",
+  "ci.h1": "Swap by coin",
+  "ci.intro":
+    "Pick a coin to see the chains it runs on, the swap and bridge routes that involve it, and what to check before you move it. Every route page opens the live quote comparison.",
+  "ci.missing.prefix": "Looking for a pair that is not listed? Use the ",
+  "ci.missing.widget": "main swap widget",
+  "ci.missing.mid": " to pick any supported chain and token, or browse ",
+  "ci.missing.swap": "swap routes",
+  "ci.missing.and": " and ",
+  "ci.missing.bridge": "bridge routes",
+  "ci.missing.suffix": ".",
 
   // Shared chips
   "coins.browse": "Browse by coin",
@@ -1049,6 +1083,37 @@ const zh: Record<MessageKey, string> = {
   "bri.missing.mid": "，或在",
   "bri.missing.widget": "主兑换面板",
   "bri.missing.suffix": "对比实时报价。",
+
+  "cp.badge": "币种路线",
+  "cp.compareCta": "对比实时报价",
+  "cp.rateHistory": "{symbol} 历史报价",
+  "cp.benchmarkCta": "对比你的钱包报价",
+  "cp.swapRoutes.title": "{symbol} 兑换路线",
+  "cp.swapRoutes.note": "精选路线页面，含实时报价对比、服务商数据与风险检查。",
+  "cp.bridgeRoutes.title": "{symbol} 跨链桥路线",
+  "cp.bridgeRoutes.note": "把 {name} 在不同网络之间转移的跨链桥页面。",
+  "cp.check.title": "兑换 {symbol} 前需要确认",
+  "cp.checklist.i1": "对比实际到手数量，而不只是表面汇率。",
+  "cp.checklist.i2": "同时查看 gas、服务商费用、耗时与价格影响。",
+  "cp.checklist.i3": "确认目标链与代币合约和收款方一致。",
+  "cp.faq.title": "{name} 常见问题",
+  "cp.related.title": "相关币种",
+  "cp.notFound": "未找到该币种",
+  "ci.metaTitle": "按币种兑换",
+  "ci.metaDescription":
+    "按币种浏览兑换与跨链路线：Bitcoin、Ethereum、Tether、USD Coin、Solana、Toncoin 与 Litecoin。每个页面会列出相关币对、所在链与实时报价入口。",
+  "ci.ogDescription":
+    "按币种浏览兑换与跨链路线：BTC、ETH、USDT、USDC、SOL、TON 与 LTC。",
+  "ci.h1": "按币种兑换",
+  "ci.intro":
+    "选择一个币种，查看它所在的链、相关兑换与跨链路线，以及转移前需要注意的要点。每个路线页面都能直接进入实时报价对比。",
+  "ci.missing.prefix": "找不到想要的币对？可以使用",
+  "ci.missing.widget": "主兑换面板",
+  "ci.missing.mid": "选择任意受支持的链与币种，或浏览",
+  "ci.missing.swap": "兑换路线",
+  "ci.missing.and": "与",
+  "ci.missing.bridge": "跨链桥路线",
+  "ci.missing.suffix": "。",
 
   "coins.browse": "按币种浏览",
 

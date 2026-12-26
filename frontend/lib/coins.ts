@@ -1,5 +1,6 @@
 import { BRIDGE_ROUTES, bridgeRouteHref, type BridgeRoute } from "@/lib/bridgeRoutes";
 import { SWAP_PAIRS, swapPairHref, type SwapPair } from "@/lib/swapPairs";
+import type { Locale } from "@/lib/i18n";
 
 export interface CoinChain {
   name: string;
@@ -429,7 +430,7 @@ export interface CoinRouteLink {
 }
 
 // coinSwapRoutes lists the curated swap pairs that involve the coin symbol.
-export function coinSwapRoutes(symbol: string): CoinRouteLink[] {
+export function coinSwapRoutes(symbol: string, locale: Locale = "en"): CoinRouteLink[] {
   const target = symbol.toUpperCase();
   return SWAP_PAIRS.filter(
     (pair: SwapPair) =>
@@ -437,14 +438,17 @@ export function coinSwapRoutes(symbol: string): CoinRouteLink[] {
   ).map((pair) => ({
     slug: pair.slug,
     href: swapPairHref(pair.slug),
-    label: `${pair.fromLabel} to ${pair.toLabel}`,
+    label:
+      locale === "zh"
+        ? `${pair.fromLabel} 兑换 ${pair.toLabel}`
+        : `${pair.fromLabel} to ${pair.toLabel}`,
     chainLabel: `${pair.fromChainName} → ${pair.toChainName}`,
   }));
 }
 
 // coinBridgeRoutes lists the curated bridge routes that involve the coin
 // symbol, either as the source or the destination asset.
-export function coinBridgeRoutes(symbol: string): CoinRouteLink[] {
+export function coinBridgeRoutes(symbol: string, locale: Locale = "en"): CoinRouteLink[] {
   const target = symbol.toUpperCase();
   return BRIDGE_ROUTES.filter(
     (route: BridgeRoute) =>
@@ -452,7 +456,10 @@ export function coinBridgeRoutes(symbol: string): CoinRouteLink[] {
   ).map((route) => ({
     slug: route.slug,
     href: bridgeRouteHref(route.slug),
-    label: `${route.fromChainName} to ${route.toChainName}`,
+    label:
+      locale === "zh"
+        ? `${route.fromChainName} 到 ${route.toChainName}`
+        : `${route.fromChainName} to ${route.toChainName}`,
     chainLabel: `${route.fromLabel} → ${route.toLabel}`,
   }));
 }

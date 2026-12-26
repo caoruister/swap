@@ -154,13 +154,46 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "weekly",
       priority: 0.75,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/coins`,
+          "zh-Hans": `${siteUrl}/zh/coins`,
+        },
+      },
     },
-    ...COIN_PAGES.map((coin) => ({
-      url: `${siteUrl}${coinHref(coin.slug)}`,
+    {
+      url: `${siteUrl}/zh/coins`,
       lastModified,
-      changeFrequency: "weekly" as const,
-      priority: 0.75,
-    })),
+      changeFrequency: "weekly",
+      priority: 0.65,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/coins`,
+          "zh-Hans": `${siteUrl}/zh/coins`,
+        },
+      },
+    },
+    ...COIN_PAGES.flatMap((coin) => {
+      const en = coinHref(coin.slug);
+      const zh = `/zh${en}`;
+      const languages = { en: `${siteUrl}${en}`, "zh-Hans": `${siteUrl}${zh}` };
+      return [
+        {
+          url: `${siteUrl}${en}`,
+          lastModified,
+          changeFrequency: "weekly" as const,
+          priority: 0.75,
+          alternates: { languages },
+        },
+        {
+          url: `${siteUrl}${zh}`,
+          lastModified,
+          changeFrequency: "weekly" as const,
+          priority: 0.65,
+          alternates: { languages },
+        },
+      ];
+    }),
     {
       url: `${siteUrl}/compare`,
       lastModified,

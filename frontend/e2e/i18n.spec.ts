@@ -199,6 +199,42 @@ test("English bridge pages keep English copy", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Before you bridge" })).toBeVisible();
 });
 
+test("Chinese coin hub and coin pages are localized", async ({ page, request }) => {
+  const indexResponse = await page.goto("/zh/coins");
+  expect(indexResponse?.status()).toBe(200);
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+  await expect(page.getByRole("heading", { name: "按币种兑换", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Bitcoin \(BTC\)/ }).first()).toHaveAttribute(
+    "href",
+    "/zh/coins/btc",
+  );
+
+  const coinResponse = await page.goto("/zh/coins/btc");
+  expect(coinResponse?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "跨链兑换比特币（BTC）" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "BTC 兑换路线" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bitcoin 常见问题" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Switch to English" }).first(),
+  ).toHaveAttribute("href", "/coins/btc");
+  await expect(page.getByRole("link", { name: /BTC 兑换 USDT/ }).first()).toHaveAttribute(
+    "href",
+    "/zh/swap/btc-to-usdt",
+  );
+
+  const sitemap = await request.get("/sitemap.xml");
+  expect(await sitemap.text()).toContain("/zh/coins/btc");
+});
+
+test("English coin pages keep English copy", async ({ page }) => {
+  await page.goto("/coins/btc");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(
+    page.getByRole("heading", { name: "Swap Bitcoin (BTC) across chains" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bitcoin FAQ" })).toBeVisible();
+});
+
 test("untranslated English pages fall back to the Chinese home in the switcher", async ({
   page,
 }) => {
