@@ -535,3 +535,18 @@ func TestConfigFromEnv(t *testing.T) {
 		t.Fatalf("default rpc endpoint missing for chain 10")
 	}
 }
+
+func TestGetQuotesMaxImpactIsNoRoute(t *testing.T) {
+	p := newTestProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"error":"ESTIMATED_LOSS_GREATER_THAN_MAX_IMPACT","value":"94.77%"}`)
+	})
+	chain, eth, usdc := ethAndUSDC(t)
+	_, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "1"}, chain, chain, eth, usdc)
+	if !errors.Is(err, models.ErrNoRoute) {
+		t.Fatalf("error = %v, want ErrNoRoute", err)
+	}
+	if !strings.Contains(err.Error(), "ESTIMATED_LOSS_GREATER_THAN_MAX_IMPACT") {
+		t.Fatalf("error message = %q, want provider reason preserved", err.Error())
+	}
+}

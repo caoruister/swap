@@ -789,6 +789,7 @@ func isNoRouteMessage(msg string) bool {
 		"cannot find",
 		"token not found",
 		"no dex",
+		"max_impact",
 	} {
 		if strings.Contains(lower, hint) {
 			return true
