@@ -792,9 +792,12 @@ operation counters and latency summaries without making external probes:
 Routing gaps (unsupported chains/assets or no available route) are not counted as
 provider errors. Request-level rejections from a direct provider — HTTP `400` /
 `422` responses such as an amount below the provider minimum or an unsupported
-pair, plus local request validation errors — are counted in `requests` and
+pair, provider error codes/messages that signal amount or pair limits (SideShift
+reports minimum-amount rejections as HTTP `500` with code `QUOTE_UNAVAILABLE`),
+and local request validation errors — are counted in `requests` and
 `business_errors` but not in `errors`, so availability reflects provider health.
-Auth failures, rate limits (`429`), timeouts and `5xx` responses stay errors. The
+Auth failures, rate limits (`429`), timeouts and other `5xx` responses stay
+errors. The
 public `/providers` and `/providers/[provider]` pages render these counters as
 availability, average latency and P50/P95, show excluded request-limit responses
 next to the error counts, and show "no live samples" when a provider has no
