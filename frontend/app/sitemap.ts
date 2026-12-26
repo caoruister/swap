@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { BRIDGE_ROUTES, bridgeRouteHref } from "@/lib/bridgeRoutes";
+import { COIN_PAGES, coinHref } from "@/lib/coins";
 import { PROVIDER_PROFILES, providerProfileHref } from "@/lib/providers";
 import { SWAP_PAIRS, swapPairHref } from "@/lib/swapPairs";
 
@@ -45,6 +46,18 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "hourly" as const,
       priority: 0.8,
+    })),
+    {
+      url: `${siteUrl}/coins`,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.75,
+    },
+    ...COIN_PAGES.map((coin) => ({
+      url: `${siteUrl}${coinHref(coin.slug)}`,
+      lastModified,
+      changeFrequency: "weekly" as const,
+      priority: 0.75,
     })),
     {
       url: `${siteUrl}/compare`,

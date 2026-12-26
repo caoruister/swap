@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
+import CoinLinks from "@/components/CoinLinks";
 import { ArrowRightIcon } from "@/components/icons";
 import { BRIDGE_ROUTES, bridgeRouteHref } from "@/lib/bridgeRoutes";
 
@@ -63,7 +64,9 @@ export default function BridgeIndexPage() {
           ))}
         </section>
 
-        <p className="mt-8 text-[11px] text-slate-600">
+        <CoinLinks className="mt-8" />
+
+        <p className="mt-6 text-[11px] text-slate-600">
           Need a token pair instead? Browse{" "}
           <Link href="/swap" className="text-slate-400 underline hover:text-white">
             swap routes

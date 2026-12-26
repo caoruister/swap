@@ -14,6 +14,7 @@ const MOBILE_NAV_LINKS = [
   { href: "/swap", label: "Swap routes" },
   { href: "/direct", label: "Direct swap" },
   { href: "/bridge", label: "Bridge routes" },
+  { href: "/coins", label: "Coins" },
   { href: "/providers", label: "Providers" },
   { href: "/benchmark", label: "Benchmark" },
 ];
@@ -113,6 +114,12 @@ export default function SiteHeader() {
           className="hidden rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:text-white sm:inline-flex"
         >
           Routes
+        </Link>
+        <Link
+          href="/coins"
+          className="hidden rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:text-white sm:inline-flex"
+        >
+          Coins
         </Link>
         <Link
           href="/direct"

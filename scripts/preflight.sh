@@ -281,6 +281,7 @@ expect_body "sitemap Litecoin routes" "/swap/btc-to-ltc"
 expect_body "sitemap TON routes" "/swap/usdt-to-ton"
 expect_body "sitemap bridge routes" "/bridge/ethereum-to-solana"
 expect_body "sitemap provider profiles" "/providers/changenow"
+expect_body "sitemap coin pages" "/coins/btc"
 expect_body "sitemap benchmark" "/benchmark"
 if [[ -n "${EXPECTED_SITE_URL:-}" ]]; then
   expect_body "sitemap site URL" "${EXPECTED_SITE_URL%/}"

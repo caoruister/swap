@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
+import CoinLinks from "@/components/CoinLinks";
 import { ArrowRightIcon } from "@/components/icons";
 import { SWAP_PAIRS, swapPairHref } from "@/lib/swapPairs";
 
@@ -62,7 +63,9 @@ export default function SwapIndexPage() {
           ))}
         </section>
 
-        <p className="mt-8 text-[11px] text-slate-600">
+        <CoinLinks className="mt-8" />
+
+        <p className="mt-6 text-[11px] text-slate-600">
           Looking for a pair that is not listed? Use the{" "}
           <Link href="/" className="text-slate-400 underline hover:text-white">
             main swap widget

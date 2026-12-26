@@ -235,6 +235,9 @@ export default function Home() {
           <Link href="/bridge" className="transition hover:text-white">
             Bridge routes
           </Link>
+          <Link href="/coins" className="transition hover:text-white">
+            Coins
+          </Link>
           <Link href="/providers" className="transition hover:text-white">
             Providers
           </Link>

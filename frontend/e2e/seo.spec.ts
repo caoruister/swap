@@ -102,6 +102,33 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   await expect(page.getByText("POST").first()).toBeVisible();
   await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1);
 
+  const coinsIndex = await page.goto("/coins");
+  expect(coinsIndex?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Swap by coin" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Bitcoin \(BTC\)/ }).first()).toHaveAttribute(
+    "href",
+    "/coins/btc",
+  );
+
+  const btcCoin = await page.goto("/coins/btc");
+  expect(btcCoin?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "Swap Bitcoin (BTC) across chains", level: 1 }),
+  ).toBeVisible();
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1);
+  await expect(page.getByRole("link", { name: /BTC to USDT/ }).first()).toHaveAttribute(
+    "href",
+    "/swap/btc-to-usdt",
+  );
+  await expect(page.getByRole("link", { name: /Bitcoin to Tron/ }).first()).toHaveAttribute(
+    "href",
+    "/bridge/bitcoin-to-tron",
+  );
+  await expect(page.getByRole("link", { name: "Ethereum (ETH)" }).first()).toBeVisible();
+
+  await page.goto("/coins/not-a-coin");
+  await expect(page.getByRole("heading", { name: "404", exact: true })).toBeVisible();
+
   const sitemap = await request.get("/sitemap.xml");
   expect(sitemap.status()).toBe(200);
   const xml = await sitemap.text();
@@ -115,6 +142,9 @@ test("SEO landing pages render and expose bridge, provider and rate entry points
   expect(xml).toContain("/rates");
   expect(xml).toContain("/developers");
   expect(xml).toContain("/direct");
+  expect(xml).toContain("/coins");
+  expect(xml).toContain("/coins/btc");
+  expect(xml).toContain("/coins/usdt");
 });
 
 test("TON swap page falls back to direct transfer when wallet routes fail", async ({ page }) => {
