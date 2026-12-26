@@ -316,7 +316,7 @@ target = max(1, int(sys.argv[2]))
 totals = data.get("totals") or {}
 samples = int(totals.get("samples") or 0)
 percent = min(100.0, samples / target * 100)
-print(f"Benchmark samples: {samples} / {target} target ({percent:.1f}%)")
+print(f"Benchmark samples: {samples} / {target} target ({percent:.1f}%, {max(0, target - samples)} to go)")
 print(
     f"Wallets: {totals.get('wallets', 0)} · pairs: {totals.get('pairs', 0)} · "
     f"SwapMesh better: {totals.get('swapmesh_better', 0)} ({totals.get('swapmesh_better_percent', '—')}%) · "
@@ -333,6 +333,13 @@ if wallets:
         )
 pairs = data.get("pairs") or []
 print(f"Pairs covered: {len(pairs)}")
+if pairs:
+    print("By pair / amount:")
+    for item in pairs[:40]:
+        print(
+            f"  {item.get('from_token', '?')}->{item.get('to_token', '?')} amount {item.get('amount', '?'):<8} "
+            f"samples={item.get('samples', 0):<4} swapmesh_better={item.get('swapmesh_better', 0)}"
+        )
 PY
   exit 0
 fi
