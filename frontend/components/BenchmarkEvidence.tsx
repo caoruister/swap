@@ -2,21 +2,25 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import { getQuoteCompare } from "@/lib/api";
 import { providerLabel } from "@/lib/format";
+import { localizedHref, t } from "@/lib/i18n";
 import type { QuoteComparePair } from "@/types/api";
 
 function routeLabel(pair: QuoteComparePair): string {
   return `${pair.from_token} → ${pair.to_token}`;
 }
 
-function chainLabel(pair: QuoteComparePair): string {
+function chainLabel(pair: QuoteComparePair, toLabel: (from: string, to: string) => string): string {
   const from = pair.from_chain_name || pair.from_chain_id;
   const to = pair.to_chain_name || pair.to_chain_id;
-  return `${from} to ${to}`;
+  return toLabel(from, to);
 }
 
 export default function BenchmarkEvidence() {
+  const tr = useT();
+  const locale = useLocale();
   const [pairs, setPairs] = useState<QuoteComparePair[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +33,7 @@ export default function BenchmarkEvidence() {
         setPairs(response.pairs ?? []);
       })
       .catch(() => {
-        if (!cancelled) setError("Recorded provider comparisons are temporarily unavailable.");
+        if (!cancelled) setError(t(locale, "be.error"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -37,7 +41,7 @@ export default function BenchmarkEvidence() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [locale]);
 
   const stats = useMemo(() => {
     let snapshots = 0;
@@ -70,30 +74,28 @@ export default function BenchmarkEvidence() {
 
   return (
     <section
-      aria-label="Provider spread evidence"
+      aria-label={tr("be.aria")}
       className="mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-3xl">
           <h2 className="text-base font-semibold text-white">
-            Provider spread from recorded quotes
+            {tr("be.title")}
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            Wallet samples are manual point-in-time observations. This panel uses SwapMesh&apos;s
-            own recorded quote history to show how much configured providers differ on the same
-            route and amount, and which provider won each route.
+            {tr("be.note")}
           </p>
         </div>
         <Link
-          href="/compare"
+          href={localizedHref(locale, "/compare")}
           className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
         >
-          Full provider comparison
+          {tr("be.fullComparison")}
         </Link>
       </div>
 
       {loading ? (
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-4" aria-label="Loading provider spread">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-4" aria-label={tr("be.loading")}>
           {[0, 1, 2, 3].map((item) => (
             <div
               key={item}
@@ -110,23 +112,22 @@ export default function BenchmarkEvidence() {
         </p>
       ) : pairs.length === 0 ? (
         <p className="mt-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-6 text-center text-xs text-slate-500">
-          No recorded provider quotes yet. The quote-history collector and live quote requests
-          will populate this panel as snapshots accumulate.
+          {tr("be.empty")}
         </p>
       ) : (
         <>
           <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
-              <p className="text-[10px] uppercase tracking-wide text-slate-600">Routes</p>
+              <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("be.tile.routes")}</p>
               <p className="mt-1 text-lg font-semibold text-white">{pairs.length}</p>
             </div>
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
-              <p className="text-[10px] uppercase tracking-wide text-slate-600">Snapshots</p>
+              <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("be.tile.snapshots")}</p>
               <p className="mt-1 text-lg font-semibold text-white">{stats.snapshots}</p>
             </div>
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
               <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                Winning providers
+                {tr("be.tile.winners")}
               </p>
               <p className="mt-1 text-lg font-semibold text-white">{stats.winners.length}</p>
               <p className="mt-0.5 truncate text-[10px] text-slate-600">
@@ -135,14 +136,14 @@ export default function BenchmarkEvidence() {
             </div>
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
               <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                Avg provider spread
+                {tr("be.tile.spread")}
               </p>
               <p className="mt-1 text-lg font-semibold text-white">
                 {stats.averageSpread !== null
                   ? `${stats.averageSpread.toFixed(2)}%`
                   : "—"}
               </p>
-              <p className="mt-0.5 text-[10px] text-slate-600">Best vs worst in each window</p>
+              <p className="mt-0.5 text-[10px] text-slate-600">{tr("be.tile.spreadNote")}</p>
             </div>
           </div>
 
@@ -150,11 +151,11 @@ export default function BenchmarkEvidence() {
             <table className="w-full min-w-[44rem] text-left text-xs">
               <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Route</th>
-                  <th className="px-3 py-2 font-medium">Snapshots</th>
-                  <th className="px-3 py-2 font-medium">Providers</th>
-                  <th className="px-3 py-2 font-medium">Best provider</th>
-                  <th className="px-3 py-2 font-medium">Avg spread</th>
+                  <th className="px-3 py-2 font-medium">{tr("be.col.route")}</th>
+                  <th className="px-3 py-2 font-medium">{tr("be.col.snapshots")}</th>
+                  <th className="px-3 py-2 font-medium">{tr("be.col.providers")}</th>
+                  <th className="px-3 py-2 font-medium">{tr("be.col.bestProvider")}</th>
+                  <th className="px-3 py-2 font-medium">{tr("be.col.avgSpread")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.05]">
@@ -166,7 +167,7 @@ export default function BenchmarkEvidence() {
                     <td className="px-3 py-2">
                       <span className="font-medium text-white">{routeLabel(pair)}</span>
                       <span className="mt-0.5 block text-[10px] text-slate-500">
-                        {chainLabel(pair)}
+                        {chainLabel(pair, (from, to) => tr("bm.chainTo", { from, to }))}
                       </span>
                     </td>
                     <td className="px-3 py-2">{pair.summary.samples}</td>
@@ -188,10 +189,7 @@ export default function BenchmarkEvidence() {
           </div>
 
           <p className="mt-3 text-[11px] leading-relaxed text-slate-600">
-            Spread is the difference between the best and worst executable quote recorded for the
-            same route, amount and time window. A positive spread means choosing the wrong provider
-            costs output; the winning provider can differ by route, which is why SwapMesh compares
-            them side by side. This is provider-level evidence, not a wallet quote sample.
+            {tr("be.noteBottom")}
           </p>
         </>
       )}

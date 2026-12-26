@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import { getBenchmarkSummary } from "@/lib/api";
 import { formatAmount, providerLabel } from "@/lib/format";
+import type { Locale, MessageKey } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import type { BenchmarkSummaryResponse } from "@/types/api";
 
 function formatPercentDiff(value?: string): string {
@@ -33,14 +36,20 @@ function providerWithName(provider?: string): string {
   return provider ? providerLabel(provider) : "—";
 }
 
-function captureLabel(method?: string): string {
-  if (method === "script") return "script";
-  if (method === "community") return "community";
-  if (method === "wallet_api") return "wallet API";
-  return "manual";
+const CAPTURE_KEYS: Record<string, MessageKey> = {
+  script: "bb.capture.script",
+  community: "bb.capture.community",
+  wallet_api: "bb.capture.walletApi",
+  manual: "bb.capture.manual",
+};
+
+function captureLabel(method: string | undefined, locale: Locale): string {
+  return t(locale, CAPTURE_KEYS[method ?? ""] ?? "bb.capture.manual");
 }
 
 export default function BenchmarkBoard({ refreshKey = 0 }: { refreshKey?: number }) {
+  const tr = useT();
+  const locale = useLocale();
   const [data, setData] = useState<BenchmarkSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +65,7 @@ export default function BenchmarkBoard({ refreshKey = 0 }: { refreshKey?: number
           setError(
             fetchError instanceof Error
               ? fetchError.message
-              : "Unable to load wallet benchmark samples.",
+              : t(locale, "bb.error", { detail: "" }),
           );
         }
       })
@@ -66,11 +75,11 @@ export default function BenchmarkBoard({ refreshKey = 0 }: { refreshKey?: number
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, [refreshKey, locale]);
 
   if (loading) {
     return (
-      <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-2" aria-label="Loading benchmark data">
+      <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-2" aria-label={tr("bb.loading")}>
         {[0, 1, 2, 3].map((item) => (
           <div
             key={item}
@@ -87,7 +96,7 @@ export default function BenchmarkBoard({ refreshKey = 0 }: { refreshKey?: number
         role="alert"
         className="mt-6 rounded-2xl border border-rose-400/20 bg-rose-500/10 px-4 py-4 text-sm text-rose-200"
       >
-        Benchmark data is temporarily unavailable: {error}
+        {tr("bb.error", { detail: error ?? "" })}
       </p>
     );
   }
@@ -96,13 +105,10 @@ export default function BenchmarkBoard({ refreshKey = 0 }: { refreshKey?: number
     return (
       <div className="mt-6 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-8 text-center">
         <p className="text-sm font-medium text-slate-300">
-          No wallet benchmark samples recorded yet.
+          {tr("bb.empty.title")}
         </p>
         <p className="mx-auto mt-2 max-w-2xl text-xs leading-relaxed text-slate-500">
-          Use the wallet quote comparator above, the benchmark script or the admin capture form
-          to record an anonymous comparison sample. SwapMesh fetches its current best wallet and
-          direct routes for the same pair and amount. No addresses or user identifiers are
-          stored.
+          {tr("bb.empty.body")}
         </p>
       </div>
     );
@@ -114,20 +120,20 @@ export default function BenchmarkBoard({ refreshKey = 0 }: { refreshKey?: number
     <div className="mt-6 space-y-5">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-4 py-3">
-          <p className="text-[10px] uppercase tracking-wide text-slate-600">Samples</p>
+          <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("bb.tile.samples")}</p>
           <p className="mt-1 text-lg font-semibold text-white">{totals.samples}</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-4 py-3">
-          <p className="text-[10px] uppercase tracking-wide text-slate-600">Wallets</p>
+          <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("bb.tile.wallets")}</p>
           <p className="mt-1 text-lg font-semibold text-white">{totals.wallets}</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-4 py-3">
-          <p className="text-[10px] uppercase tracking-wide text-slate-600">Routes</p>
+          <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("bb.tile.routes")}</p>
           <p className="mt-1 text-lg font-semibold text-white">{totals.pairs}</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-4 py-3">
           <p className="text-[10px] uppercase tracking-wide text-slate-600">
-            SwapMesh better
+            {tr("bb.tile.better")}
           </p>
           <p className="mt-1 text-lg font-semibold text-white">
             {totals.swapmesh_better_percent
@@ -135,42 +141,42 @@ export default function BenchmarkBoard({ refreshKey = 0 }: { refreshKey?: number
               : "—"}
           </p>
           <p className="mt-0.5 text-[10px] text-slate-600">
-            {totals.swapmesh_better} of {totals.samples} samples
+            {tr("bb.tile.betterNote", {
+              better: totals.swapmesh_better,
+              samples: totals.samples,
+            })}
           </p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-4 py-3">
           <p className="text-[10px] uppercase tracking-wide text-slate-600">
-            Avg best diff
+            {tr("bb.tile.avgDiff")}
           </p>
           <p
             className={`mt-1 text-lg font-semibold ${diffClass(totals.average_best_diff_percent)}`}
           >
             {formatPercentDiff(totals.average_best_diff_percent)}
           </p>
-          <p className="mt-0.5 text-[10px] text-slate-600">Positive = SwapMesh higher</p>
+          <p className="mt-0.5 text-[10px] text-slate-600">{tr("bb.tile.avgDiffNote")}</p>
         </div>
       </div>
 
       <p className="text-[11px] leading-relaxed text-slate-500">
-        Differences compare the wallet&apos;s observed output with SwapMesh&apos;s best
-        executable quote at the same pair, amount and time. SwapMesh best considers both
-        wallet-signed and direct-transfer routes; positive percentages mean SwapMesh showed a
-        higher output than the wallet quote.
+        {tr("bb.note")}
       </p>
 
       <section className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5">
-        <h2 className="text-sm font-semibold text-white">By wallet</h2>
+        <h2 className="text-sm font-semibold text-white">{tr("bb.byWallet")}</h2>
         <div className="mt-3 overflow-x-auto rounded-xl border border-white/[0.06]">
           <table className="w-full min-w-[44rem] text-left text-xs">
             <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="px-3 py-2 font-medium">Wallet</th>
-                <th className="px-3 py-2 font-medium">Samples</th>
-                <th className="px-3 py-2 font-medium">SwapMesh better</th>
-                <th className="px-3 py-2 font-medium">vs wallet route</th>
-                <th className="px-3 py-2 font-medium">vs direct transfer</th>
-                <th className="px-3 py-2 font-medium">Best route diff</th>
-                <th className="px-3 py-2 font-medium">Last sample</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.wallet")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.samples")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.better")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.vsWalletRoute")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.vsDirect")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.bestDiff")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.lastSample")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.05]">
@@ -210,20 +216,20 @@ export default function BenchmarkBoard({ refreshKey = 0 }: { refreshKey?: number
       </section>
 
       <section className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5">
-        <h2 className="text-sm font-semibold text-white">By route and amount</h2>
+        <h2 className="text-sm font-semibold text-white">{tr("bb.byRoute")}</h2>
         <div className="mt-3 overflow-x-auto rounded-xl border border-white/[0.06]">
           <table className="w-full min-w-[52rem] text-left text-xs">
             <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="px-3 py-2 font-medium">Route</th>
-                <th className="px-3 py-2 font-medium">Amount</th>
-                <th className="px-3 py-2 font-medium">Samples</th>
-                <th className="px-3 py-2 font-medium">SwapMesh better</th>
-                <th className="px-3 py-2 font-medium">Avg best diff</th>
-                <th className="px-3 py-2 font-medium">Avg wallet</th>
-                <th className="px-3 py-2 font-medium">Avg SwapMesh wallet</th>
-                <th className="px-3 py-2 font-medium">Avg SwapMesh direct</th>
-                <th className="px-3 py-2 font-medium">Last sample</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.route")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.amount")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.samples")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.better")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.avgBestDiff")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.avgWallet")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.avgSwapmeshWallet")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.avgSwapmeshDirect")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.lastSample")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.05]">
@@ -237,8 +243,10 @@ export default function BenchmarkBoard({ refreshKey = 0 }: { refreshKey?: number
                       {pair.from_token} → {pair.to_token}
                     </span>
                     <span className="mt-0.5 block text-[10px] text-slate-500">
-                      {pair.from_chain_name || pair.from_chain_id} to{" "}
-                      {pair.to_chain_name || pair.to_chain_id}
+                      {tr("bm.chainTo", {
+                        from: pair.from_chain_name || pair.from_chain_id,
+                        to: pair.to_chain_name || pair.to_chain_id,
+                      })}
                     </span>
                   </td>
                   <td className="px-3 py-2">{pair.amount}</td>
@@ -280,20 +288,20 @@ export default function BenchmarkBoard({ refreshKey = 0 }: { refreshKey?: number
       </section>
 
       <section className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5">
-        <h2 className="text-sm font-semibold text-white">Recent samples</h2>
+        <h2 className="text-sm font-semibold text-white">{tr("bb.recent")}</h2>
         <div className="mt-3 overflow-x-auto rounded-xl border border-white/[0.06]">
           <table className="w-full min-w-[62rem] text-left text-xs">
             <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="px-3 py-2 font-medium">Time</th>
-                <th className="px-3 py-2 font-medium">Wallet</th>
-                <th className="px-3 py-2 font-medium">Route</th>
-                <th className="px-3 py-2 font-medium">Amount</th>
-                <th className="px-3 py-2 font-medium">Wallet quote</th>
-                <th className="px-3 py-2 font-medium">SwapMesh wallet</th>
-                <th className="px-3 py-2 font-medium">SwapMesh direct</th>
-                <th className="px-3 py-2 font-medium">Best diff</th>
-                <th className="px-3 py-2 font-medium">Capture</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.time")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.wallet")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.route")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.amount")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.walletQuote")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.swapmeshWallet")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.swapmeshDirect")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.bestDiff")}</th>
+                <th className="px-3 py-2 font-medium">{tr("bb.col.capture")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.05]">
@@ -324,7 +332,7 @@ export default function BenchmarkBoard({ refreshKey = 0 }: { refreshKey?: number
                     {formatPercentDiff(sample.best_diff_percent)}
                   </td>
                   <td className="px-3 py-2 text-slate-500">
-                    {captureLabel(sample.method)}
+                    {captureLabel(sample.method, locale)}
                   </td>
                 </tr>
               ))}

@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import { ApiError, compareBenchmarkQuote, submitBenchmarkSample } from "@/lib/api";
 import { BENCHMARK_ROUTES, getBenchmarkRoute } from "@/lib/benchmarkRoutes";
 import { formatAmount, providerLabel } from "@/lib/format";
+import { localizedHref, t, type Locale } from "@/lib/i18n";
 import { swapPairHref } from "@/lib/swapPairs";
 import type { BenchmarkSample, CreateBenchmarkSampleRequest } from "@/types/api";
 
@@ -25,9 +27,10 @@ function diffClass(value?: string): string {
   return "text-slate-300";
 }
 
-function errorMessage(error: unknown): string {
+function errorMessage(error: unknown, locale: Locale): string {
   if (error instanceof ApiError) return error.message;
-  return error instanceof Error ? error.message : "Request failed";
+  if (error instanceof Error) return error.message;
+  return t(locale, "dt.error.request");
 }
 
 const FIELD_CLASS =
@@ -40,6 +43,8 @@ export default function WalletQuoteComparator({
 }: {
   onSampleSubmitted?: () => void;
 }) {
+  const tr = useT();
+  const locale = useLocale();
   const [routeId, setRouteId] = useState(BENCHMARK_ROUTES[0].id);
   const [amount, setAmount] = useState(BENCHMARK_ROUTES[0].defaultAmount);
   const [wallet, setWallet] = useState("okx");
@@ -72,11 +77,11 @@ export default function WalletQuoteComparator({
     } catch (compareError) {
       setResult(null);
       setWarnings([]);
-      setError(errorMessage(compareError));
+      setError(errorMessage(compareError, locale));
     } finally {
       setComparing(false);
     }
-  }, []);
+  }, [locale]);
 
   useEffect(() => {
     let cancelled = false;
@@ -125,7 +130,7 @@ export default function WalletQuoteComparator({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canCompare) {
-      setError("Enter a wallet label and the amount your wallet shows.");
+      setError(tr("bw.missingInput"));
       return;
     }
     void runCompare({
@@ -155,10 +160,10 @@ export default function WalletQuoteComparator({
       });
       setResult(response.sample);
       setWarnings(response.warnings ?? []);
-      setSubmitNotice(`Anonymous sample ${response.sample.id} added to the benchmark.`);
+      setSubmitNotice(tr("bw.sampleNotice", { id: response.sample.id }));
       onSampleSubmitted?.();
     } catch (submitRequestError) {
-      setSubmitError(errorMessage(submitRequestError));
+      setSubmitError(errorMessage(submitRequestError, locale));
     } finally {
       setSubmitting(false);
     }
@@ -191,26 +196,24 @@ export default function WalletQuoteComparator({
 
   return (
     <section
-      aria-label="Wallet quote comparator"
+      aria-label={tr("bw.aria")}
       className="mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-3xl">
-          <h2 className="text-base font-semibold text-white">Compare your wallet quote</h2>
+          <h2 className="text-base font-semibold text-white">{tr("bw.title")}</h2>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            Open your wallet, request a quote for the same route and amount, then enter the
-            amount the wallet shows. SwapMesh fetches its current best wallet-signed and
-            direct-transfer quotes and shows the exact difference.
+            {tr("bw.note")}
           </p>
         </div>
         <span className="rounded-full border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--brand-accent)]">
-          No wallet connection
+          {tr("bw.badge")}
         </span>
       </div>
 
       <form onSubmit={handleSubmit} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label htmlFor="benchmark-route" className="block text-[11px] text-slate-500">
-          Route
+          {tr("bw.route")}
           <select
             id="benchmark-route"
             value={routeId}
@@ -225,7 +228,7 @@ export default function WalletQuoteComparator({
           </select>
         </label>
         <label htmlFor="benchmark-amount" className="block text-[11px] text-slate-500">
-          Amount
+          {tr("bw.amount")}
           <input
             id="benchmark-amount"
             type="text"
@@ -238,7 +241,7 @@ export default function WalletQuoteComparator({
           />
         </label>
         <label htmlFor="benchmark-wallet" className="block text-[11px] text-slate-500">
-          Wallet label
+          {tr("bw.walletLabel")}
           <input
             id="benchmark-wallet"
             type="text"
@@ -257,14 +260,17 @@ export default function WalletQuoteComparator({
           </datalist>
         </label>
         <label htmlFor="benchmark-wallet-output" className="block text-[11px] text-slate-500">
-          Your wallet&apos;s output
+          {tr("bw.walletOutput")}
           <input
             id="benchmark-wallet-output"
             type="text"
             inputMode="decimal"
             value={walletAmountOut}
             onChange={(event) => setWalletAmountOut(event.target.value)}
-            placeholder={`e.g. 9842.5 ${route.toToken}`}
+            placeholder={tr("bw.walletOutputPlaceholder", {
+              amount: "9842.5",
+              symbol: route.toToken,
+            })}
             autoComplete="off"
             className={FIELD_CLASS}
           />
@@ -275,13 +281,13 @@ export default function WalletQuoteComparator({
             disabled={!canCompare || comparing}
             className="brand-gradient brand-shadow rounded-xl px-4 py-2.5 text-xs font-semibold text-[var(--brand-accent-contrast)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none"
           >
-            {comparing ? "Comparing…" : "Compare with SwapMesh"}
+            {comparing ? tr("bw.comparing") : tr("bw.submit")}
           </button>
           <Link
-            href={swapPairHref(route.swapSlug)}
+            href={localizedHref(locale, swapPairHref(route.swapSlug))}
             className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
           >
-            Open live swap page
+            {tr("bw.openLivePage")}
           </Link>
         </div>
       </form>
@@ -297,16 +303,18 @@ export default function WalletQuoteComparator({
 
       {result ? (
         <section
-          aria-label="Wallet quote comparison result"
+          aria-label={tr("bw.result.aria")}
           className="mt-5 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 sm:p-5"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-white">Comparison result</h3>
+              <h3 className="text-sm font-semibold text-white">{tr("bw.result.title")}</h3>
               <p className="mt-1 text-[11px] text-slate-500">
                 {result.amount} {result.from_token} → {result.to_token} ·{" "}
-                {result.from_chain_name || result.from_chain_id} to{" "}
-                {result.to_chain_name || result.to_chain_id}
+                {tr("bm.chainTo", {
+                  from: result.from_chain_name || result.from_chain_id,
+                  to: result.to_chain_name || result.to_chain_id,
+                })}
               </p>
             </div>
             <span
@@ -319,7 +327,7 @@ export default function WalletQuoteComparator({
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-3">
               <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                Your wallet ({result.wallet})
+                {tr("bw.result.yourWallet", { wallet: result.wallet })}
               </p>
               <p className="mt-1 text-sm font-semibold text-white">
                 {formatAmount(result.wallet_amount_out, 8)} {result.to_token}
@@ -327,20 +335,21 @@ export default function WalletQuoteComparator({
             </div>
             <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-3">
               <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                SwapMesh best route
+                {tr("bw.result.best")}
               </p>
               <p className="mt-1 text-sm font-semibold text-white">
                 {formatAmount(result.swapmesh_best_amount_out, 8)} {result.to_token}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                via{" "}
-                {result.swapmesh_best_provider
-                  ? providerLabel(result.swapmesh_best_provider)
-                  : "—"}
+                {tr("bw.result.via", {
+                  provider: result.swapmesh_best_provider
+                    ? providerLabel(result.swapmesh_best_provider)
+                    : "—",
+                })}
               </p>
             </div>
             <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-3">
-              <p className="text-[10px] uppercase tracking-wide text-slate-600">Difference</p>
+              <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("bw.result.difference")}</p>
               <p className={`mt-1 text-sm font-semibold ${diffClass(result.best_diff_percent)}`}>
                 {bestDiffAmount !== null
                   ? `${bestDiffAmount > 0 ? "+" : ""}${formatAmount(bestDiffAmount, 8)} ${result.to_token}`
@@ -348,9 +357,7 @@ export default function WalletQuoteComparator({
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
                 {formatPercentDiff(result.best_diff_percent)}{" "}
-                {result.swapmesh_better
-                  ? "in favour of SwapMesh"
-                  : "compared with your wallet"}
+                {result.swapmesh_better ? tr("bw.result.better") : tr("bw.result.against")}
               </p>
             </div>
           </div>
@@ -358,36 +365,42 @@ export default function WalletQuoteComparator({
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-3 text-[11px]">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-slate-300">Wallet-signed route</span>
+                <span className="font-medium text-slate-300">{tr("bw.result.walletRoute")}</span>
                 <span className={diffClass(result.wallet_route_diff_percent)}>
                   {formatPercentDiff(result.wallet_route_diff_percent)}
                 </span>
               </div>
               <p className="mt-1 text-slate-500">
                 {result.swapmesh_wallet_amount_out
-                  ? `${formatAmount(result.swapmesh_wallet_amount_out, 8)} ${result.to_token} via ${
-                      result.swapmesh_wallet_provider
-                        ? providerLabel(result.swapmesh_wallet_provider)
-                        : "—"
-                    }`
-                  : "No executable wallet-signed route for this pair right now."}
+                  ? `${formatAmount(result.swapmesh_wallet_amount_out, 8)} ${result.to_token} · ${tr(
+                      "bw.result.via",
+                      {
+                        provider: result.swapmesh_wallet_provider
+                          ? providerLabel(result.swapmesh_wallet_provider)
+                          : "—",
+                      },
+                    )}`
+                  : tr("bw.result.walletRouteNone")}
               </p>
             </div>
             <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-3 text-[11px]">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-slate-300">Direct transfer route</span>
+                <span className="font-medium text-slate-300">{tr("bw.result.directRoute")}</span>
                 <span className={diffClass(result.direct_route_diff_percent)}>
                   {formatPercentDiff(result.direct_route_diff_percent)}
                 </span>
               </div>
               <p className="mt-1 text-slate-500">
                 {result.swapmesh_direct_amount_out
-                  ? `${formatAmount(result.swapmesh_direct_amount_out, 8)} ${result.to_token} via ${
-                      result.swapmesh_direct_provider
-                        ? providerLabel(result.swapmesh_direct_provider)
-                        : "—"
-                    }`
-                  : "No executable direct-transfer route for this pair right now."}
+                  ? `${formatAmount(result.swapmesh_direct_amount_out, 8)} ${result.to_token} · ${tr(
+                      "bw.result.via",
+                      {
+                        provider: result.swapmesh_direct_provider
+                          ? providerLabel(result.swapmesh_direct_provider)
+                          : "—",
+                      },
+                    )}`
+                  : tr("bw.result.directRouteNone")}
               </p>
             </div>
           </div>
@@ -408,23 +421,23 @@ export default function WalletQuoteComparator({
               className="rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-medium text-slate-100 transition hover:bg-white/[0.1] disabled:cursor-not-allowed disabled:opacity-55"
             >
               {submitting
-                ? "Adding sample…"
+                ? tr("bw.addingSample")
                 : submitNotice
-                  ? "Sample added"
-                  : "Add anonymous sample"}
+                  ? tr("bw.sampleAdded")
+                  : tr("bw.addSample")}
             </button>
             <button
               type="button"
               onClick={() => void handleCopyLink()}
               className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
             >
-              {copiedLink ? "Comparison link copied" : "Copy comparison link"}
+              {copiedLink ? tr("bw.copiedLink") : tr("bw.copyLink")}
             </button>
             <Link
-              href="/developers"
+              href={localizedHref(locale, "/developers")}
               className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
             >
-              Benchmark API docs
+              {tr("bw.apiDocs")}
             </Link>
           </div>
 
@@ -445,10 +458,7 @@ export default function WalletQuoteComparator({
             </p>
           ) : null}
           <p className="mt-3 text-[11px] leading-relaxed text-slate-600">
-            Quotes are fetched live when you compare. Direct transfer routes are custodial while
-            in progress and may require KYC; read the provider disclosures before sending funds.
-            Adding a sample stores only the wallet label, route, amount, outputs, provider names
-            and timestamp — no wallet address, account ID or IP.
+            {tr("bw.disclaimer")}
           </p>
         </section>
       ) : null}

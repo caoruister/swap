@@ -22,7 +22,14 @@ export function otherLocale(locale: Locale): Locale {
 // Paths that exist under every locale. Anything not listed falls back to the
 // English path so links on a localized page keep working while translations
 // roll out page by page.
-const TRANSLATED_PATHS = new Set<string>(["/", "/direct", "/swap", "/bridge", "/coins"]);
+const TRANSLATED_PATHS = new Set<string>([
+  "/",
+  "/direct",
+  "/swap",
+  "/bridge",
+  "/coins",
+  "/benchmark",
+]);
 // Sections whose detail routes are translated as a whole (e.g. /swap/btc-to-usdt).
 const TRANSLATED_SECTIONS: ReadonlyArray<string> = ["/swap", "/bridge", "/coins"];
 
@@ -563,6 +570,158 @@ const en = {
   "ci.missing.and": " and ",
   "ci.missing.bridge": "bridge routes",
   "ci.missing.suffix": ".",
+
+  // Benchmark page
+  "bm.metaTitle": "Wallet vs SwapMesh benchmark",
+  "bm.metaDescription":
+    "Compare same-pair, same-amount, same-time crypto swap quotes from OKX, MetaMask, Trust Wallet and Phantom against SwapMesh's best wallet and direct-transfer routes.",
+  "bm.ogDescription":
+    "Observed wallet quotes compared with SwapMesh's best cross-chain and direct-transfer quotes. Anonymous samples, transparent methodology.",
+  "bm.crumb": "Benchmark",
+  "bm.badge": "Wallet transparency benchmark",
+  "bm.h1": "Wallet vs SwapMesh benchmark",
+  "bm.intro":
+    "Same pair, same amount, same time: observe a quote in your wallet and compare it with SwapMesh's best executable cross-chain and direct-transfer routes. Every result shows sample counts, capture method and the exact difference.",
+  "bm.card1.title": "Same pair, same amount, same time",
+  "bm.card1.body":
+    "Capture the amount your wallet displays for the destination token, then let the benchmark fetch the current SwapMesh wallet-signed and direct-transfer quotes for that exact route and amount.",
+  "bm.card2.title": "Wallet-signed vs direct transfer",
+  "bm.card2.body":
+    "Wallets usually favor same-ecosystem DEX routes. SwapMesh also compares cross-chain aggregators and direct-transfer providers, so cross-ecosystem pairs can have a different best route than the wallet shows.",
+  "bm.card3.title": "Anonymous by design",
+  "bm.card3.body":
+    "Samples contain a wallet label (for example okx, metamask, trust or phantom), route, amount, observed outputs and timestamp. No wallet address, account ID, email or IP is stored with a sample.",
+  "bm.capture.title": "How to capture a sample",
+  "bm.capture.body":
+    "Use the comparator above for a quick check, or run the benchmark script against the SwapMesh API. Worksheet mode writes a grid for every benchmark route, amount tier and wallet; fill in the wallet outputs and batch import mode submits them all.",
+  "bm.capture.admin": "Capture in Admin",
+  "bm.capture.apiDocs": "Benchmark API docs",
+  "bm.matrix.title": "P0 route matrix",
+  "bm.matrix.body":
+    "Benchmark these cross-ecosystem routes first; each route opens the live swap comparison page.",
+  "bm.matrix.note":
+    "Wallet quotes vary by account tier, region, default slippage and selected network. Manual captures are point-in-time observations, not a guarantee of the quote every user will see.",
+  "bm.faq.title": "Benchmark FAQ",
+  "bm.faq.q1": "What is the SwapMesh wallet benchmark?",
+  "bm.faq.a1":
+    "It records the output a wallet shows for a swap (for example OKX Wallet, MetaMask, Trust Wallet or Phantom) and compares it with SwapMesh's best executable quote for the same pair, amount and time. SwapMesh best considers both wallet-signed routes and direct-transfer providers.",
+  "bm.faq.q2": "How are samples captured?",
+  "bm.faq.a2":
+    "Use the wallet quote comparator on this page: enter the route, amount and the output your wallet displays, then compare it with SwapMesh's live quotes. You can optionally add the result as an anonymous sample. Samples can also be captured with the wallet-benchmark script or the admin capture form.",
+  "bm.faq.q3": "Do I need to connect a wallet?",
+  "bm.faq.a3":
+    "No. The comparator never asks for a wallet connection, address or signature. You open your wallet separately, read the quote it shows, and type only the wallet label and displayed output amount.",
+  "bm.faq.q4": "Are wallet addresses or user identities stored?",
+  "bm.faq.a4":
+    "No. Samples contain only a generic wallet label, chain/token identifiers, amount, observed output amounts, provider names and timestamp. No wallet address, email, account ID or IP is stored with the sample.",
+  "bm.faq.q5": "Why can wallet quotes differ from SwapMesh?",
+  "bm.faq.a5":
+    "Wallets can choose their own routing, fees, slippage defaults, KYC or regional restrictions. SwapMesh compares multiple cross-chain aggregators and direct-transfer providers and shows the executable output, fees, ETA and risk flags for each route. Wallet quotes also vary by account tier, region and time, so samples are directional evidence rather than a guarantee for every user.",
+  "bm.faq.q6": "When does the benchmark show a winner?",
+  "bm.faq.a6":
+    "A positive difference means SwapMesh showed a higher output than the wallet quote. Samples with no executable comparison quote are still recorded but excluded from averages. SwapMesh reports sample counts and averages alongside each result so insufficient data never looks like a proven advantage.",
+  "bm.faq.q7": "What does the provider spread panel show?",
+  "bm.faq.a7":
+    "It summarizes SwapMesh's recorded quote history: how many providers competed on each route, which provider won, and the average spread between the best and worst executable quote. It is provider-level evidence rather than a wallet quote sample, and it updates automatically as quote history accumulates.",
+  "bm.footer":
+    "Benchmark samples are point-in-time observations for transparency, not financial advice or a guarantee of future quotes. Verify fees, limits, KYC and risks with each provider before transacting.",
+  "bm.chainTo": "{from} to {to}",
+  "bw.aria": "Wallet quote comparator",
+  "bw.title": "Compare your wallet quote",
+  "bw.note":
+    "Open your wallet, request a quote for the same route and amount, then enter the amount the wallet shows. SwapMesh fetches its current best wallet-signed and direct-transfer quotes and shows the exact difference.",
+  "bw.badge": "No wallet connection",
+  "bw.route": "Route",
+  "bw.amount": "Amount",
+  "bw.walletLabel": "Wallet label",
+  "bw.walletOutput": "Your wallet's output",
+  "bw.walletOutputPlaceholder": "e.g. {amount} {symbol}",
+  "bw.submit": "Compare with SwapMesh",
+  "bw.comparing": "Comparing…",
+  "bw.openLivePage": "Open live swap page",
+  "bw.missingInput": "Enter a wallet label and the amount your wallet shows.",
+  "bw.result.aria": "Wallet quote comparison result",
+  "bw.result.title": "Comparison result",
+  "bw.result.yourWallet": "Your wallet ({wallet})",
+  "bw.result.best": "SwapMesh best route",
+  "bw.result.via": "via {provider}",
+  "bw.result.difference": "Difference",
+  "bw.result.better": "in favour of SwapMesh",
+  "bw.result.against": "compared with your wallet",
+  "bw.result.walletRoute": "Wallet-signed route",
+  "bw.result.walletRouteNone": "No executable wallet-signed route for this pair right now.",
+  "bw.result.directRoute": "Direct transfer route",
+  "bw.result.directRouteNone":
+    "No executable direct-transfer route for this pair right now.",
+  "bw.addSample": "Add anonymous sample",
+  "bw.addingSample": "Adding sample…",
+  "bw.sampleAdded": "Sample added",
+  "bw.sampleNotice": "Anonymous sample {id} added to the benchmark.",
+  "bw.copyLink": "Copy comparison link",
+  "bw.copiedLink": "Comparison link copied",
+  "bw.apiDocs": "Benchmark API docs",
+  "bw.disclaimer":
+    "Quotes are fetched live when you compare. Direct transfer routes are custodial while in progress and may require KYC; read the provider disclosures before sending funds. Adding a sample stores only the wallet label, route, amount, outputs, provider names and timestamp — no wallet address, account ID or IP.",
+  "bb.loading": "Loading benchmark data",
+  "bb.error": "Benchmark data is temporarily unavailable: {detail}",
+  "bb.empty.title": "No wallet benchmark samples recorded yet.",
+  "bb.empty.body":
+    "Use the wallet quote comparator above, the benchmark script or the admin capture form to record an anonymous comparison sample. SwapMesh fetches its current best wallet and direct routes for the same pair and amount. No addresses or user identifiers are stored.",
+  "bb.tile.samples": "Samples",
+  "bb.tile.wallets": "Wallets",
+  "bb.tile.routes": "Routes",
+  "bb.tile.better": "SwapMesh better",
+  "bb.tile.betterNote": "{better} of {samples} samples",
+  "bb.tile.avgDiff": "Avg best diff",
+  "bb.tile.avgDiffNote": "Positive = SwapMesh higher",
+  "bb.note":
+    "Differences compare the wallet's observed output with SwapMesh's best executable quote at the same pair, amount and time. SwapMesh best considers both wallet-signed and direct-transfer routes; positive percentages mean SwapMesh showed a higher output than the wallet quote.",
+  "bb.byWallet": "By wallet",
+  "bb.byRoute": "By route and amount",
+  "bb.recent": "Recent samples",
+  "bb.col.wallet": "Wallet",
+  "bb.col.samples": "Samples",
+  "bb.col.better": "SwapMesh better",
+  "bb.col.vsWalletRoute": "vs wallet route",
+  "bb.col.vsDirect": "vs direct transfer",
+  "bb.col.bestDiff": "Best route diff",
+  "bb.col.lastSample": "Last sample",
+  "bb.col.route": "Route",
+  "bb.col.amount": "Amount",
+  "bb.col.avgBestDiff": "Avg best diff",
+  "bb.col.avgWallet": "Avg wallet",
+  "bb.col.avgSwapmeshWallet": "Avg SwapMesh wallet",
+  "bb.col.avgSwapmeshDirect": "Avg SwapMesh direct",
+  "bb.col.time": "Time",
+  "bb.col.walletQuote": "Wallet quote",
+  "bb.col.swapmeshWallet": "SwapMesh wallet",
+  "bb.col.swapmeshDirect": "SwapMesh direct",
+  "bb.col.capture": "Capture",
+  "bb.capture.script": "script",
+  "bb.capture.community": "community",
+  "bb.capture.walletApi": "wallet API",
+  "bb.capture.manual": "manual",
+  "be.aria": "Provider spread evidence",
+  "be.title": "Provider spread from recorded quotes",
+  "be.note":
+    "Wallet samples are manual point-in-time observations. This panel uses SwapMesh's own recorded quote history to show how much configured providers differ on the same route and amount, and which provider won each route.",
+  "be.fullComparison": "Full provider comparison",
+  "be.loading": "Loading provider spread",
+  "be.error": "Recorded provider comparisons are temporarily unavailable.",
+  "be.empty":
+    "No recorded provider quotes yet. The quote-history collector and live quote requests will populate this panel as snapshots accumulate.",
+  "be.tile.routes": "Routes",
+  "be.tile.snapshots": "Snapshots",
+  "be.tile.winners": "Winning providers",
+  "be.tile.spread": "Avg provider spread",
+  "be.tile.spreadNote": "Best vs worst in each window",
+  "be.col.route": "Route",
+  "be.col.snapshots": "Snapshots",
+  "be.col.providers": "Providers",
+  "be.col.bestProvider": "Best provider",
+  "be.col.avgSpread": "Avg spread",
+  "be.noteBottom":
+    "Spread is the difference between the best and worst executable quote recorded for the same route, amount and time window. A positive spread means choosing the wrong provider costs output; the winning provider can differ by route, which is why SwapMesh compares them side by side. This is provider-level evidence, not a wallet quote sample.",
 
   // Shared chips
   "coins.browse": "Browse by coin",
@@ -1114,6 +1273,154 @@ const zh: Record<MessageKey, string> = {
   "ci.missing.and": "与",
   "ci.missing.bridge": "跨链桥路线",
   "ci.missing.suffix": "。",
+
+  "bm.metaTitle": "钱包 vs SwapMesh 比价基准",
+  "bm.metaDescription":
+    "把 OKX、MetaMask、Trust Wallet、Phantom 在同一币对、同一金额、同一时刻显示的报价，与 SwapMesh 最优钱包路线及直转路线对比。",
+  "bm.ogDescription":
+    "把观察到的钱包报价与 SwapMesh 最优跨链及直转报价对比，匿名样本、方法透明。",
+  "bm.crumb": "比价基准",
+  "bm.badge": "钱包透明度基准",
+  "bm.h1": "钱包 vs SwapMesh 比价基准",
+  "bm.intro":
+    "同一币对、同一金额、同一时刻：在钱包里查看报价，再与 SwapMesh 最优可执行跨链与直转路线对比。每个结果都会给出样本数、采样方式与具体差额。",
+  "bm.card1.title": "同一币对、同一金额、同一时刻",
+  "bm.card1.body":
+    "记录钱包显示的目标代币数量，然后由基准抓取 SwapMesh 当前对该路线与该金额的钱包签名与直转报价。",
+  "bm.card2.title": "钱包签名 vs 直接转账",
+  "bm.card2.body":
+    "钱包通常优先选择同生态的 DEX 路线。SwapMesh 还会对比跨链聚合器与直转服务商，因此跨生态币对的最优路线可能与钱包显示的不同。",
+  "bm.card3.title": "匿名设计",
+  "bm.card3.body":
+    "样本只包含钱包标识（例如 okx、metamask、trust 或 phantom）、路线、金额、观察到的输出与时间戳。样本不会保存钱包地址、账户 ID、邮箱或 IP。",
+  "bm.capture.title": "如何采集样本",
+  "bm.capture.body":
+    "用上方的对比器即可快速检查，也可以针对 SwapMesh API 运行基准脚本。表格模式会为每条基准路线、金额档位与钱包生成表格，填写钱包输出后用批量导入模式一次提交。",
+  "bm.capture.admin": "在管理后台录入",
+  "bm.capture.apiDocs": "基准 API 文档",
+  "bm.matrix.title": "P0 路线矩阵",
+  "bm.matrix.body": "建议优先测试这些跨生态路线；每条路线都会打开实时兑换对比页面。",
+  "bm.matrix.note":
+    "钱包报价会因账户等级、地区、默认滑点与所选网络而不同。人工采样只是当时的观察值，不保证每位用户都会看到相同报价。",
+  "bm.faq.title": "基准常见问题",
+  "bm.faq.q1": "什么是 SwapMesh 钱包基准？",
+  "bm.faq.a1":
+    "它记录钱包为某笔兑换显示的到手数量（例如 OKX Wallet、MetaMask、Trust Wallet 或 Phantom），并与 SwapMesh 在同一币对、同一金额、同一时刻的最优可执行报价对比。SwapMesh 最优会同时考虑钱包签名路线与直转服务商。",
+  "bm.faq.q2": "样本是如何采集的？",
+  "bm.faq.a2":
+    "使用本页的钱包报价对比器：输入路线、金额与钱包显示的数量，即可与 SwapMesh 实时报价对比，并可选择把结果记为匿名样本。也可以通过 wallet-benchmark 脚本或管理后台的采集表单录入。",
+  "bm.faq.q3": "需要连接钱包吗？",
+  "bm.faq.a3":
+    "不需要。对比器不会要求连接钱包、提供地址或签名。你只需自行打开钱包读取报价，然后输入钱包标识与显示的输出数量。",
+  "bm.faq.q4": "会保存钱包地址或用户身份吗？",
+  "bm.faq.a4":
+    "不会。样本只包含通用的钱包标识、链与代币标识、金额、观察到的输出数量、服务商名称与时间戳，不保存钱包地址、邮箱、账户 ID 或 IP。",
+  "bm.faq.q5": "为什么钱包报价与 SwapMesh 不同？",
+  "bm.faq.a5":
+    "钱包可以选择自己的路由、费用、默认滑点、KYC 或地区限制。SwapMesh 会对比多个跨链聚合器与直转服务商，并展示每条路线的可执行输出、费用、耗时与风险标记。钱包报价也会随账户等级、地区与时间变化，因此样本只是方向性证据，不是对每位用户的保证。",
+  "bm.faq.q6": "基准什么时候会显示胜出方？",
+  "bm.faq.a6":
+    "差值为正表示 SwapMesh 的输出高于钱包报价。没有可执行对比报价的样本仍会被记录，但不会计入平均值。SwapMesh 会在每个结果旁给出样本数与平均值，避免把数据不足当成优势。",
+  "bm.faq.q7": "服务商价差面板显示什么？",
+  "bm.faq.a7":
+    "它汇总 SwapMesh 已记录的报价历史：每条路线有多少服务商参与、哪家胜出，以及最优与最差可执行报价之间的平均价差。这属于服务商层面的数据，不是钱包报价样本，并会随报价历史自动更新。",
+  "bm.footer":
+    "基准样本是用于透明度的当时观察值，不构成投资建议，也不保证未来报价。交易前请自行向各服务商确认费用、限额、KYC 与风险。",
+  "bm.chainTo": "{from} 到 {to}",
+  "bw.aria": "钱包报价对比器",
+  "bw.title": "对比你的钱包报价",
+  "bw.note":
+    "打开你的钱包，为同一路线与金额获取报价，然后输入钱包显示的数量。SwapMesh 会抓取当前最优的钱包签名与直转报价，并展示具体差额。",
+  "bw.badge": "无需连接钱包",
+  "bw.route": "路线",
+  "bw.amount": "金额",
+  "bw.walletLabel": "钱包标识",
+  "bw.walletOutput": "钱包显示的数量",
+  "bw.walletOutputPlaceholder": "例如 {amount} {symbol}",
+  "bw.submit": "与 SwapMesh 对比",
+  "bw.comparing": "对比中…",
+  "bw.openLivePage": "打开实时兑换页面",
+  "bw.missingInput": "请输入钱包标识与钱包显示的数量。",
+  "bw.result.aria": "钱包报价对比结果",
+  "bw.result.title": "对比结果",
+  "bw.result.yourWallet": "你的钱包（{wallet}）",
+  "bw.result.best": "SwapMesh 最优路线",
+  "bw.result.via": "经由 {provider}",
+  "bw.result.difference": "差额",
+  "bw.result.better": "SwapMesh 更优",
+  "bw.result.against": "相对你的钱包",
+  "bw.result.walletRoute": "钱包签名路线",
+  "bw.result.walletRouteNone": "当前该币对没有可执行的钱包签名路线。",
+  "bw.result.directRoute": "直接转账路线",
+  "bw.result.directRouteNone": "当前该币对没有可执行的直转路线。",
+  "bw.addSample": "记录匿名样本",
+  "bw.addingSample": "正在记录…",
+  "bw.sampleAdded": "样本已记录",
+  "bw.sampleNotice": "匿名样本 {id} 已加入基准。",
+  "bw.copyLink": "复制对比链接",
+  "bw.copiedLink": "对比链接已复制",
+  "bw.apiDocs": "基准 API 文档",
+  "bw.disclaimer":
+    "对比时会实时抓取报价。直转路线在进行中由第三方托管，可能要求 KYC，转账前请阅读服务商披露信息。记录样本只会保存钱包标识、路线、金额、输出数量、服务商名称与时间戳 —— 不保存钱包地址、账户 ID 或 IP。",
+  "bb.loading": "正在加载基准数据",
+  "bb.error": "基准数据暂时不可用：{detail}",
+  "bb.empty.title": "还没有记录任何钱包基准样本。",
+  "bb.empty.body":
+    "可以用上方的钱包报价对比器、基准脚本或管理后台的采集表单记录一条匿名对比样本。SwapMesh 会为同一币对与金额抓取当前最优的钱包与直转路线。不保存任何地址或用户身份信息。",
+  "bb.tile.samples": "样本数",
+  "bb.tile.wallets": "钱包数",
+  "bb.tile.routes": "路线数",
+  "bb.tile.better": "SwapMesh 更优",
+  "bb.tile.betterNote": "{samples} 条样本中有 {better} 条",
+  "bb.tile.avgDiff": "平均最优差额",
+  "bb.tile.avgDiffNote": "正数表示 SwapMesh 更高",
+  "bb.note":
+    "差额是把钱包观察到的输出与 SwapMesh 在同一币对、金额与时刻的最优可执行报价对比。SwapMesh 最优会同时考虑钱包签名与直转路线；百分比为正表示 SwapMesh 显示的输出高于钱包报价。",
+  "bb.byWallet": "按钱包",
+  "bb.byRoute": "按路线与金额",
+  "bb.recent": "最近样本",
+  "bb.col.wallet": "钱包",
+  "bb.col.samples": "样本",
+  "bb.col.better": "SwapMesh 更优",
+  "bb.col.vsWalletRoute": "对比钱包路线",
+  "bb.col.vsDirect": "对比直转路线",
+  "bb.col.bestDiff": "最优路线差额",
+  "bb.col.lastSample": "最近样本",
+  "bb.col.route": "路线",
+  "bb.col.amount": "金额",
+  "bb.col.avgBestDiff": "平均最优差额",
+  "bb.col.avgWallet": "钱包平均",
+  "bb.col.avgSwapmeshWallet": "SwapMesh 钱包平均",
+  "bb.col.avgSwapmeshDirect": "SwapMesh 直转平均",
+  "bb.col.time": "时间",
+  "bb.col.walletQuote": "钱包报价",
+  "bb.col.swapmeshWallet": "SwapMesh 钱包",
+  "bb.col.swapmeshDirect": "SwapMesh 直转",
+  "bb.col.capture": "采样方式",
+  "bb.capture.script": "脚本",
+  "bb.capture.community": "社区",
+  "bb.capture.walletApi": "钱包 API",
+  "bb.capture.manual": "手动",
+  "be.aria": "服务商价差数据",
+  "be.title": "来自已记录报价的服务商价差",
+  "be.note":
+    "钱包样本属于人工的当时观察值。本面板使用 SwapMesh 自身记录的报价历史，展示同一路线与金额下各服务商的差异，以及每条路线由哪家胜出。",
+  "be.fullComparison": "完整服务商对比",
+  "be.loading": "正在加载服务商价差",
+  "be.error": "已记录的服务商对比数据暂时不可用。",
+  "be.empty": "还没有已记录的服务商报价。报价历史收集器与实时报价请求会随快照累积填充本面板。",
+  "be.tile.routes": "路线数",
+  "be.tile.snapshots": "报价快照",
+  "be.tile.winners": "胜出服务商",
+  "be.tile.spread": "平均服务商价差",
+  "be.tile.spreadNote": "每个窗口内最优与最差",
+  "be.col.route": "路线",
+  "be.col.snapshots": "快照",
+  "be.col.providers": "服务商",
+  "be.col.bestProvider": "最优服务商",
+  "be.col.avgSpread": "平均价差",
+  "be.noteBottom":
+    "价差是同一路线、金额与时间窗口内最优与最差可执行报价的差值。价差为正说明选错服务商会损失到手数量；每条路线胜出的服务商可能不同，这正是 SwapMesh 要并排对比的原因。这里展示的是服务商层面的数据，不是钱包报价样本。",
 
   "coins.browse": "按币种浏览",
 

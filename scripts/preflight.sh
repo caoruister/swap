@@ -216,6 +216,10 @@ fetch "/zh/coins/btc"
 expect_status "Chinese coin page" 200
 expect_body "Chinese coin page heading" "跨链兑换比特币"
 
+fetch "/zh/benchmark"
+expect_status "Chinese benchmark page" 200
+expect_body "Chinese benchmark heading" "钱包 vs SwapMesh 比价基准"
+
 fetch "/swap"
 expect_status "Swap routes index" 200
 expect_body "Swap routes index payload" "Crypto swap routes"
@@ -326,6 +330,7 @@ expect_body "sitemap Chinese pages" "/zh/direct"
 expect_body "sitemap Chinese swap routes" "/zh/swap/btc-to-usdt"
 expect_body "sitemap Chinese bridge routes" "/zh/bridge/ethereum-to-solana"
 expect_body "sitemap Chinese coin pages" "/zh/coins/btc"
+expect_body "sitemap Chinese benchmark" "/zh/benchmark"
 if [[ -n "${EXPECTED_SITE_URL:-}" ]]; then
   expect_body "sitemap site URL" "${EXPECTED_SITE_URL%/}"
 fi

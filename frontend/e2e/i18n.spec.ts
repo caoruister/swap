@@ -235,6 +235,45 @@ test("English coin pages keep English copy", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Bitcoin FAQ" })).toBeVisible();
 });
 
+test("Chinese benchmark page and comparator are localized", async ({ page, request }) => {
+  const response = await page.goto("/zh/benchmark");
+  expect(response?.status()).toBe(200);
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+  await expect(
+    page.getByRole("heading", { name: "钱包 vs SwapMesh 比价基准" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "对比你的钱包报价" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "基准常见问题" })).toBeVisible();
+  await expect(page.getByLabel("路线")).toBeVisible();
+  await expect(page.getByRole("button", { name: "与 SwapMesh 对比" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Switch to English" }).first(),
+  ).toHaveAttribute("href", "/benchmark");
+
+  const alternates = await page.locator('link[rel="alternate"][hreflang]').evaluateAll((links) =>
+    links.map((link) => ({
+      hreflang: link.getAttribute("hreflang"),
+      href: link.getAttribute("href"),
+    })),
+  );
+  expect(alternates.find((item) => item.hreflang === "zh-Hans")?.href ?? "").toMatch(
+    /\/zh\/benchmark$/,
+  );
+
+  const sitemap = await request.get("/sitemap.xml");
+  expect(await sitemap.text()).toContain("/zh/benchmark");
+});
+
+test("English benchmark page keeps English copy", async ({ page }) => {
+  await page.goto("/benchmark");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(
+    page.getByRole("heading", { name: "Wallet vs SwapMesh benchmark", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Benchmark FAQ" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Compare with SwapMesh" })).toBeVisible();
+});
+
 test("untranslated English pages fall back to the Chinese home in the switcher", async ({
   page,
 }) => {
