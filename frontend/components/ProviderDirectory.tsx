@@ -16,6 +16,7 @@ import {
   type ProviderHealthStatus,
 } from "@/lib/provider-health";
 import { providerKindLabel } from "@/lib/providerContent";
+import { providerScoreText } from "@/lib/providerScoreText";
 import { getProviderProfile, providerProfileHref } from "@/lib/providers";
 import type {
   ProviderHealthResponse,
@@ -208,7 +209,7 @@ export default function ProviderDirectory() {
                 <span
                   className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium ${healthClass(healthSummary.status)}`}
                 >
-                  {providerHealthStatusLabel(healthSummary.status)}
+                  {providerHealthStatusLabel(healthSummary.status, locale)}
                   {healthSummary.status !== "no_data"
                     ? ` · ${formatPercent(healthSummary.successRatePercent)} · ${formatLatencyMs(healthSummary.averageLatencyMs)}`
                     : ""}
@@ -259,7 +260,9 @@ export default function ProviderDirectory() {
               </p>
             ) : null}
             {provider.reason ? (
-              <p className="mt-1 text-xs text-amber-200/80">{provider.reason}</p>
+              <p className="mt-1 text-xs text-amber-200/80">
+                {providerScoreText(provider.reason, locale)}
+              </p>
             ) : null}
 
             <dl className="mt-4 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -279,7 +282,8 @@ export default function ProviderDirectory() {
                     </span>
                   </dt>
                   <dd className="mt-1 text-[10px] leading-relaxed text-slate-600">
-                    {dimension.detail || tr("pd.samples", { count: dimension.samples })}
+                    {providerScoreText(dimension.detail, locale) ||
+                      tr("pd.samples", { count: dimension.samples })}
                   </dd>
                 </div>
               ))}

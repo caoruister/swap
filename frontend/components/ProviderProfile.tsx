@@ -7,6 +7,7 @@ import { getProviderHealth, getProviderScores, getQuoteCompare } from "@/lib/api
 import { formatAmount, formatEta, providerLabel } from "@/lib/format";
 import { localizedHref, t, type Locale, type MessageKey } from "@/lib/i18n";
 import { providerKindLabel } from "@/lib/providerContent";
+import { providerScoreText } from "@/lib/providerScoreText";
 import {
   formatLatencyMs,
   formatObservedSince,
@@ -274,32 +275,54 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
                 </span>
               ) : null}
               <span className="text-[11px] text-slate-500">
-                Coverage {score.coverage_percent.toFixed(0)}%
+                {tr("pd.coverage", { coverage: score.coverage_percent.toFixed(0) })}
               </span>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-slate-500">
-              {score.quote_samples} executable quotes · {score.tracked_swaps} tracked{" "}
-              {score.kind === "direct" ? "direct orders" : "swaps"} ({score.completed_swaps}{" "}
-              completed, {score.failed_swaps} failed
-              {score.pending_swaps ? `, ${score.pending_swaps} pending` : ""}
-              {score.expired_swaps ? `, ${score.expired_swaps} expired` : ""}
-              {score.refunded_swaps ? `, ${score.refunded_swaps} refunded` : ""})
+              {tr("pp.score.summaryLine", {
+                quotes: score.quote_samples,
+                tracked: score.tracked_swaps,
+                unit: tr(score.kind === "direct" ? "pd.unit.direct" : "pd.unit.swaps"),
+              })}{" "}
+              (
+              {[
+                tr("pd.detail.completed", { count: score.completed_swaps }),
+                tr("pd.detail.failed", { count: score.failed_swaps }),
+                score.pending_swaps
+                  ? tr("pd.detail.pending", { count: score.pending_swaps })
+                  : null,
+                score.expired_swaps
+                  ? tr("pd.detail.expired", { count: score.expired_swaps })
+                  : null,
+                score.refunded_swaps
+                  ? tr("pd.detail.refunded", { count: score.refunded_swaps })
+                  : null,
+              ]
+                .filter((item): item is string => Boolean(item))
+                .join(tr("pd.listSep"))}
+              )
             </p>
             {score.kind === "direct" &&
             (score.average_drift_percent !== undefined ||
               score.average_arrival_seconds !== undefined) ? (
               <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                Direct order evidence:
+                {tr("pd.directEvidence")}
                 {score.average_drift_percent !== undefined
-                  ? ` avg quote deviation ${score.average_drift_percent.toFixed(2)}%`
+                  ? ` ${tr("pd.avgDrift", {
+                      value: score.average_drift_percent.toFixed(2),
+                    })}`
                   : ""}
                 {score.average_arrival_seconds !== undefined
-                  ? ` avg arrival ${formatEta(score.average_arrival_seconds)}`
+                  ? ` ${tr("pd.avgArrival", {
+                      minutes: Math.max(1, Math.round(score.average_arrival_seconds / 60)),
+                    })}`
                   : ""}
               </p>
             ) : null}
             {score.reason ? (
-              <p className="mt-1 text-xs leading-relaxed text-amber-200/80">{score.reason}</p>
+              <p className="mt-1 text-xs leading-relaxed text-amber-200/80">
+                {providerScoreText(score.reason, locale)}
+              </p>
             ) : null}
             <dl className="mt-4 grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
               {score.dimensions.map((dimension) => (
@@ -316,7 +339,8 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
                     </span>
                   </dt>
                   <dd className="mt-1 text-[10px] leading-relaxed text-slate-600">
-                    {dimension.detail || tr("pd.samples", { count: dimension.samples })}
+                    {providerScoreText(dimension.detail, locale) ||
+                      tr("pd.samples", { count: dimension.samples })}
                   </dd>
                 </div>
               ))}

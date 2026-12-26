@@ -858,6 +858,8 @@ const en = {
   "pd.minCoverage": "Rated only when coverage ≥ {percent}%",
   "pd.liveCounters": "Live API counters since {since} · reset on API restart",
   "pd.score": "Score {score}",
+  "pp.score.summaryLine": "{quotes} executable quotes · {tracked} tracked {unit}",
+  "pd.coverage": "Coverage {coverage}%",
   "pd.coverageLine":
     "Coverage {coverage}% · {quotes} executable quotes · {tracked} tracked {unit}",
   "pd.unit.direct": "direct orders",
@@ -1764,6 +1766,8 @@ const zh: Record<MessageKey, string> = {
   "pd.minCoverage": "覆盖率 ≥ {percent}% 才评级",
   "pd.liveCounters": "实时 API 计数自 {since} 起 · API 重启后重置",
   "pd.score": "评分 {score}",
+  "pp.score.summaryLine": "可执行报价 {quotes} 条 · 已跟踪 {tracked} 笔{unit}",
+  "pd.coverage": "覆盖率 {coverage}%",
   "pd.coverageLine": "覆盖率 {coverage}% · 可执行报价 {quotes} 条 · 已跟踪 {tracked} 笔{unit}",
   "pd.unit.direct": "直转订单",
   "pd.unit.swaps": "兑换",
