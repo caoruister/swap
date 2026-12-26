@@ -575,12 +575,14 @@ tables refresh after submission.
 `scripts/wallet-api-benchmark.py` collects wallet quotes straight from a
 wallet's public swap API instead of a manual worksheet. It currently supports
 MetaMask's Bridge API (`https://bridge.api.cx.metamask.io/getQuote`, no API key
-needed), covers BTC→USDT TRON, USDT TRON→BTC, ETH→BTC, USDT TRON→USDC Solana and
-ETH→USDC, converts `destTokenAmount` with token decimals and submits samples as
+needed), sends `walletAddress` + `destWalletAddress` for non-EVM bridge routes,
+converts `destTokenAmount` with token decimals and submits samples as
 `wallet: metamask`, `method: wallet_api`. MetaMask rate-limits its public quote
-endpoint, so the script paces requests (`DELAY_SECONDS`, default `130`) and
-honours `Retry-After` on `429`. MetaMask does not support TON or Litecoin; those
-routes (and the other wallets) still use the manual worksheet.
+endpoint (about five quote requests per ten minutes per client), so the script
+paces requests (`DELAY_SECONDS`, default `130`) and honours `Retry-After` on
+`429`. MetaMask's public endpoint supports same-chain EVM swaps and its
+supported bridge chains (BTC, EVM chains, TRON, Solana); TON and Litecoin routes
+(and other wallets) still use the manual worksheet.
 
 ### Provider credit rating
 

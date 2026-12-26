@@ -243,9 +243,10 @@ def metamask_quote(
             f" -> {to_token} ({to_chain})"
         )
     src_chain_id, wallet_address = METAMASK_CHAINS[from_chain]
-    dest_chain_id, _ = METAMASK_CHAINS[to_chain]
+    dest_chain_id, dest_wallet_address = METAMASK_CHAINS[to_chain]
     params = {
         "walletAddress": wallet_address,
+        "destWalletAddress": dest_wallet_address,
         "srcChainId": str(src_chain_id),
         "destChainId": str(dest_chain_id),
         "srcTokenAddress": src_asset[0],
