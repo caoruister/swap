@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useT } from "@/components/LocaleProvider";
 
 interface WalletConnectModalProps {
   uri: string | null;
@@ -15,6 +16,7 @@ export default function WalletConnectModal({
   description,
   onCancel,
 }: WalletConnectModalProps) {
+  const tr = useT();
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
 
@@ -77,7 +79,7 @@ export default function WalletConnectModal({
           <button
             type="button"
             onClick={onCancel}
-            aria-label="Close WalletConnect modal"
+            aria-label={tr("wc.close")}
             className="rounded-lg border border-white/10 px-2 py-1 text-xs text-slate-400 transition hover:bg-white/[0.06] hover:text-white"
           >
             ✕
@@ -89,7 +91,7 @@ export default function WalletConnectModal({
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={qrDataUrl}
-              alt="WalletConnect QR code"
+              alt={tr("wc.qrAlt")}
               className="h-[220px] w-[220px]"
             />
           ) : (
@@ -113,17 +115,17 @@ export default function WalletConnectModal({
             className="flex-1 rounded-xl border border-white/15 px-3 py-2 text-xs font-medium text-white transition hover:bg-white/[0.06]"
           >
             {copyState === "copied"
-              ? "URI copied"
+              ? tr("wc.copied")
               : copyState === "error"
-                ? "Copy failed"
-                : "Copy URI"}
+                ? tr("wc.copyError")
+                : tr("wc.copy")}
           </button>
           <button
             type="button"
             onClick={onCancel}
             className="flex-1 rounded-xl border border-white/15 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/[0.06]"
           >
-            Cancel
+            {tr("wc.cancel")}
           </button>
         </div>
       </div>

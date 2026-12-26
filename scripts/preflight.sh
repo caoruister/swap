@@ -236,6 +236,10 @@ fetch "/zh/compare"
 expect_status "Chinese compare page" 200
 expect_body "Chinese compare heading" "比价。选路。兑换。"
 
+fetch "/zh/direct/order/preflight-probe"
+expect_status "Chinese direct order tracker" 200
+expect_body "Chinese direct order tracker heading" "直转订单跟踪"
+
 fetch "/swap"
 expect_status "Swap routes index" 200
 expect_body "Swap routes index payload" "Crypto swap routes"

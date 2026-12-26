@@ -355,6 +355,42 @@ test("English compare page keeps English copy", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "Route source All routes" })).toBeVisible();
 });
 
+test("Chinese swap tools and order tracker render in Chinese", async ({ page }) => {
+  await page.goto("/zh");
+  await page.getByRole("button", { name: "你接收 网络" }).click();
+  await page.getByRole("option", { name: /Ethereum/ }).click();
+  await page.getByLabel("你发送 数量").fill("1");
+  await expect(page.getByText("已对比 3 条路线", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await page.locator("summary").filter({ hasText: "更多工具" }).click();
+  await expect(page.getByRole("heading", { name: "拆单规划" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "规划拆单" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "多跳路线规划" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "查找多跳路线" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "价格提醒" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "创建价格提醒" })).toBeVisible();
+
+  const tracker = await page.goto("/zh/direct/order/order-does-not-exist");
+  expect(tracker?.status()).toBe(200);
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+  await expect(page.getByRole("heading", { name: "直转订单跟踪" })).toBeVisible();
+});
+
+test("English swap tools stay English", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "You receive network" }).click();
+  await page.getByRole("option", { name: /Ethereum/ }).click();
+  await expect(page.getByText("3 routes compared", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.locator("summary").filter({ hasText: "More tools" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Split route planner" }),
+  ).toBeVisible();
+});
+
 test("untranslated English pages fall back to the Chinese home in the switcher", async ({
   page,
 }) => {

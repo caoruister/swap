@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import { ApiError, getSplitQuotePlan } from "@/lib/api";
 import { formatAmount, formatEta, formatUsd, providerLabel } from "@/lib/format";
+import { t, type Locale } from "@/lib/i18n";
 import type { QuoteRequest, SplitQuoteResponse } from "@/types/api";
 
 interface SplitRoutePlannerProps {
@@ -11,19 +13,20 @@ interface SplitRoutePlannerProps {
 
 const LEG_OPTIONS = [2, 3, 4];
 
-function planErrorMessage(error: unknown): string {
+function planErrorMessage(error: unknown, locale: Locale): string {
   if (error instanceof ApiError) return error.message;
-  return error instanceof Error ? error.message : "Request failed";
+  if (error instanceof Error) return error.message;
+  return t(locale, "dt.error.request");
 }
 
-function recommendationLabel(recommended: string): string {
+function recommendationLabel(recommended: string, locale: Locale): string {
   switch (recommended) {
     case "split":
-      return "Split recommended";
+      return t(locale, "sr.rec.split");
     case "direct":
-      return "Direct route recommended";
+      return t(locale, "sr.rec.direct");
     default:
-      return "No executable route";
+      return t(locale, "sr.rec.none");
   }
 }
 
@@ -38,6 +41,8 @@ function recommendationClass(recommended: string): string {
 }
 
 export default function SplitRoutePlanner({ quoteRequest }: SplitRoutePlannerProps) {
+  const tr = useT();
+  const locale = useLocale();
   const [legs, setLegs] = useState(2);
   const [plan, setPlan] = useState<SplitQuoteResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -51,7 +56,7 @@ export default function SplitRoutePlanner({ quoteRequest }: SplitRoutePlannerPro
       const response = await getSplitQuotePlan({ ...quoteRequest, legs });
       setPlan(response);
     } catch (planError) {
-      setError(planErrorMessage(planError));
+      setError(planErrorMessage(planError, locale));
     } finally {
       setLoading(false);
     }
@@ -63,15 +68,12 @@ export default function SplitRoutePlanner({ quoteRequest }: SplitRoutePlannerPro
     <section className="mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-white">Split route planner</h2>
-          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-500">
-            Compare the best single quote against splitting the amount across multiple legs.
-            Split legs are separate transactions signed individually — they are not atomic.
-          </p>
+          <h2 className="text-sm font-semibold text-white">{tr("sr.title")}</h2>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-500">{tr("sr.note")}</p>
         </div>
         <div className="flex items-center gap-2">
           <label htmlFor="split-legs" className="text-[11px] text-slate-500">
-            Legs
+            {tr("sr.legs")}
           </label>
           <select
             id="split-legs"
@@ -91,7 +93,7 @@ export default function SplitRoutePlanner({ quoteRequest }: SplitRoutePlannerPro
             disabled={!quoteRequest || loading}
             className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? "Planning…" : "Plan split route"}
+            {loading ? tr("sr.planning") : tr("sr.plan")}
           </button>
         </div>
       </div>
@@ -111,39 +113,44 @@ export default function SplitRoutePlanner({ quoteRequest }: SplitRoutePlannerPro
             <span
               className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${recommendationClass(result.recommended)}`}
             >
-              {recommendationLabel(result.recommended)}
+              {recommendationLabel(result.recommended, locale)}
             </span>
             <span className="text-[11px] text-slate-500">
-              {result.legs_requested} legs requested · {result.legs_feasible} feasible · strategy{" "}
-              {result.strategy}
+              {tr("sr.summary", {
+                requested: result.legs_requested,
+                feasible: result.legs_feasible,
+                strategy: result.strategy,
+              })}
             </span>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Best direct</p>
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">{tr("sr.bestDirect")}</p>
               {result.direct ? (
                 <>
                   <p className="mt-1 text-sm font-semibold text-white">
                     {formatAmount(result.direct.amount_out, 6)} {plan?.to_token.symbol}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    via {providerLabel(result.direct.provider)}
+                    {tr("sr.via", { provider: providerLabel(result.direct.provider) })}
                     {result.direct.eta_seconds
-                      ? ` · ETA ${formatEta(result.direct.eta_seconds)}`
+                      ? ` · ${tr("dt.quotes.eta", {
+                          eta: formatEta(result.direct.eta_seconds, locale),
+                        })}`
                       : ""}
                     {result.direct.fee_total_usd
-                      ? ` · fees ${formatUsd(result.direct.fee_total_usd)}`
+                      ? ` · ${tr("sr.fees", { fees: formatUsd(result.direct.fee_total_usd) })}`
                       : ""}
                   </p>
                 </>
               ) : (
-                <p className="mt-1 text-xs text-slate-500">No executable direct quote</p>
+                <p className="mt-1 text-xs text-slate-500">{tr("sr.noDirect")}</p>
               )}
             </div>
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
               <p className="text-[11px] uppercase tracking-wide text-slate-500">
-                Split total ({result.legs.length} legs)
+                {tr("sr.splitTotal", { count: result.legs.length })}
               </p>
               {result.feasible && result.split_amount_out ? (
                 <>
@@ -152,16 +159,21 @@ export default function SplitRoutePlanner({ quoteRequest }: SplitRoutePlannerPro
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
                     {result.improvement_amount_out
-                      ? `+${formatAmount(result.improvement_amount_out, 6)} (${result.improvement_percent}%) over direct`
-                      : "Not better than direct"}
+                      ? tr("sr.overDirect", {
+                          amount: formatAmount(result.improvement_amount_out, 6),
+                          percent: result.improvement_percent ?? "",
+                        })
+                      : tr("sr.notBetter")}
                     {result.total_eta_seconds
-                      ? ` · total ETA ${formatEta(result.total_eta_seconds)}`
+                      ? ` · ${tr("sr.totalEta", {
+                          eta: formatEta(result.total_eta_seconds, locale),
+                        })}`
                       : ""}
                   </p>
                 </>
               ) : (
                 <p className="mt-1 text-xs text-slate-500">
-                  Split is not executable with all requested legs
+                  {tr("sr.splitNotExecutable")}
                 </p>
               )}
             </div>
@@ -175,21 +187,28 @@ export default function SplitRoutePlanner({ quoteRequest }: SplitRoutePlannerPro
               >
                 <span className="min-w-0">
                   <span className="block text-slate-300">
-                    Leg {leg.index + 1} · {formatAmount(leg.amount_in, 6)} →{" "}
-                    {leg.quote_id
-                      ? `${formatAmount(leg.amount_out, 6)}${plan ? ` ${plan.to_token.symbol}` : ""}`
-                      : "unavailable"}
+                    {tr("sr.leg", {
+                      index: leg.index + 1,
+                      input: formatAmount(leg.amount_in, 6),
+                      output: leg.quote_id
+                        ? `${formatAmount(leg.amount_out, 6)}${plan ? ` ${plan.to_token.symbol}` : ""}`
+                        : tr("sr.legUnavailable"),
+                    })}
                   </span>
                   <span className="block truncate text-[11px] text-slate-600">
                     {leg.error
                       ? leg.error
                       : `${providerLabel(leg.provider ?? "")}${
-                          leg.eta_seconds ? ` · ETA ${formatEta(leg.eta_seconds)}` : ""
+                          leg.eta_seconds
+                            ? ` · ${tr("dt.quotes.eta", {
+                                eta: formatEta(leg.eta_seconds, locale),
+                              })}`
+                            : ""
                         }`}
                   </span>
                 </span>
                 <span className="shrink-0 text-[11px] text-slate-500">
-                  {leg.quote_id ? "Quote ready" : "No quote"}
+                  {leg.quote_id ? tr("sr.quoteReady") : tr("sr.noQuote")}
                 </span>
               </li>
             ))}

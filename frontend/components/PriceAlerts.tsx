@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import {
   checkPriceAlerts,
   createPriceAlert,
@@ -9,6 +10,7 @@ import {
   rearmPriceAlert,
 } from "@/lib/api";
 import { formatAmount, formatEta, formatUsd } from "@/lib/format";
+import { t, type Locale } from "@/lib/i18n";
 import type {
   AlertConditions,
   CreatePriceAlertRequest,
@@ -43,16 +45,25 @@ function readStoredIds(): string[] {
   }
 }
 
-function alertErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Request failed";
+function alertErrorMessage(error: unknown, locale: Locale): string {
+  if (error instanceof Error) return error.message;
+  return t(locale, "dt.error.request");
 }
 
-function conditionsSummary(conditions: AlertConditions): string {
+function conditionsSummary(conditions: AlertConditions, locale: Locale): string {
   const parts: string[] = [];
-  if (conditions.min_amount_out) parts.push(`amount out ≥ ${conditions.min_amount_out}`);
-  if (conditions.min_rate) parts.push(`rate ≥ ${conditions.min_rate}`);
-  if (conditions.max_fee_usd) parts.push(`fee ≤ $${conditions.max_fee_usd}`);
-  if (conditions.max_eta_seconds) parts.push(`ETA ≤ ${conditions.max_eta_seconds}s`);
+  if (conditions.min_amount_out) {
+    parts.push(t(locale, "pa.cond.amountOut", { value: conditions.min_amount_out }));
+  }
+  if (conditions.min_rate) {
+    parts.push(t(locale, "pa.cond.rate", { value: conditions.min_rate }));
+  }
+  if (conditions.max_fee_usd) {
+    parts.push(t(locale, "pa.cond.fee", { value: conditions.max_fee_usd }));
+  }
+  if (conditions.max_eta_seconds) {
+    parts.push(t(locale, "pa.cond.eta", { value: conditions.max_eta_seconds }));
+  }
   return parts.join(" · ");
 }
 
@@ -74,6 +85,8 @@ function AlertCard({
   onRemove: (id: string) => void;
   busy: boolean;
 }) {
+  const tr = useT();
+  const locale = useLocale();
   const triggered = alert.status === "triggered";
   const notification = alert.notifications?.[alert.notifications.length - 1];
   const quoteSource =
@@ -89,17 +102,17 @@ function AlertCard({
             {alert.from_token.symbol}
           </p>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            {isDirect ? "Direct transfer" : "Wallet route"} ·{" "}
-            {conditionsSummary(alert.conditions)}
+            {isDirect ? tr("pa.source.direct") : tr("pa.source.wallet")} ·{" "}
+            {conditionsSummary(alert.conditions, locale)}
             {alert.strategy && alert.strategy !== "best_output"
-              ? ` · strategy ${alert.strategy}`
+              ? tr("pa.strategy", { strategy: alert.strategy })
               : ""}
           </p>
         </div>
         <span
           className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${statusClass(alert.status)}`}
         >
-          {triggered ? "Triggered" : "Active"}
+          {triggered ? tr("pa.status.triggered") : tr("pa.status.active")}
         </span>
       </div>
 
@@ -111,17 +124,31 @@ function AlertCard({
 
       {alert.last_quote ? (
         <p className="mt-2 text-[11px] text-slate-400">
-          Last check ({lastQuoteSource === "direct" ? "direct transfer" : "wallet route"}):{" "}
-          {alert.last_quote.provider} offers{" "}
-          {formatAmount(alert.last_quote.amount_out, 6)} {alert.to_token.symbol}
-          {alert.last_quote.rate ? ` at ${alert.last_quote.rate}` : ""}
-          {alert.last_quote.fee_usd ? ` · fee ${formatUsd(alert.last_quote.fee_usd)}` : ""}
-          {alert.last_quote.fixed !== undefined
-            ? ` · ${alert.last_quote.fixed ? "fixed rate" : "variable rate"}`
+          {tr("pa.lastCheck.prefix", {
+            source:
+              lastQuoteSource === "direct"
+                ? tr("pa.source.direct")
+                : tr("pa.source.wallet"),
+          })}
+          {tr("pa.lastCheck.offer", {
+            provider: alert.last_quote.provider,
+            amount: formatAmount(alert.last_quote.amount_out, 6),
+            symbol: alert.to_token.symbol,
+          })}
+          {alert.last_quote.rate ? tr("pa.at", { rate: alert.last_quote.rate }) : ""}
+          {alert.last_quote.fee_usd
+            ? tr("pa.fee", { fee: formatUsd(alert.last_quote.fee_usd) })
             : ""}
-          {alert.last_quote.kyc_rating ? ` · KYC ${alert.last_quote.kyc_rating}` : ""}
+          {alert.last_quote.fixed !== undefined
+            ? alert.last_quote.fixed
+              ? tr("pa.fixedRate")
+              : tr("pa.variableRate")
+            : ""}
+          {alert.last_quote.kyc_rating
+            ? tr("pa.kyc", { rating: alert.last_quote.kyc_rating })
+            : ""}
           {alert.last_quote.eta_seconds
-            ? ` · ETA ${formatEta(alert.last_quote.eta_seconds)}`
+            ? tr("pa.eta", { eta: formatEta(alert.last_quote.eta_seconds, locale) })
             : ""}
         </p>
       ) : null}
@@ -133,8 +160,10 @@ function AlertCard({
       <div className="mt-3 flex items-center justify-between gap-2 text-[11px]">
         <span className="text-slate-600">
           {alert.last_checked_at
-            ? `Checked ${new Date(alert.last_checked_at).toLocaleString()}`
-            : "Not checked yet"}
+            ? tr("pa.checkedAt", {
+                time: new Date(alert.last_checked_at).toLocaleString(locale),
+              })
+            : tr("pa.notChecked")}
         </span>
         <div className="flex items-center gap-2">
           {triggered ? (
@@ -144,7 +173,7 @@ function AlertCard({
               disabled={busy}
               className="rounded-lg border border-white/15 px-2.5 py-1 font-medium text-slate-200 transition hover:bg-white/[0.06] disabled:opacity-50"
             >
-              Re-arm
+              {tr("pa.rearm")}
             </button>
           ) : null}
           <button
@@ -153,7 +182,7 @@ function AlertCard({
             disabled={busy}
             className="rounded-lg border border-rose-400/20 px-2.5 py-1 font-medium text-rose-200/90 transition hover:bg-rose-400/10 disabled:opacity-50"
           >
-            Remove alert
+            {tr("pa.remove")}
           </button>
         </div>
       </div>
@@ -168,6 +197,8 @@ export default function PriceAlerts({
   directQuoteRequest = null,
   directQuote = null,
 }: PriceAlertsProps) {
+  const tr = useT();
+  const locale = useLocale();
   const alertSource = source === "direct" && directQuoteRequest ? "direct" : "wallet";
   const isDirect = alertSource === "direct";
   const activeRequest = isDirect ? directQuoteRequest : quoteRequest;
@@ -242,7 +273,7 @@ export default function PriceAlerts({
     setError(null);
     setNotice(null);
     if (!activeRequest) {
-      setError("Enter a valid amount and token pair first.");
+      setError(tr("pa.err.noRequest"));
       return;
     }
     const conditions: AlertConditions = {};
@@ -252,16 +283,14 @@ export default function PriceAlerts({
     if (maxEta.trim()) {
       const eta = Number(maxEta);
       if (!Number.isInteger(eta) || eta <= 0) {
-        setError("Maximum ETA must be a positive number of seconds.");
+        setError(tr("pa.err.maxEta"));
         return;
       }
       conditions.max_eta_seconds = eta;
     }
     if (Object.keys(conditions).length === 0) {
       setError(
-        isDirect
-          ? "Set at least one condition: target amount, rate or ETA."
-          : "Set at least one condition: target amount, rate, max fee or ETA.",
+        isDirect ? tr("pa.err.atLeastOne.direct") : tr("pa.err.atLeastOne.wallet"),
       );
       return;
     }
@@ -287,9 +316,9 @@ export default function PriceAlerts({
       setMinRate("");
       setMaxFeeUsd("");
       setMaxEta("");
-      setNotice("Price alert saved. Keep this browser to see its notifications.");
+      setNotice(tr("pa.notice.saved"));
     } catch (createError) {
-      setError(alertErrorMessage(createError));
+      setError(alertErrorMessage(createError, locale));
     } finally {
       setCreating(false);
     }
@@ -304,10 +333,13 @@ export default function PriceAlerts({
       const result = await checkPriceAlerts(alertIds);
       setAlerts(result.alerts);
       setNotice(
-        `Checked ${result.checked} ${result.checked === 1 ? "alert" : "alerts"}.`,
+        tr("pa.checkedNotice", {
+          count: result.checked,
+          unit: tr(result.checked === 1 ? "pa.checkedAlert.one" : "pa.checkedAlert.other"),
+        }),
       );
     } catch (checkError) {
-      setError(alertErrorMessage(checkError));
+      setError(alertErrorMessage(checkError, locale));
     } finally {
       setChecking(false);
     }
@@ -322,7 +354,7 @@ export default function PriceAlerts({
         current.map((item) => (item.id === id ? alert : item)),
       );
     } catch (rearmError) {
-      setError(alertErrorMessage(rearmError));
+      setError(alertErrorMessage(rearmError, locale));
     } finally {
       setBusyId(null);
     }
@@ -336,7 +368,7 @@ export default function PriceAlerts({
       setAlertIds((current) => current.filter((item) => item !== id));
       setAlerts((current) => current.filter((item) => item.id !== id));
     } catch (removeError) {
-      setError(alertErrorMessage(removeError));
+      setError(alertErrorMessage(removeError, locale));
     } finally {
       setBusyId(null);
     }
@@ -347,17 +379,14 @@ export default function PriceAlerts({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold text-white">Price alerts</h2>
+            <h2 className="text-sm font-semibold text-white">{tr("pa.title")}</h2>
             <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-              {isDirect ? "Direct transfer" : "Wallet route"}
+              {isDirect ? tr("pa.source.direct") : tr("pa.source.wallet")}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-500">
-            Save target conditions for the current pair.{" "}
-            {isDirect
-              ? "This pair is evaluated against executable direct-transfer provider quotes."
-              : "Alerts are evaluated against wallet-signable routes."}{" "}
-            Alerts are anonymous and tracked by this browser only.
+            {isDirect ? tr("pa.note.direct") : tr("pa.note.wallet")}
+            {tr("pa.note.tail")}
           </p>
         </div>
         <button
@@ -366,59 +395,58 @@ export default function PriceAlerts({
           disabled={checking || alertIds.length === 0}
           className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {checking ? "Checking…" : "Check alerts"}
+          {checking ? tr("pa.checking") : tr("pa.check")}
         </button>
       </div>
 
       <form onSubmit={handleCreate} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="block text-[11px] text-slate-500">
-          Minimum amount received
+          {tr("pa.f.minAmount")}
           <input
             type="text"
             inputMode="decimal"
             value={minAmountOut}
             onChange={(event) => setMinAmountOut(event.target.value)}
-            placeholder={placeholderAmountOut ?? "e.g. 1900"}
+            placeholder={placeholderAmountOut ?? tr("pa.f.placeholderAmount")}
             className="mt-1 w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-[var(--brand-accent-border)] focus:outline-none"
           />
         </label>
         <label className="block text-[11px] text-slate-500">
-          Minimum rate
+          {tr("pa.f.minRate")}
           <input
             type="text"
             inputMode="decimal"
             value={minRate}
             onChange={(event) => setMinRate(event.target.value)}
-            placeholder="output per input"
+            placeholder={tr("pa.f.placeholderRate")}
             className="mt-1 w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-[var(--brand-accent-border)] focus:outline-none"
           />
         </label>
         {isDirect ? (
           <div className="flex items-end text-[11px] leading-relaxed text-slate-500">
-            Direct transfer alerts use amount out, rate and ETA thresholds; fee data is not
-            exposed by these providers.
+            {tr("pa.directNote")}
           </div>
         ) : (
           <label className="block text-[11px] text-slate-500">
-            Maximum fee (USD)
+            {tr("pa.f.maxFee")}
             <input
               type="text"
               inputMode="decimal"
               value={maxFeeUsd}
               onChange={(event) => setMaxFeeUsd(event.target.value)}
-              placeholder={placeholderFee ?? "e.g. 5"}
+              placeholder={placeholderFee ?? tr("pa.f.placeholderFee")}
               className="mt-1 w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-[var(--brand-accent-border)] focus:outline-none"
             />
           </label>
         )}
         <label className="block text-[11px] text-slate-500">
-          Maximum ETA (seconds)
+          {tr("pa.f.maxEta")}
           <input
             type="text"
             inputMode="numeric"
             value={maxEta}
             onChange={(event) => setMaxEta(event.target.value)}
-            placeholder="e.g. 600"
+            placeholder={tr("pa.f.placeholderEta")}
             className="mt-1 w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-[var(--brand-accent-border)] focus:outline-none"
           />
         </label>
@@ -428,21 +456,21 @@ export default function PriceAlerts({
             disabled={creating || !activeRequest}
             className="brand-gradient brand-shadow rounded-xl px-4 py-2 text-xs font-semibold text-[var(--brand-accent-contrast)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {creating ? "Saving alert…" : "Create price alert"}
+            {creating ? tr("pa.creating") : tr("pa.create")}
           </button>
           {activeRequest ? (
             <span className="ml-3 text-[11px] text-slate-500">
               {activeRequest.amount} {activeRequest.from_token.toUpperCase()} →{" "}
               {activeRequest.to_token.toUpperCase()}
               {isDirect
-                ? " · direct transfer"
+                ? tr("pa.directTag")
                 : quoteRequest?.strategy
-                  ? ` · ${quoteRequest.strategy}`
+                  ? tr("pa.strategy", { strategy: quoteRequest.strategy })
                   : ""}
             </span>
           ) : (
             <span className="ml-3 text-[11px] text-slate-500">
-              Enter a valid route to create an alert.
+              {tr("pa.enterRoute")}
             </span>
           )}
         </div>
@@ -475,8 +503,7 @@ export default function PriceAlerts({
           ))
         ) : (
           <p className="rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-5 text-center text-xs text-slate-500">
-            No price alerts yet. Save one above and check it now or let the platform check it
-            in the background.
+            {tr("pa.empty")}
           </p>
         )}
       </div>

@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import { ApiError, getMultiHopQuotePlan } from "@/lib/api";
 import { formatAmount, formatEta, formatUsd, providerLabel } from "@/lib/format";
+import { t, type Locale } from "@/lib/i18n";
 import type { Chain, MultiHopPath, MultiHopQuoteResponse, QuoteRequest, TokenRef } from "@/types/api";
 
 interface MultiHopPlannerProps {
@@ -12,19 +14,20 @@ interface MultiHopPlannerProps {
 
 const CANDIDATE_OPTIONS = [2, 4, 6];
 
-function planErrorMessage(error: unknown): string {
+function planErrorMessage(error: unknown, locale: Locale): string {
   if (error instanceof ApiError) return error.message;
-  return error instanceof Error ? error.message : "Request failed";
+  if (error instanceof Error) return error.message;
+  return t(locale, "dt.error.request");
 }
 
-function recommendationLabel(recommended: string): string {
+function recommendationLabel(recommended: string, locale: Locale): string {
   switch (recommended) {
     case "multihop":
-      return "Multi-hop recommended";
+      return t(locale, "mh.rec.multihop");
     case "direct":
-      return "Direct route recommended";
+      return t(locale, "sr.rec.direct");
     default:
-      return "No executable route";
+      return t(locale, "sr.rec.none");
   }
 }
 
@@ -43,13 +46,15 @@ function tokenLabel(token: TokenRef, chains: Chain[]): string {
   return chain ? `${token.symbol} (${chain.name})` : token.symbol;
 }
 
-function pathLabel(path: MultiHopPath, chains: Chain[]): string {
+function pathLabel(path: MultiHopPath, chains: Chain[], directLabel = "direct"): string {
   const intermediates = path.intermediate_tokens ?? [];
-  if (intermediates.length === 0) return "direct";
+  if (intermediates.length === 0) return directLabel;
   return intermediates.map((token) => tokenLabel(token, chains)).join(" → ");
 }
 
 export default function MultiHopPlanner({ quoteRequest, chains = [] }: MultiHopPlannerProps) {
+  const tr = useT();
+  const locale = useLocale();
   const [maxCandidates, setMaxCandidates] = useState(4);
   const [response, setResponse] = useState<MultiHopQuoteResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -63,7 +68,7 @@ export default function MultiHopPlanner({ quoteRequest, chains = [] }: MultiHopP
       const result = await getMultiHopQuotePlan({ ...quoteRequest, max_candidates: maxCandidates });
       setResponse(result);
     } catch (planError) {
-      setError(planErrorMessage(planError));
+      setError(planErrorMessage(planError, locale));
     } finally {
       setLoading(false);
     }
@@ -78,16 +83,12 @@ export default function MultiHopPlanner({ quoteRequest, chains = [] }: MultiHopP
     <section className="mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-white">Multi-hop route planner</h2>
-          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-500">
-            Compare the best direct route against routes that hop through an intermediate hub
-            asset. Each hop is a separate, non-atomic swap and intermediate assets sit in your
-            wallet between hops.
-          </p>
+          <h2 className="text-sm font-semibold text-white">{tr("mh.title")}</h2>
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-500">{tr("mh.note")}</p>
         </div>
         <div className="flex items-center gap-2">
           <label htmlFor="multihop-candidates" className="text-[11px] text-slate-500">
-            Candidate hubs
+            {tr("mh.candidates")}
           </label>
           <select
             id="multihop-candidates"
@@ -107,7 +108,7 @@ export default function MultiHopPlanner({ quoteRequest, chains = [] }: MultiHopP
             disabled={!quoteRequest || loading}
             className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? "Planning…" : "Find multi-hop routes"}
+            {loading ? tr("sr.planning") : tr("mh.find")}
           </button>
         </div>
       </div>
@@ -127,11 +128,16 @@ export default function MultiHopPlanner({ quoteRequest, chains = [] }: MultiHopP
             <span
               className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${recommendationClass(plan.recommended)}`}
             >
-              {recommendationLabel(plan.recommended)}
+              {recommendationLabel(plan.recommended, locale)}
             </span>
             <span className="text-[11px] text-slate-500">
-              Up to {plan.max_hops} hops · {plan.paths.length}{" "}
-              {plan.paths.length === 1 ? "path" : "paths"} evaluated · strategy {plan.strategy}
+              {tr("mh.summary", {
+                hops: plan.max_hops,
+                paths: tr(plan.paths.length === 1 ? "mh.path.one" : "mh.path.other", {
+                  count: plan.paths.length,
+                }),
+                strategy: plan.strategy,
+              })}
             </span>
           </div>
 
@@ -139,41 +145,52 @@ export default function MultiHopPlanner({ quoteRequest, chains = [] }: MultiHopP
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Best direct</p>
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">{tr("sr.bestDirect")}</p>
               {plan.direct ? (
                 <>
                   <p className="mt-1 text-sm font-semibold text-white">
                     {formatAmount(plan.direct.amount_out, 6)} {toSymbol}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    via {providerLabel(plan.direct.provider)}
-                    {plan.direct.eta_seconds ? ` · ETA ${formatEta(plan.direct.eta_seconds)}` : ""}
-                    {plan.direct.fee_total_usd ? ` · fees ${formatUsd(plan.direct.fee_total_usd)}` : ""}
+                    {tr("sr.via", { provider: providerLabel(plan.direct.provider) })}
+                    {plan.direct.eta_seconds
+                      ? ` · ${tr("dt.quotes.eta", {
+                          eta: formatEta(plan.direct.eta_seconds, locale),
+                        })}`
+                      : ""}
+                    {plan.direct.fee_total_usd
+                      ? ` · ${tr("sr.fees", { fees: formatUsd(plan.direct.fee_total_usd) })}`
+                      : ""}
                   </p>
                 </>
               ) : (
-                <p className="mt-1 text-xs text-slate-500">No executable direct quote</p>
+                <p className="mt-1 text-xs text-slate-500">{tr("sr.noDirect")}</p>
               )}
             </div>
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Best multi-hop</p>
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">{tr("mh.bestMultiHop")}</p>
               {bestPath ? (
                 <>
                   <p className="mt-1 text-sm font-semibold text-white">
                     {formatAmount(bestPath.amount_out, 6)} {toSymbol}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    via {pathLabel(bestPath, chains)}
+                    {tr("sr.via", { provider: pathLabel(bestPath, chains, tr("sr.bestDirect")) })}
                     {bestPath.improvement_amount_out
-                      ? ` · +${formatAmount(bestPath.improvement_amount_out, 6)} (${bestPath.improvement_percent}%) over direct`
+                      ? ` · ${tr("sr.overDirect", {
+                          amount: formatAmount(bestPath.improvement_amount_out, 6),
+                          percent: bestPath.improvement_percent ?? "",
+                        })}`
                       : ""}
                     {bestPath.total_eta_seconds
-                      ? ` · total ETA ${formatEta(bestPath.total_eta_seconds)}`
+                      ? ` · ${tr("sr.totalEta", {
+                          eta: formatEta(bestPath.total_eta_seconds, locale),
+                        })}`
                       : ""}
                   </p>
                 </>
               ) : (
-                <p className="mt-1 text-xs text-slate-500">No executable multi-hop path</p>
+                <p className="mt-1 text-xs text-slate-500">{tr("mh.noMultiHop")}</p>
               )}
             </div>
           </div>
@@ -192,17 +209,17 @@ export default function MultiHopPlanner({ quoteRequest, chains = [] }: MultiHopP
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0 text-slate-300">
-                      via {pathLabel(path, chains)}
+                      {tr("sr.via", { provider: pathLabel(path, chains, tr("sr.bestDirect")) })}
                       {isBest ? (
                         <span className="ml-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                          Best path
+                          {tr("mh.bestPath")}
                         </span>
                       ) : null}
                     </span>
                     <span className="shrink-0 text-[11px] text-slate-400">
                       {path.feasible
                         ? `${formatAmount(path.amount_out, 6)} ${toSymbol}`
-                        : "Not executable"}
+                        : tr("mh.notExecutable")}
                     </span>
                   </div>
                   <ol className="mt-1.5 space-y-1">
@@ -212,7 +229,11 @@ export default function MultiHopPlanner({ quoteRequest, chains = [] }: MultiHopP
                         className="flex items-center justify-between gap-3 text-[11px] text-slate-500"
                       >
                         <span className="min-w-0 truncate">
-                          Hop {hop.index + 1} · {hop.from_token.symbol} → {hop.to_token.symbol}
+                          {tr("mh.hop", {
+                            index: hop.index + 1,
+                            from: hop.from_token.symbol,
+                            to: hop.to_token.symbol,
+                          })}
                           {hop.error
                             ? ` · ${hop.error}`
                             : hop.provider
@@ -221,9 +242,11 @@ export default function MultiHopPlanner({ quoteRequest, chains = [] }: MultiHopP
                         </span>
                         <span className="shrink-0 text-slate-400">
                           {hop.error
-                            ? "Unavailable"
+                            ? tr("mh.unavailable")
                             : `${formatAmount(hop.amount_out, 6)}${
-                                hop.eta_seconds ? ` · ${formatEta(hop.eta_seconds)}` : ""
+                                hop.eta_seconds
+                                  ? ` · ${formatEta(hop.eta_seconds, locale)}`
+                                  : ""
                               }`}
                         </span>
                       </li>
