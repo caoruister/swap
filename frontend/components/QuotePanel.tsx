@@ -134,6 +134,11 @@ function QuoteRow({
                 Best
               </span>
             ) : null}
+            {disabled ? (
+              <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-300">
+                Indicative
+              </span>
+            ) : null}
             {fastest ? (
               <span className="rounded-full border border-sky-400/25 bg-sky-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-sky-300">
                 Fastest
@@ -182,7 +187,7 @@ function QuoteRow({
                 : "text-slate-400"
           }`}
         >
-          {disabled ? "Not executable" : selected ? "Selected" : "Select"}
+          {disabled ? "Reference only" : selected ? "Selected" : "Select"}
         </span>
       </div>
       {showDelta || minOut ? (
@@ -481,7 +486,7 @@ export default function QuotePanel({
       <p className="mt-4 text-[11px] leading-relaxed text-slate-600">
         {response?.strategy_reason ||
           "Routes are sorted by normalized output amount."}{" "}
-        Non-executable demo quotes are never selected as the best route.
+        Indicative quotes are comparison-only and are never selected as the best executable route.
       </p>
     </section>
   );

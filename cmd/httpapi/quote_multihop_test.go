@@ -8,7 +8,9 @@ import (
 	"testing"
 
 	"github.com/lfaoro/swap/internal/aggregator"
+	"github.com/lfaoro/swap/internal/models"
 	"github.com/lfaoro/swap/internal/providers/crosschain/lifi"
+	"github.com/lfaoro/swap/internal/tokens"
 )
 
 func TestQuotesMultiHopHandlerValidation(t *testing.T) {
@@ -58,17 +60,31 @@ func TestQuotesMultiHopHandlerValidation(t *testing.T) {
 
 func TestQuotesMultiHopHandlerPlansAndCachesHops(t *testing.T) {
 	resetQuoteCache(t)
-	withStubProvider(t, &funcQuoteProvider{fn: func(req SwapRateRequest) ([]Quote, []string, error) {
-		switch {
-		case req.TickerFrom == "ETH" && req.TickerTo == "WBTC":
-			return []Quote{{Provider: "paraswap", AmountFrom: "1", AmountTo: "100000000", Fixed: "False", Eta: 2}}, nil, nil
-		case req.TickerFrom == "ETH" && req.TickerTo == "USDC":
-			return []Quote{{Provider: "paraswap", AmountFrom: req.AmountFrom, AmountTo: "2000000000", Fixed: "False", Eta: 1}}, nil, nil
-		case req.TickerFrom == "USDC" && req.TickerTo == "WBTC":
-			return []Quote{{Provider: "paraswap", AmountFrom: req.AmountFrom, AmountTo: "120000000", Fixed: "False", Eta: 1}}, nil, nil
+	withStubProvider(t, &apiStubProvider{})
+	withSameChainLifiStub(t, func(req models.QuoteRequest, fromToken, toToken tokens.Token) ([]models.Quote, []string, error) {
+		var out string
+		switch fromToken.Symbol + "->" + toToken.Symbol {
+		case "ETH->WBTC":
+			out = "1"
+		case "ETH->USDC":
+			out = "2000"
+		case "USDC->WBTC":
+			out = "1.2"
+		default:
+			return nil, nil, nil
 		}
-		return nil, nil, nil
-	}})
+		return []models.Quote{{
+			ID:         "q-lifi-" + fromToken.Symbol + "-" + toToken.Symbol,
+			Provider:   "lifi",
+			Executable: true,
+			AmountIn:   req.Amount,
+			AmountOut:  out,
+			FromToken:  tokenRef(fromToken),
+			ToToken:    tokenRef(toToken),
+			ETA:        60,
+			Risk:       models.RiskAssessment{Level: "low"},
+		}}, nil, nil
+	})
 
 	body := `{"from_chain_id":"eip155:1","from_token":"ETH","to_token":"WBTC","amount":"1"}`
 	req := httptest.NewRequest(http.MethodPost, "/v1/quotes/multihop", strings.NewReader(body))
@@ -95,7 +111,7 @@ func TestQuotesMultiHopHandlerPlansAndCachesHops(t *testing.T) {
 	if plan.Atomic || plan.MaxHops != 2 || plan.Recommended != "multihop" {
 		t.Fatalf("plan meta = %+v", plan)
 	}
-	if plan.Direct == nil || plan.Direct.AmountOut != "1" || plan.Direct.Provider != "paraswap" {
+	if plan.Direct == nil || plan.Direct.AmountOut != "1" || plan.Direct.Provider != "lifi" {
 		t.Fatalf("direct = %+v", plan.Direct)
 	}
 	if len(plan.Paths) != 3 {
@@ -144,19 +160,33 @@ func TestQuotesMultiHopHandlerPlansAndCachesHops(t *testing.T) {
 
 func TestQuotesMultiHopHandlerExplicitVia(t *testing.T) {
 	resetQuoteCache(t)
-	withStubProvider(t, &funcQuoteProvider{fn: func(req SwapRateRequest) ([]Quote, []string, error) {
-		switch {
-		case req.TickerFrom == "ETH" && req.TickerTo == "UNI":
-			return []Quote{{Provider: "paraswap", AmountFrom: "1", AmountTo: "1000000000000000000", Fixed: "False", Eta: 2}}, nil, nil
-		case req.TickerFrom == "ETH" && req.TickerTo == "USDC":
-			return []Quote{{Provider: "paraswap", AmountFrom: req.AmountFrom, AmountTo: "2000000000", Fixed: "False", Eta: 1}}, nil, nil
-		case req.TickerFrom == "USDC" && req.TickerTo == "WBTC":
-			return []Quote{{Provider: "paraswap", AmountFrom: req.AmountFrom, AmountTo: "2000000", Fixed: "False", Eta: 1}}, nil, nil
-		case req.TickerFrom == "WBTC" && req.TickerTo == "UNI":
-			return []Quote{{Provider: "paraswap", AmountFrom: req.AmountFrom, AmountTo: "1500000000000000000", Fixed: "False", Eta: 1}}, nil, nil
+	withStubProvider(t, &apiStubProvider{})
+	withSameChainLifiStub(t, func(req models.QuoteRequest, fromToken, toToken tokens.Token) ([]models.Quote, []string, error) {
+		var out string
+		switch fromToken.Symbol + "->" + toToken.Symbol {
+		case "ETH->UNI":
+			out = "1"
+		case "ETH->USDC":
+			out = "2000"
+		case "USDC->WBTC":
+			out = "0.02"
+		case "WBTC->UNI":
+			out = "1.5"
+		default:
+			return nil, nil, nil
 		}
-		return nil, nil, nil
-	}})
+		return []models.Quote{{
+			ID:         "q-lifi-" + fromToken.Symbol + "-" + toToken.Symbol,
+			Provider:   "lifi",
+			Executable: true,
+			AmountIn:   req.Amount,
+			AmountOut:  out,
+			FromToken:  tokenRef(fromToken),
+			ToToken:    tokenRef(toToken),
+			ETA:        60,
+			Risk:       models.RiskAssessment{Level: "low"},
+		}}, nil, nil
+	})
 
 	body := `{"from_chain_id":"eip155:1","from_token":"ETH","to_token":"UNI","amount":"1","via":[{"chain_id":"ethereum","token":"USDC"},{"chain_id":"ethereum","token":"WBTC"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/v1/quotes/multihop", strings.NewReader(body))
@@ -196,14 +226,20 @@ func TestQuotesMultiHopHandlerExplicitVia(t *testing.T) {
 
 func TestQuotesMultiHopHandlerCrossChainExplicitVia(t *testing.T) {
 	resetQuoteCache(t)
-	withStubProvider(t, &funcQuoteProvider{fn: func(req SwapRateRequest) ([]Quote, []string, error) {
-		if req.ChainID == "8453" && req.TickerFrom == "USDC" && req.TickerTo == "LINK" && req.AmountFrom == "2000" {
-			return []Quote{{Provider: "paraswap", AmountFrom: "2000", AmountTo: "100000000000000000000", Fixed: "False", Eta: 1}}, nil, nil
-		}
-		return nil, nil, nil
-	}})
+	withStubProvider(t, &apiStubProvider{})
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("fromChain") == "8453" && r.URL.Query().Get("toChain") == "8453" {
+			_, _ = w.Write([]byte(`{
+			  "id":"lifi-same-chain-hop",
+			  "tool":"uniswap",
+			  "toolDetails":{"key":"uniswap","name":"Uniswap"},
+			  "action":{"fromChainId":8453,"toChainId":8453,"fromAmount":"2000000000"},
+			  "estimate":{"fromAmount":"2000000000","toAmount":"100000000000000000000","toAmountMin":"99000000000000000000","toAmountUSD":"100","executionDuration":15},
+			  "transactionRequest":{"to":"0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE","data":"0xdeadbeef","chainId":8453}
+			}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{
 		  "id":"lifi-hop",
 		  "tool":"across",

@@ -51,7 +51,7 @@ test("embed SDK mounts cross-origin iframes, resizes and forwards quote events",
   await page.waitForFunction(
     () =>
       Array.isArray(window.__sdkEvents) &&
-      window.__sdkEvents.some((event) => event.type === "quote" && event.provider === "E2EStub"),
+      window.__sdkEvents.some((event) => event.type === "quote" && event.provider === "lifi"),
     undefined,
     { timeout: 20_000 },
   );
@@ -71,7 +71,7 @@ test("embed SDK mounts cross-origin iframes, resizes and forwards quote events",
   expect(events.some((event) => event.type === "resize" && (event.height ?? 0) > 480)).toBe(
     true,
   );
-  expect(events.some((event) => event.type === "quote" && event.provider === "E2EStub")).toBe(
+  expect(events.some((event) => event.type === "quote" && event.provider === "lifi")).toBe(
     true,
   );
 

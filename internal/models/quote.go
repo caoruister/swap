@@ -14,6 +14,19 @@ const (
 	SideExactOut QuoteSide = "exact_out"
 )
 
+// ExecutionMode classifies how a quote can be acted on.
+const (
+	// ExecutionModeWallet marks a quote that SwapMesh can build and submit
+	// through the wallet-signed flow.
+	ExecutionModeWallet = "wallet"
+	// ExecutionModeDirect marks a direct-transfer quote that creates a
+	// deposit-address order at a third-party provider.
+	ExecutionModeDirect = "direct"
+	// ExecutionModeIndicative marks a quote shown for comparison only because
+	// SwapMesh cannot execute it for the requested route.
+	ExecutionModeIndicative = "indicative"
+)
+
 // QuoteRequest is the unified multi-chain quote request. Amount is expressed in
 // human-readable units for the from token.
 type QuoteRequest struct {
@@ -85,6 +98,7 @@ type Quote struct {
 	Provider           string          `json:"provider"`
 	ProviderType       string          `json:"provider_type"`
 	Executable         bool            `json:"executable"`
+	ExecutionMode      string          `json:"execution_mode,omitempty"`
 	Fixed              bool            `json:"fixed,omitempty"`
 	KycRating          string          `json:"kyc_rating,omitempty"`
 	FromChainID        string          `json:"from_chain_id"`

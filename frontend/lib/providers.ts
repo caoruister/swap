@@ -28,9 +28,9 @@ export const PROVIDER_PROFILES: ReadonlyArray<ProviderProfile> = [
     kind: "crosschain",
     source: "wallet",
     category: "Cross-chain aggregator",
-    tagline: "Cross-chain route aggregation for wallet-signed swaps across EVM networks and Solana.",
+    tagline: "Route aggregation for wallet-signed swaps across EVM networks and Solana, including same-chain DEX routes.",
     description:
-      "LI.FI aggregates bridges, DEXs and solvers into a single quote. SwapMesh normalizes LI.FI output, fees, ETA and route steps so you can compare it against other cross-chain providers before signing in your own wallet.",
+      "LI.FI aggregates bridges, DEXs and solvers into a single quote. SwapMesh normalizes LI.FI output, fees, ETA and route steps so you can compare it against other providers before signing in your own wallet, and uses LI.FI's same-chain DEX routes as the wallet-executable same-chain option.",
     chains: [
       "Ethereum",
       "Arbitrum",

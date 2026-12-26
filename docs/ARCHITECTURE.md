@@ -186,19 +186,29 @@ rejected during build. Relay's `requestId` is preserved as
    uses `currentProviderScoreMap()` (rated Provider Scores only) as a
    tie-breaker after risk level and flags. `strategy` and `strategy_reason` are
    echoed in the response and stored in the quote snapshot.
-3. Same-chain EVM requests are adapted to the existing `QuoteProvider`
-   interface. Solana same-chain requests go to Jupiter (`/swap/v1/quote`),
-   mapping native SOL to wrapped SOL and converting `priceImpactPct` and
-   `routePlan` into the unified quote model. Provider amounts are normalized
-   into both decimal strings and base units using token decimals from the
-   registry. Sorting compares normalized outputs; mock quotes are marked
-   `executable: false`.
+3. Same-chain EVM requests merge two sources: the legacy `QuoteProvider`
+   DEX aggregator adapter (0x/1inch/ParaSwap/OpenOcean/Odos) and same-chain
+   quotes from `CrossChainAggregator.GetSameChainQuotes`, which queries only
+   providers implementing `SameChainQuoter` (LI.FI). Solana same-chain requests
+   go to Jupiter (`/swap/v1/quote`), mapping native SOL to wrapped SOL and
+   converting `priceImpactPct` and `routePlan` into the unified quote model.
+   Provider amounts are normalized into both decimal strings and base units
+   using token decimals from the registry.
 4. Cross-chain requests go through `internal/aggregator.CrossChainAggregator`,
    which fans out to the configured providers (LI.FI by default, Rango, Bungee
    and Relay when their credentials are configured). If no provider is
    configured the response is `200` with an empty quote list and an explanatory
    warning.
-5. For executable quotes, the client calls `POST /v1/swap/build` with the
+5. Before risk evaluation and ranking, `classifyQuoteExecution` checks every
+   quote against the same source-chain/provider rules enforced by the build
+   handler (`walletExecutionSupported`). Quotes the wallet flow cannot build
+   are downgraded to `executable: false` / `execution_mode: "indicative"` with
+   a warning (for example Bitcoin-source LI.FI quotes and legacy same-chain DEX
+   aggregator quotes), while buildable quotes get `execution_mode: "wallet"`.
+   This guarantees `best_quote_id` and the Web recommendation only select
+   routes the user can actually execute; when a pair has no executable wallet
+   route the Web widget recommends direct transfer instead.
+6. For executable quotes, the client calls `POST /v1/swap/build` with the
    selected `quote_id`, provider and real sender/recipient. Returned quotes are
    cached briefly by id; the build handler verifies provider/chains/tokens and
    rejects re-quotes whose `amount_out_min` is worse than the selected quote.
@@ -217,12 +227,12 @@ rejected during build. Relay's `requestId` is preserved as
    routes return either a base64 `svm_versioned_tx` or normalized
    `solana_instructions` (with optional lookup tables and ephemeral signers)
    for browser-side compilation.
-6. Before returning built transactions, the handler validates payload structure
+7. Before returning built transactions, the handler validates payload structure
    (EVM chain, non-zero target, calldata selector/hex, quantity fields; or
    Solana chain/addresses, base64 payload size and block-height integer) and
    attaches a merged risk assessment (slippage, price impact, missing min output,
    long ETA, placeholder/mock flags). Malformed provider transactions return 502.
-7. In the Web UI, selected quotes display a live expiry countdown and block
+8. In the Web UI, selected quotes display a live expiry countdown and block
    execution once expired until quotes are refreshed. The active EVM provider
    (injected EIP-1193 or WalletConnect v2) switches to the source chain, sends
    and confirms the approval transaction when present, then sends the swap

@@ -7,35 +7,34 @@ test("home page compares routes and switches the selected quote", async ({ page 
   await expect(page).toHaveTitle(/Cross-Chain Aggregator/);
 
   await page.getByRole("button", { name: "You receive network" }).click();
-  await page.getByRole("option", { name: /Ethereum/ }).click();
+  await page.getByRole("option", { name: /Optimism/ }).click();
   await expect(page.getByRole("button", { name: "You receive network" })).toContainText(
-    "Ethereum",
+    "Optimism",
   );
-  await expect(page.getByRole("button", { name: "You send token" })).toContainText("ETH");
+  await page.getByRole("button", { name: "You send token" }).click();
+  await page.getByRole("option", { name: /^USDC\b/ }).click();
+  await expect(page.getByRole("button", { name: "You send token" })).toContainText("USDC");
   await expect(page.getByRole("button", { name: "You receive token" })).toContainText("USDC");
 
-  await page.getByLabel("You send amount").fill("1");
+  await page.getByLabel("You send amount").fill("100");
   await expect(page.getByText("2 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
 
-  const bestRoute = page.getByRole("button", { name: /^E2EStub DEX/ });
-  const secondRoute = page.getByRole("button", { name: /^E2EStub2 DEX/ });
-  await expect(bestRoute).toContainText("2,000");
-  await expect(secondRoute).toContainText("1,990");
+  const bestRoute = page.getByRole("button", { name: /^Relay/ });
+  const secondRoute = page.getByRole("button", { name: /^LI\.FI/ });
+  await expect(bestRoute).toContainText("101.5");
+  await expect(secondRoute).toContainText("100");
   await expect(bestRoute.getByText("Best", { exact: true })).toBeVisible();
   await expect(bestRoute.getByText("Fastest", { exact: true })).toBeVisible();
   await expect(
-    secondRoute.getByText("−10 USDC (−0.50%) vs highest output"),
+    secondRoute.getByText("−1.5 USDC (−1.48%) vs highest output"),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: /^E2EStub/ }).getByText("Fewest steps"),
-  ).toHaveCount(0);
   await expect(bestRoute).toHaveAttribute("aria-pressed", "true");
 
   await secondRoute.click();
   await expect(secondRoute).toHaveAttribute("aria-pressed", "true");
   await expect(bestRoute).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByText("Selected route")).toBeVisible();
-  await expect(page.getByText("E2EStub2").first()).toBeVisible();
+  await expect(page.getByText("LI.FI").first()).toBeVisible();
 });
 
 test("home page compares direct transfer providers alongside wallet routes", async ({ page }) => {
@@ -43,7 +42,7 @@ test("home page compares direct transfer providers alongside wallet routes", asy
   await page.getByRole("button", { name: "You receive network" }).click();
   await page.getByRole("option", { name: /Ethereum/ }).click();
   await page.getByLabel("You send amount").fill("1");
-  await expect(page.getByText("2 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("3 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
 
   const directPanel = page.locator("section").filter({ hasText: "Direct transfer (no wallet)" });
   await expect(directPanel).toBeVisible({ timeout: 15_000 });
@@ -108,7 +107,7 @@ test("routing strategy selector re-ranks quotes and shows the strategy reason", 
   await page.getByRole("button", { name: "You receive network" }).click();
   await page.getByRole("option", { name: /Ethereum/ }).click();
   await page.getByLabel("You send amount").fill("1");
-  await expect(page.getByText("2 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("3 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
 
   const fastest = page.getByRole("radio", { name: "Fastest" });
   await expect(fastest).toHaveAttribute("aria-checked", "false");
@@ -130,7 +129,7 @@ test("price alerts can be created, triggered, re-armed and removed", async ({ pa
   await page.getByRole("button", { name: "You receive network" }).click();
   await page.getByRole("option", { name: /Ethereum/ }).click();
   await page.getByLabel("You send amount").fill("1");
-  await expect(page.getByText("2 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("3 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
 
   const alertsPanel = page.locator("section").filter({ hasText: "Price alerts" });
   await expect(alertsPanel).toBeVisible();
@@ -142,7 +141,7 @@ test("price alerts can be created, triggered, re-armed and removed", async ({ pa
   await expect(alertsPanel.getByText("Triggered", { exact: true })).toBeVisible({
     timeout: 15_000,
   });
-  await expect(alertsPanel).toContainText("Best route via E2EStub");
+  await expect(alertsPanel).toContainText("Best route via lifi");
 
   await alertsPanel.getByRole("button", { name: "Re-arm" }).click();
   await expect(alertsPanel.getByText("Active", { exact: true })).toBeVisible({
@@ -216,7 +215,7 @@ test("split route planner compares split legs with the direct quote", async ({ p
   await page.getByRole("button", { name: "You receive network" }).click();
   await page.getByRole("option", { name: /Ethereum/ }).click();
   await page.getByLabel("You send amount").fill("1");
-  await expect(page.getByText("2 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("3 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
 
   const planner = page.locator("section").filter({ hasText: "Split route planner" });
   await expect(planner).toBeVisible();
@@ -339,7 +338,7 @@ test("multi-hop route planner compares paths and shows hop details", async ({ pa
   await page.getByRole("button", { name: "You receive network" }).click();
   await page.getByRole("option", { name: /Ethereum/ }).click();
   await page.getByLabel("You send amount").fill("1");
-  await expect(page.getByText("2 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("3 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
 
   const planner = page.locator("section").filter({ hasText: "Multi-hop route planner" });
   await expect(planner).toBeVisible();

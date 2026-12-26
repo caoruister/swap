@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lfaoro/swap/internal/aggregator"
 	"github.com/lfaoro/swap/internal/models"
 	"github.com/lfaoro/swap/internal/quotehistory"
 )
@@ -80,15 +81,23 @@ func TestQuoteHistoryHandlersValidateQuery(t *testing.T) {
 
 func TestQuotesV2HandlerRecordsQuoteSnapshot(t *testing.T) {
 	store := withQuoteHistoryStore(t)
-	withStubProvider(t, &apiStubProvider{
-		quotes: []Quote{
-			{Provider: "0x", AmountFrom: "100000000000000000", AmountTo: "200000000", Fixed: "False", Eta: 1, Waste: "gas=21000"},
-			{Provider: "paraswap", AmountFrom: "100000000000000000", AmountTo: "190000000", Fixed: "False", Eta: 1, Waste: "0.13"},
-		},
-	})
+	withCrossChainAggregator(t,
+		aggregator.NamedProvider{Name: "lifi", Provider: stubCrossChainProvider{name: "lifi", fn: func() ([]models.Quote, []string, error) {
+			return []models.Quote{{
+				ID: "q-lifi", Provider: "lifi", ProviderType: "crosschain", Executable: true,
+				AmountIn: "0.1", AmountOut: "200", AmountOutMin: "198", ETA: 60, Risk: models.RiskAssessment{Level: "low"},
+			}}, nil, nil
+		}}},
+		aggregator.NamedProvider{Name: "rango", Provider: stubCrossChainProvider{name: "rango", fn: func() ([]models.Quote, []string, error) {
+			return []models.Quote{{
+				ID: "q-rango", Provider: "rango", ProviderType: "crosschain", Executable: true,
+				AmountIn: "0.1", AmountOut: "190", AmountOutMin: "188", ETA: 90, Risk: models.RiskAssessment{Level: "low"},
+			}}, nil, nil
+		}}},
+	)
 
 	sender := "0x552008c0f6870c2f77e5cC1d2eb9bdff03e30Ea0"
-	body := `{"from_chain_id":"eip155:1","to_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"0.1","sender":"` + sender + `"}`
+	body := `{"from_chain_id":"eip155:1","to_chain_id":"eip155:42161","from_token":"ETH","to_token":"USDC","amount":"0.1","sender":"` + sender + `"}`
 	req := httptest.NewRequest(http.MethodPost, "/v1/quotes", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -99,7 +108,7 @@ func TestQuotesV2HandlerRecordsQuoteSnapshot(t *testing.T) {
 
 	snapshots := store.List(quotehistory.Filter{
 		FromChainID: "eip155:1",
-		ToChainID:   "eip155:1",
+		ToChainID:   "eip155:42161",
 		FromToken:   "ETH",
 		ToToken:     "USDC",
 	}, 10)
@@ -107,7 +116,7 @@ func TestQuotesV2HandlerRecordsQuoteSnapshot(t *testing.T) {
 		t.Fatalf("recorded snapshots=%d want 1", len(snapshots))
 	}
 	snapshot := snapshots[0]
-	if snapshot.BestProvider != "0x" || snapshot.BestAmountOut != "200" || snapshot.Spread != "10" {
+	if snapshot.BestProvider != "lifi" || snapshot.BestAmountOut != "200" || snapshot.Spread != "10" {
 		t.Fatalf("snapshot = %+v", snapshot)
 	}
 	if snapshot.AmountIn != "0.1" || snapshot.ToToken.Decimals != 6 {
@@ -134,7 +143,7 @@ func TestQuotesV2HandlerRecordsQuoteSnapshot(t *testing.T) {
 	if err := json.Unmarshal(historyW.Body.Bytes(), &history); err != nil {
 		t.Fatalf("decode history: %v", err)
 	}
-	if history.Count != 1 || len(history.Snapshots) != 1 || history.Snapshots[0].BestProvider != "0x" {
+	if history.Count != 1 || len(history.Snapshots) != 1 || history.Snapshots[0].BestProvider != "lifi" {
 		t.Fatalf("history = %+v", history)
 	}
 
@@ -148,10 +157,10 @@ func TestQuotesV2HandlerRecordsQuoteSnapshot(t *testing.T) {
 	if err := json.Unmarshal(statsW.Body.Bytes(), &stats); err != nil {
 		t.Fatalf("decode stats: %v", err)
 	}
-	if stats.Summary.Samples != 1 || stats.Summary.BestProvider != "0x" || stats.Summary.BestAmountOut != "200" {
+	if stats.Summary.Samples != 1 || stats.Summary.BestProvider != "lifi" || stats.Summary.BestAmountOut != "200" {
 		t.Fatalf("stats summary = %+v", stats.Summary)
 	}
-	if len(stats.Providers) != 2 || stats.Providers[0].Provider != "0x" || stats.Providers[0].Wins != 1 {
+	if len(stats.Providers) != 2 || stats.Providers[0].Provider != "lifi" || stats.Providers[0].Wins != 1 {
 		t.Fatalf("stats providers = %+v", stats.Providers)
 	}
 }

@@ -262,8 +262,9 @@ export default function SwapWidget({
   const showDirectComparison = showDirectSwap && !compact;
   const directQuotes = useDirectQuotes(showDirectComparison ? directQuoteRequest : null);
   const directQuotesAvailable = (directQuotes.data?.quotes.length ?? 0) > 0;
+  const walletHasExecutable = quotes.some((quote) => quote.executable);
   const walletRoutesUnavailable =
-    Boolean(error) || (!loading && data !== null && quotes.length === 0);
+    Boolean(error) || (!loading && data !== null && !walletHasExecutable);
   const directFallback =
     showDirectComparison && walletRoutesUnavailable && (directQuotes.loading || directQuotesAvailable);
   const directFirst = directFallback && directQuotesAvailable;
@@ -306,7 +307,6 @@ export default function SwapWidget({
   const directExecutable = Boolean(
     directQuotes.data?.quotes.some((quote) => quote.executable),
   );
-  const walletHasExecutable = quotes.some((quote) => quote.executable);
   const alertSource: "wallet" | "direct" =
     showDirectComparison && directExecutable && !loading && !walletHasExecutable
       ? "direct"

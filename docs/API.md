@@ -108,16 +108,29 @@ Request fields:
   `integrator_fee_override_allowed`.
 
 `quotes[]` contains normalized output amounts, fee breakdowns, ETA, route steps,
-risk assessment and a stable `id`. Quotes are sorted by the requested
-`strategy` (default: executable output); `best_quote_id` identifies the best
-executable route for that strategy, and `strategy` / `strategy_reason` echo the
-effective ranking and its explanation. `lowest_risk` uses risk level and flags
-first and rated Provider Scores as a tie-breaker; `fastest` uses ETA;
-`fewest_steps` uses route step count; `fixed_rate` prefers fixed-rate quotes and
-falls back to best output with an explanatory reason when none are executable.
-Mock/demo quotes are marked `executable: false` and are never chosen as best.
-Pass the selected `quote.id` as `quote_id` to `/v1/swap/build` to bind execution
-to the quote.
+risk assessment and a stable `id`. Each quote carries `executable` and
+`execution_mode`:
+
+- `execution_mode: "wallet"` (`executable: true`) — SwapMesh can build and
+  submit the route through `/v1/swap/build`: EVM source chains via LI.FI, Rango,
+  Bungee or Relay (cross-chain and LI.FI same-chain DEX routes), Solana source
+  cross-chain routes via LI.FI or Bungee, and Solana same-chain swaps via
+  Jupiter.
+- `execution_mode: "indicative"` (`executable: false`) — comparison-only quote.
+  This includes THORChain quote-only routes, mock quotes and legacy same-chain
+  DEX aggregators (0x/1inch/ParaSwap/OpenOcean/Odos) that have no wallet build
+  path. Indicative routes are flagged with `not_executable` risk, never chosen as
+  `best_quote_id`, and add a warning explaining the downgrade when a provider
+  originally reported them as executable.
+
+Quotes are sorted by the requested `strategy` (default: executable output first);
+`best_quote_id` identifies the best executable route for that strategy, and
+`strategy` / `strategy_reason` echo the effective ranking and its explanation.
+`lowest_risk` uses risk level and flags first and rated Provider Scores as a
+tie-breaker; `fastest` uses ETA; `fewest_steps` uses route step count;
+`fixed_rate` prefers fixed-rate quotes and falls back to best output with an
+explanatory reason when none are executable. Pass the selected `quote.id` as
+`quote_id` to `/v1/swap/build` to bind execution to the quote.
 
 When no configured cross-chain provider can route the pair (unsupported chains
 or assets, no available route, or the amount is outside route limits), the
@@ -279,8 +292,9 @@ Endpoints:
   optional `recipient`/`refund_to` (validated against the chain family).
   Response: `quotes[]` (sorted by output), `best_provider`, `disclosures` and
   `warnings`. Each quote contains `provider`, `provider_type: "direct"`,
-  `quote_id`, `executable`, `fixed`, `amount_in`, `amount_out`, `rate`,
-  `min_amount`, `max_amount`, `eta_seconds`, `expires_at`, `kyc_rating`,
+  `quote_id`, `executable`, `execution_mode` (`direct` when executable,
+  `indicative` for quote-only estimates), `fixed`, `amount_in`, `amount_out`,
+  `rate`, `min_amount`, `max_amount`, `eta_seconds`, `expires_at`, `kyc_rating`,
   `kyc_required`, `custodial`, `refund_policy`, `terms_url`, `risk` and
   `warnings`.
 - `POST /v1/direct/orders` — same fields as `/v1/direct/quotes` plus required
@@ -320,7 +334,7 @@ Built-in ChangeNOW provider (`SWAP_DIRECT_PROVIDERS=changenow`):
 Built-in SideShift provider (`SWAP_DIRECT_PROVIDERS=sideshift`):
 
 - `SWAP_SIDESHIFT_AFFILIATE_ID` — SideShift account ID used as `affiliateId`.
-- `SWAP_SIDESHIFT_SECRET_KEY` — Ed25519 secret key hex (32-byte seed or 64-byte private key); every request is signed with `x-sideshift-key`, `x-sideshift-timestamp` and `x-sideshift-signature` and forwards the end-user IP in `x-user-ip`.
+- `SWAP_SIDESHIFT_SECRET_KEY` — Ed25519 secret key hex (32-byte seed or 64-byte private key); every request is signed with `x-sideshift-key`, `x-sideshift-timestamp` and `x-sideshift-signature`. The end-user IP is forwarded in `x-user-ip` only when it is a public, routable address; SideShift rejects loopback, private and reserved addresses with `400`, so internal callers (benchmark, localhost) omit the header.
 - `SWAP_SIDESHIFT_BASE_URL` — defaults to `https://sideshift.ai`; calls `/api/v2/quotes`, `/api/v2/pair/...`, `/api/v2/shifts/fixed`, `/api/v2/shifts/variable` and `/api/v2/shifts/{id}`. Supported networks include Bitcoin, Ethereum, Arbitrum, Base, Optimism, Polygon, BSC, Avalanche, Solana, Tron, Litecoin and TON (USDT on TON; native TON not currently available on SideShift).
 - Fixed-rate quotes are requested first. When SideShift marks a route variable-only, the provider falls back to a signed `GET /api/v2/pair/:from-:network/:to-:network?amount=...` estimate, returns `fixed: false` with min/max/rate and a rate-lock warning, and creates a variable shift through `/api/v2/shifts/variable` (the final output is determined when the deposit is confirmed). Fixed-rate quotes and orders use `/api/v2/quotes` and `/api/v2/shifts/fixed`.
 
@@ -672,17 +686,50 @@ optional `last_used_at`. All-time responses include per-month buckets in
 `months`. Environment keys are immutable and cannot be deleted through the
 admin API.
 
+### Swap funnel
+
+```bash
+curl -sS "$API/v1/admin/funnel?window=7d" -H "X-Admin-Token: $SWAP_ADMIN_TOKEN"
+```
+
+`GET /v1/admin/funnel` (admin token required) summarizes the swap funnel for
+`window=24h|7d|30d|all` (default `7d`) from stores already kept by the backend:
+
+- `stages[]` — `stage`, `label`, `wallet`, `direct`, `total` and
+  `conversion_percent` (from the previous stage total) for:
+  - `quotes` — quote responses recorded by `/v1/quotes` (wallet) and
+    `/v1/direct/quotes` (direct);
+  - `selected` — wallet transactions built by `/v1/swap/build` and direct
+    deposit-address orders created by `/v1/direct/orders`;
+  - `submitted` — wallet swaps registered with `/v1/swap/track` and direct
+    orders whose deposit has been seen (status past `awaiting_deposit`);
+  - `settled` — tracked wallet swaps with status `done` and direct orders with
+    status `completed`.
+- `wallet` — tracked swap outcomes created in the window: `tracked`, `pending`,
+  `done`, `failed`.
+- `direct` — deposit-address orders created in the window: `orders`,
+  `awaiting_deposit` (unpaid), `expired_unpaid`, `paid_in_progress`
+  (`confirming`/`processing`/`sending`), `completed`, `failed`, `refunded`.
+- `since` — RFC 3339 window start (omitted for `window=all`).
+
+All live orders are real provider orders; no test flag is inferred. Wallet
+"selected" counts successful builds, so a failed build or a user who never
+opens the wallet does not increment it. Quote counts are bounded by the
+`SWAP_QUOTE_HISTORY_MAX` / `SWAP_QUOTE_HISTORY_TTL_HOURS` retention, and
+"selected" wallet counts are bounded by `SWAP_FUNNEL_MAX` /
+`SWAP_FUNNEL_TTL_HOURS` (default 30 days).
+
 ## Provider support
 
 | Provider | Type | Notes |
 | --- | --- | --- |
-| LI.FI | Cross-chain | Enabled by default; EVM, Solana and Tron quote routes (Solana-source wallet builds supported; Tron-source signing pending) |
+| LI.FI | Cross-chain + same-chain | Enabled by default; EVM, Solana and Tron quote routes, plus same-chain EVM DEX routes that are wallet-executable (EVM and Solana-source wallet builds supported; Tron-source signing pending) |
 | Rango | Cross-chain | Requires `SWAP_RANGO_API_KEY`; `provider_request_id` required for tracking |
 | Bungee (Socket) | Cross-chain | Requires API key/affiliate; supports EVM and Solana instructions; tracking needs `provider_request_id` |
 | Relay | Cross-chain | Requires `SWAP_RELAY_API_KEY`; tracking needs `provider_request_id` |
 | THORChain | Cross-chain | Opt-in via `SWAP_CROSSCHAIN_PROVIDERS=thorchain`; public THORNode gateway; comparison-only quotes (`executable: false`) until native inbound execution is implemented |
 | Jupiter | Solana same-chain | Enabled by default on the lite API; optional API key, RPC and platform fee |
-| 0x / 1inch / ParaSwap / OpenOcean / Odos | EVM same-chain DEX | Configured via `SWAP_QUOTE_PROVIDER` and provider credentials |
+| 0x / 1inch / ParaSwap / OpenOcean / Odos | EVM same-chain DEX | Configured via `SWAP_QUOTE_PROVIDER` and provider credentials; quotes are comparison-only (`executable: false`, `execution_mode: "indicative"`) because the wallet flow has no build path |
 
 `GET /v1/config` returns the active cross-chain/same-chain provider names and
 non-secret fee/limit flags. `GET /v1/providers/health` returns observed

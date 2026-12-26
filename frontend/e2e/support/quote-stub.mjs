@@ -577,6 +577,20 @@ function lifiToken(address, symbol, decimals, chainId, name) {
   return { address, symbol, decimals, chainId, name, coinKey: symbol };
 }
 
+function lifiSameChainOutput(fromToken, toToken, fromAmount) {
+  const amount = BigInt(fromAmount);
+  const fromNative = fromToken.toLowerCase() === NATIVE_EVM;
+  const toNative = toToken.toLowerCase() === NATIVE_EVM;
+  if (fromNative && !toNative) {
+    // 18-decimal native ETH to 6-decimal USDC at 2000 USD/ETH.
+    return ((amount * 2000n) / 10n ** 12n).toString();
+  }
+  if (!fromNative && toNative) {
+    return ((amount * 10n ** 12n) / 2000n).toString();
+  }
+  return amount.toString();
+}
+
 function lifiQuote(url) {
   const fromChain = Number(url.searchParams.get("fromChain") || "1");
   const toChain = Number(url.searchParams.get("toChain") || "42161");
@@ -589,7 +603,9 @@ function lifiQuote(url) {
   const solanaSource = fromChain === 1151111081099710;
   const toAmount = solanaSource
     ? ((BigInt(fromAmount) * 150n) / 1000n).toString()
-    : fromAmount;
+    : fromChain === toChain
+      ? lifiSameChainOutput(fromToken, toToken, fromAmount)
+      : fromAmount;
   const toAmountMin = ((BigInt(toAmount) * 995n) / 1000n).toString();
   const numericOutput = Number(toAmount);
   const usd = Number.isFinite(numericOutput) ? (numericOutput / 1e6).toFixed(2) : "0.00";

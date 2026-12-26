@@ -114,6 +114,9 @@ func New(cfg Config) *Provider {
 // Name returns the provider identifier.
 func (p *Provider) Name() string { return "lifi" }
 
+// QuotesSameChain reports that LI.FI also aggregates same-chain DEX swaps.
+func (p *Provider) QuotesSameChain() bool { return true }
+
 type lifiToken struct {
 	Address  string `json:"address"`
 	Symbol   string `json:"symbol"`

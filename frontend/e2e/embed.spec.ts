@@ -30,8 +30,9 @@ test("embed page applies presets, branding, theme and hides the disclaimer", asy
   );
   expect(accent).toBe("#f97316");
 
-  await expect(page.getByText("2 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("3 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: /E2EStub2/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^LI\.FI DEX/ })).toBeVisible();
 });
 
 test("embed page replaces CDN error pages with a friendly outage message", async ({

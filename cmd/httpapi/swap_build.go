@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/lfaoro/swap/internal/chains"
+	"github.com/lfaoro/swap/internal/funnel"
 	"github.com/lfaoro/swap/internal/models"
 	"github.com/lfaoro/swap/internal/pricing"
 	"github.com/lfaoro/swap/internal/risk"
@@ -261,6 +262,7 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 	resp.Risk = risk.EvaluateBuild(resp, req)
 	resp.RequestID = reqID
 	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
+	recordFunnelEvent(funnel.StageBuild, funnel.SourceWallet)
 	writeJSON(w, http.StatusOK, resp)
 }
 

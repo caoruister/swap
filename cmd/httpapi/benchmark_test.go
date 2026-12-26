@@ -25,16 +25,8 @@ func withBenchmarkStore(t *testing.T) *benchmark.Store {
 func TestBenchmarkSampleCreateFetchesSwapMeshQuotesAndSummary(t *testing.T) {
 	withBenchmarkStore(t)
 	t.Setenv("SWAP_ADMIN_TOKEN", "e2e-admin-token")
-	withStubProvider(t, &apiStubProvider{
-		quotes: []Quote{{
-			Provider:   "paraswap",
-			AmountFrom: "1000000000000000000",
-			AmountTo:   "2000000000",
-			Fixed:      "False",
-			Eta:        1,
-			Waste:      "0.13",
-		}},
-	})
+	withStubProvider(t, &apiStubProvider{})
+	withSameChainLifiStub(t, staticSameChainLifiQuote("2000", "", 60))
 	withDirectRegistry(t, newDirectQuoteProvider("acme", "1990", 600))
 
 	body := `{
@@ -62,7 +54,7 @@ func TestBenchmarkSampleCreateFetchesSwapMeshQuotesAndSummary(t *testing.T) {
 	if !strings.HasPrefix(resp.Sample.ID, "bm-") || resp.Sample.Wallet != "okx" {
 		t.Fatalf("sample = %+v", resp.Sample)
 	}
-	if resp.Sample.SwapMeshWalletAmountOut != "2000" || resp.Sample.SwapMeshWalletProvider != "paraswap" {
+	if resp.Sample.SwapMeshWalletAmountOut != "2000" || resp.Sample.SwapMeshWalletProvider != "lifi" {
 		t.Fatalf("wallet comparison = %+v", resp.Sample)
 	}
 	if resp.Sample.SwapMeshDirectAmountOut != "1990" || resp.Sample.SwapMeshDirectProvider != "acme" {
@@ -85,7 +77,7 @@ func TestBenchmarkSampleCreateFetchesSwapMeshQuotesAndSummary(t *testing.T) {
 		t.Fatalf("summary = %+v", summary)
 	}
 	recent := summary.Recent[0]
-	if recent.SwapMeshBestAmountOut != "2000" || recent.SwapMeshBestProvider != "paraswap" || recent.BestDiffPercent != "2.56" || !recent.SwapMeshBetter {
+	if recent.SwapMeshBestAmountOut != "2000" || recent.SwapMeshBestProvider != "lifi" || recent.BestDiffPercent != "2.56" || !recent.SwapMeshBetter {
 		t.Fatalf("recent = %+v", recent)
 	}
 }
@@ -198,16 +190,8 @@ func TestBenchmarkSampleReturnsBadGatewayWhenNoComparisonQuotes(t *testing.T) {
 
 func TestBenchmarkCompareHandlerReturnsLiveQuotesAndIgnoresClientValues(t *testing.T) {
 	store := withBenchmarkStore(t)
-	withStubProvider(t, &apiStubProvider{
-		quotes: []Quote{{
-			Provider:   "paraswap",
-			AmountFrom: "1000000000000000000",
-			AmountTo:   "2000000000",
-			Fixed:      "False",
-			Eta:        1,
-			Waste:      "0.13",
-		}},
-	})
+	withStubProvider(t, &apiStubProvider{})
+	withSameChainLifiStub(t, staticSameChainLifiQuote("2000", "", 60))
 	withDirectRegistry(t, newDirectQuoteProvider("acme", "1990", 600))
 
 	body := `{
@@ -238,13 +222,13 @@ func TestBenchmarkCompareHandlerReturnsLiveQuotesAndIgnoresClientValues(t *testi
 	if result.Wallet != "okx" || result.Method != "community" {
 		t.Fatalf("result identity = %+v", result)
 	}
-	if result.SwapMeshWalletAmountOut != "2000" || result.SwapMeshWalletProvider != "paraswap" {
+	if result.SwapMeshWalletAmountOut != "2000" || result.SwapMeshWalletProvider != "lifi" {
 		t.Fatalf("wallet comparison = %+v", result)
 	}
 	if result.SwapMeshDirectAmountOut != "1990" || result.SwapMeshDirectProvider != "acme" {
 		t.Fatalf("direct comparison = %+v", result)
 	}
-	if result.SwapMeshBestAmountOut != "2000" || result.SwapMeshBestProvider != "paraswap" || result.BestDiffPercent != "2.56" || !result.SwapMeshBetter {
+	if result.SwapMeshBestAmountOut != "2000" || result.SwapMeshBestProvider != "lifi" || result.BestDiffPercent != "2.56" || !result.SwapMeshBetter {
 		t.Fatalf("best comparison = %+v", result)
 	}
 	if len(store.Samples()) != 0 {
@@ -254,16 +238,8 @@ func TestBenchmarkCompareHandlerReturnsLiveQuotesAndIgnoresClientValues(t *testi
 
 func TestBenchmarkPublicSampleHandlerStoresCommunitySamplesAndRejectsOutliers(t *testing.T) {
 	store := withBenchmarkStore(t)
-	withStubProvider(t, &apiStubProvider{
-		quotes: []Quote{{
-			Provider:   "paraswap",
-			AmountFrom: "1000000000000000000",
-			AmountTo:   "2000000000",
-			Fixed:      "False",
-			Eta:        1,
-			Waste:      "0.13",
-		}},
-	})
+	withStubProvider(t, &apiStubProvider{})
+	withSameChainLifiStub(t, staticSameChainLifiQuote("2000", "", 60))
 	withDirectRegistry(t, newDirectQuoteProvider("acme", "1990", 600))
 
 	body := `{
@@ -295,7 +271,7 @@ func TestBenchmarkPublicSampleHandlerStoresCommunitySamplesAndRejectsOutliers(t 
 		t.Fatalf("derived sample = %+v", resp.Sample)
 	}
 	stored := store.Samples()
-	if len(stored) != 1 || stored[0].Method != "community" || stored[0].SwapMeshWalletAmountOut != "2000" || stored[0].SwapMeshWalletProvider != "paraswap" {
+	if len(stored) != 1 || stored[0].Method != "community" || stored[0].SwapMeshWalletAmountOut != "2000" || stored[0].SwapMeshWalletProvider != "lifi" {
 		t.Fatalf("stored samples = %+v", stored)
 	}
 

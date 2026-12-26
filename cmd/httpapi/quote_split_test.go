@@ -7,6 +7,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/lfaoro/swap/internal/models"
+	"github.com/lfaoro/swap/internal/tokens"
 )
 
 type funcQuoteProvider struct {
@@ -57,24 +60,22 @@ func TestQuotesSplitHandlerValidation(t *testing.T) {
 
 func TestQuotesSplitHandlerPlansAndCachesLegs(t *testing.T) {
 	resetQuoteCache(t)
-	withStubProvider(t, &funcQuoteProvider{fn: func(req SwapRateRequest) ([]Quote, []string, error) {
-		if req.AmountFrom == "1" {
-			return []Quote{{
-				Provider:   "paraswap",
-				AmountFrom: "1",
-				AmountTo:   "1000000000",
-				Fixed:      "False",
-				Eta:        1,
-			}}, nil, nil
+	withStubProvider(t, &apiStubProvider{})
+	withSameChainLifiStub(t, func(req models.QuoteRequest, _ tokens.Token, _ tokens.Token) ([]models.Quote, []string, error) {
+		out := "600"
+		if req.Amount == "1" {
+			out = "1000"
 		}
-		return []Quote{{
-			Provider:   "paraswap",
-			AmountFrom: req.AmountFrom,
-			AmountTo:   "600000000",
-			Fixed:      "False",
-			Eta:        1,
+		return []models.Quote{{
+			ID:         "q-lifi-" + req.Amount,
+			Provider:   "lifi",
+			Executable: true,
+			AmountIn:   req.Amount,
+			AmountOut:  out,
+			ETA:        60,
+			Risk:       models.RiskAssessment{Level: "low"},
 		}}, nil, nil
-	}})
+	})
 
 	body := `{"from_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"1","legs":2}`
 	req := httptest.NewRequest(http.MethodPost, "/v1/quotes/split", strings.NewReader(body))
@@ -101,7 +102,7 @@ func TestQuotesSplitHandlerPlansAndCachesLegs(t *testing.T) {
 	if plan.Recommended != "split" {
 		t.Fatalf("recommended = %q want split", plan.Recommended)
 	}
-	if plan.Direct == nil || plan.Direct.AmountOut != "1000" || plan.Direct.Provider != "paraswap" {
+	if plan.Direct == nil || plan.Direct.AmountOut != "1000" || plan.Direct.Provider != "lifi" {
 		t.Fatalf("direct = %+v", plan.Direct)
 	}
 	if plan.SplitAmountOut != "1200" {
@@ -132,24 +133,22 @@ func TestQuotesSplitHandlerPlansAndCachesLegs(t *testing.T) {
 
 func TestQuotesSplitHandlerFallsBackToDirect(t *testing.T) {
 	resetQuoteCache(t)
-	withStubProvider(t, &funcQuoteProvider{fn: func(req SwapRateRequest) ([]Quote, []string, error) {
-		if req.AmountFrom == "1" {
-			return []Quote{{
-				Provider:   "paraswap",
-				AmountFrom: "1",
-				AmountTo:   "1000000000",
-				Fixed:      "False",
-				Eta:        1,
-			}}, nil, nil
+	withStubProvider(t, &apiStubProvider{})
+	withSameChainLifiStub(t, func(req models.QuoteRequest, _ tokens.Token, _ tokens.Token) ([]models.Quote, []string, error) {
+		out := "300"
+		if req.Amount == "1" {
+			out = "1000"
 		}
-		return []Quote{{
-			Provider:   "paraswap",
-			AmountFrom: req.AmountFrom,
-			AmountTo:   "300000000",
-			Fixed:      "False",
-			Eta:        1,
+		return []models.Quote{{
+			ID:         "q-lifi-" + req.Amount,
+			Provider:   "lifi",
+			Executable: true,
+			AmountIn:   req.Amount,
+			AmountOut:  out,
+			ETA:        60,
+			Risk:       models.RiskAssessment{Level: "low"},
 		}}, nil, nil
-	}})
+	})
 
 	body := `{"from_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"1"}`
 	req := httptest.NewRequest(http.MethodPost, "/v1/quotes/split", strings.NewReader(body))

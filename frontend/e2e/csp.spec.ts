@@ -34,7 +34,7 @@ test("main pages enforce a CSP without violations during quote comparison", asyn
   await page.getByRole("button", { name: "You receive network" }).click();
   await page.getByRole("option", { name: /Ethereum/ }).click();
   await page.getByLabel("You send amount").fill("1");
-  await expect(page.getByText("2 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("3 routes", { exact: true })).toBeVisible({ timeout: 15_000 });
 
   await page.goto("/direct");
   await expect(

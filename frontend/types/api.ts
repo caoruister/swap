@@ -81,6 +81,7 @@ export interface Quote {
   provider: string;
   provider_type: string;
   executable: boolean;
+  execution_mode?: "wallet" | "indicative";
   fixed?: boolean;
   kyc_rating?: string;
   from_chain_id: string;
@@ -753,6 +754,7 @@ export interface DirectSwapQuote {
   provider_type: string;
   quote_id?: string;
   executable: boolean;
+  execution_mode?: "direct" | "indicative";
   fixed?: boolean;
   from_chain_id: string;
   to_chain_id: string;

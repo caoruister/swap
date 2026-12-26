@@ -454,6 +454,22 @@ func (s *Store) List(filter Filter, limit int) []Snapshot {
 	return out
 }
 
+// Count returns the number of snapshots matching the filter.
+func (s *Store) Count(filter Filter) int {
+	if s == nil {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	count := 0
+	for i := range s.snapshots {
+		if filter.matches(s.snapshots[i]) {
+			count++
+		}
+	}
+	return count
+}
+
 func parseRat(value string) (*big.Rat, error) {
 	v := strings.TrimSpace(value)
 	if v == "" {

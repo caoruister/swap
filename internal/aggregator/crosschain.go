@@ -35,6 +35,20 @@ type StatusProvider interface {
 	GetStatus(ctx context.Context, req models.SwapStatusRequest) (models.SwapStatusResponse, error)
 }
 
+// SameChainQuoter is implemented by providers that also aggregate same-chain
+// swaps (for example LI.FI's DEX routes).
+type SameChainQuoter interface {
+	QuotesSameChain() bool
+}
+
+func providerQuotesSameChain(np NamedProvider) bool {
+	if np.Provider == nil {
+		return false
+	}
+	q, ok := np.Provider.(SameChainQuoter)
+	return ok && q.QuotesSameChain()
+}
+
 // NamedProvider binds a provider to a stable name used in warnings and logs.
 type NamedProvider struct {
 	Name     string
@@ -177,9 +191,57 @@ func (a *CrossChainAggregator) HasProviders() bool {
 	return a != nil && len(a.providers) > 0
 }
 
+// SameChainProviders returns the configured providers that can also quote
+// same-chain swaps.
+func (a *CrossChainAggregator) SameChainProviders() []string {
+	if a == nil {
+		return nil
+	}
+	var out []string
+	for _, np := range a.providers {
+		if !providerQuotesSameChain(np) {
+			continue
+		}
+		name := np.Name
+		if name == "" {
+			name = np.Provider.Name()
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
+// HasSameChainProviders reports whether any configured provider can quote
+// same-chain swaps.
+func (a *CrossChainAggregator) HasSameChainProviders() bool {
+	return len(a.SameChainProviders()) > 0
+}
+
 // GetQuotes queries every provider concurrently.
 func (a *CrossChainAggregator) GetQuotes(ctx context.Context, req models.QuoteRequest, fromChain chains.Chain, toChain chains.Chain, fromToken tokens.Token, toToken tokens.Token) ([]models.Quote, []string, error) {
-	if a == nil || len(a.providers) == 0 {
+	return a.getQuotes(ctx, req, fromChain, toChain, fromToken, toToken, nil)
+}
+
+// GetSameChainQuotes queries only the providers that support same-chain swaps.
+func (a *CrossChainAggregator) GetSameChainQuotes(ctx context.Context, req models.QuoteRequest, chain chains.Chain, fromToken tokens.Token, toToken tokens.Token) ([]models.Quote, []string, error) {
+	return a.getQuotes(ctx, req, chain, chain, fromToken, toToken, providerQuotesSameChain)
+}
+
+func (a *CrossChainAggregator) getQuotes(ctx context.Context, req models.QuoteRequest, fromChain chains.Chain, toChain chains.Chain, fromToken tokens.Token, toToken tokens.Token, include func(NamedProvider) bool) ([]models.Quote, []string, error) {
+	if a == nil {
+		return nil, nil, nil
+	}
+	providers := make([]NamedProvider, 0, len(a.providers))
+	for _, np := range a.providers {
+		if np.Provider == nil {
+			continue
+		}
+		if include != nil && !include(np) {
+			continue
+		}
+		providers = append(providers, np)
+	}
+	if len(providers) == 0 {
 		return nil, nil, nil
 	}
 
@@ -190,13 +252,10 @@ func (a *CrossChainAggregator) GetQuotes(ctx context.Context, req models.QuoteRe
 		err      error
 	}
 
-	results := make(chan result, len(a.providers))
+	results := make(chan result, len(providers))
 	var wg sync.WaitGroup
-	for _, np := range a.providers {
+	for _, np := range providers {
 		np := np
-		if np.Provider == nil {
-			continue
-		}
 		name := np.Name
 		if name == "" {
 			name = np.Provider.Name()
@@ -266,10 +325,14 @@ func (a *CrossChainAggregator) GetQuotes(ctx context.Context, req models.QuoteRe
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, warnings, ctxErr
 		}
-		if len(errMsgs) == 0 {
-			return nil, warnings, models.NoRoute(fmt.Errorf("no cross-chain route available: no provider returned a quote"))
+		scope := "cross-chain"
+		if include != nil {
+			scope = "same-chain"
 		}
-		return nil, warnings, fmt.Errorf("all cross-chain providers failed: %s", strings.Join(errMsgs, " | "))
+		if len(errMsgs) == 0 {
+			return nil, warnings, models.NoRoute(fmt.Errorf("no %s route available: no provider returned a quote", scope))
+		}
+		return nil, warnings, fmt.Errorf("all %s providers failed: %s", scope, strings.Join(errMsgs, " | "))
 	}
 	return quotes, warnings, nil
 }

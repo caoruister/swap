@@ -53,7 +53,7 @@ func TestSideShiftProviderQuoteOrderAndStatus(t *testing.T) {
 	server := testSideShiftServer(t, pub, func(w http.ResponseWriter, r *http.Request, body []byte) {
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/quotes":
-			if got := r.Header.Get("x-user-ip"); got != "203.0.113.9" {
+			if got := r.Header.Get("x-user-ip"); got != "93.184.216.34" {
 				t.Fatalf("x-user-ip = %q", got)
 			}
 			if err := json.Unmarshal(body, &quoteBody); err != nil {
@@ -94,7 +94,7 @@ func TestSideShiftProviderQuoteOrderAndStatus(t *testing.T) {
 		t.Fatalf("name = %q", provider.Name())
 	}
 
-	ctx := WithUserIP(context.Background(), "203.0.113.9")
+	ctx := WithUserIP(context.Background(), "93.184.216.34")
 	quote, err := provider.Quote(ctx, QuoteRequest{
 		FromChainID: "bip122:000000000019d6689c085ae165831e93",
 		ToChainID:   "tron:728126428",
@@ -304,6 +304,81 @@ func TestSideShiftAssetMapping(t *testing.T) {
 		coin, network, err := sideShiftAsset(tc.chainID, tc.address, tc.symbol)
 		if err != nil || coin != tc.wantCoin || network != tc.wantNetwork {
 			t.Errorf("sideShiftAsset(%q, %q, %q) = (%q, %q, %v)", tc.chainID, tc.address, tc.symbol, coin, network, err)
+		}
+	}
+}
+
+func TestSideShiftQuoteOmitsReservedUserIP(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	requests := 0
+	server := testSideShiftServer(t, pub, func(w http.ResponseWriter, r *http.Request, body []byte) {
+		requests++
+		if got := r.Header.Get("x-user-ip"); got != "" {
+			t.Fatalf("x-user-ip = %q; want header omitted for internal caller", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"id":"quote-1","depositAmount":"0.1","settleAmount":"4604.44","rate":"46044.4","expiresAt":"2026-12-23T18:15:00Z"}`))
+	})
+	defer server.Close()
+
+	provider, err := NewSideShiftProvider(SideShiftConfig{
+		BaseURL:     server.URL,
+		AffiliateID: "aff-1",
+		SecretKey:   hex.EncodeToString(priv.Seed()),
+	})
+	if err != nil {
+		t.Fatalf("NewSideShiftProvider: %v", err)
+	}
+	for _, ip := range []string{"", "127.0.0.1", "::1", "10.0.0.5", "172.17.0.1", "192.168.1.10", "100.64.0.1", "203.0.113.9", "not-an-ip"} {
+		ctx := WithUserIP(context.Background(), ip)
+		if _, err := provider.Quote(ctx, QuoteRequest{
+			FromChainID: "bip122:000000000019d6689c085ae165831e93",
+			ToChainID:   "tron:728126428",
+			FromToken:   "native",
+			ToToken:     "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+			FromSymbol:  "BTC",
+			ToSymbol:    "USDT",
+			Amount:      "0.1",
+		}); err != nil {
+			t.Fatalf("Quote with user IP %q: %v", ip, err)
+		}
+	}
+	if requests != 9 {
+		t.Fatalf("requests = %d want 9", requests)
+	}
+}
+
+func TestPublicEndUserIP(t *testing.T) {
+	cases := map[string]string{
+		"93.184.216.34":   "93.184.216.34",
+		" 8.8.8.8 ":       "8.8.8.8",
+		"2606:4700::1111": "2606:4700::1111",
+		"::ffff:8.8.8.8":  "8.8.8.8",
+		"":                "",
+		"unknown":         "",
+		"127.0.0.1":       "",
+		"::1":             "",
+		"10.0.0.1":        "",
+		"172.17.0.1":      "",
+		"192.168.1.10":    "",
+		"169.254.1.1":     "",
+		"100.64.0.1":      "",
+		"192.0.2.10":      "",
+		"198.18.0.5":      "",
+		"198.51.100.7":    "",
+		"203.0.113.9":     "",
+		"255.255.255.255": "",
+		"fc00::1":         "",
+		"fe80::1":         "",
+		"2001:db8::1":     "",
+	}
+	for raw, want := range cases {
+		if got := publicEndUserIP(raw); got != want {
+			t.Errorf("publicEndUserIP(%q) = %q want %q", raw, got, want)
 		}
 	}
 }

@@ -1,0 +1,42 @@
+# Dedicated SwapMesh edge configuration.
+#
+# Mounted into the `caddy-edge` service from docker-compose.prod.yml so the
+# swapmesh.best site block lives in its own container, config file and data
+# volume. Other projects on the same host (for example CrossFlowSwap) cannot
+# overwrite it, unlike the shared /etc/crossflow/caddy/Caddyfile.
+#
+# Upstreams use the Compose service names (api:8081 and frontend:3000). Publish
+# this container on dedicated host ports (SWAPMESH_HTTP_PORT/SWAPMESH_HTTPS_PORT)
+# and route swapmesh.best to them with a Cloudflare origin rule. If Cloudflare
+# proxies the origin, either mount a Cloudflare Origin certificate and add
+# `tls <cert> <key>` below or allow the ACME HTTP-01 path through the proxy.
+
+{$SWAP_DOMAIN:swapmesh.best} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=15552000; includeSubDomains"
+		-Server
+	}
+
+	@metrics path /metrics
+	handle @metrics {
+		respond "not found" 404
+	}
+
+	handle_path /api/* {
+		reverse_proxy api:8081 {
+			header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

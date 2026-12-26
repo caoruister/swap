@@ -6,6 +6,7 @@ package directswap
 
 import (
 	"context"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -102,6 +103,43 @@ func userIPFromContext(ctx context.Context) string {
 	}
 	ip, _ := ctx.Value(userIPContextKey{}).(string)
 	return strings.TrimSpace(ip)
+}
+
+// reservedUserIPPrefixes are address ranges that never belong to an end user.
+// SideShift answers HTTP 400 when x-user-ip is loopback, private or otherwise
+// reserved (for example when internal callers hit the API over localhost), so
+// those addresses are omitted instead of forwarded.
+var reservedUserIPPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("100::/64"),
+	netip.MustParsePrefix("2001:db8::/32"),
+}
+
+// publicEndUserIP returns the normalized address when raw is a public,
+// routable end-user IP, or "" when it is missing, invalid, private, loopback,
+// link-local, multicast or reserved.
+func publicEndUserIP(raw string) string {
+	addr, err := netip.ParseAddr(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	addr = addr.Unmap()
+	if !addr.IsGlobalUnicast() || addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast() {
+		return ""
+	}
+	for _, prefix := range reservedUserIPPrefixes {
+		if prefix.Contains(addr) {
+			return ""
+		}
+	}
+	return addr.String()
 }
 
 // Provider is a direct-transfer exchange provider with a deposit address flow.

@@ -24,6 +24,7 @@ func main() {
 	directSwapRegistry = newDirectSwapRegistryFromEnv()
 	directOrderStore = newDirectOrderStoreFromEnv()
 	benchmarkStore = newBenchmarkStoreFromEnv()
+	funnelStore = newFunnelStoreFromEnv()
 	apiRateLimiter = newRateLimiterFromEnv()
 	defaultRPM := 0
 	if apiRateLimiter != nil {
@@ -75,6 +76,7 @@ func main() {
 	http.HandleFunc("/v1/benchmark/compare", api(benchmarkCompareHandler))
 	http.HandleFunc("/v1/benchmark/samples", api(benchmarkPublicSampleHandler))
 	http.HandleFunc("/v1/admin/benchmark/samples", api(benchmarkSampleHandler))
+	http.HandleFunc("/v1/admin/funnel", api(funnelHandler))
 
 	startAlertCheckerFromEnv()
 	startDirectOrderCheckerFromEnv()

@@ -505,7 +505,7 @@ func (p *SideShiftProvider) doJSON(ctx context.Context, method, path string, pay
 	if payload != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
-	if ip := userIPFromContext(ctx); ip != "" {
+	if ip := publicEndUserIP(userIPFromContext(ctx)); ip != "" {
 		request.Header.Set("x-user-ip", ip)
 	}
 

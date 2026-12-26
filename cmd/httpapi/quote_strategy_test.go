@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lfaoro/swap/internal/aggregator"
 	"github.com/lfaoro/swap/internal/metrics"
 	"github.com/lfaoro/swap/internal/models"
 	"github.com/lfaoro/swap/internal/routing"
@@ -29,26 +30,34 @@ func TestQuotesV2HandlerStrategyValidation(t *testing.T) {
 }
 
 func TestQuotesV2HandlerStrategySortsQuotes(t *testing.T) {
-	withStubProvider(t, &apiStubProvider{
-		quotes: []Quote{
-			{Provider: "0x", AmountFrom: "100000000000000000", AmountTo: "200000000", Fixed: "False", Eta: 10, Waste: "gas=21000"},
-			{Provider: "paraswap", AmountFrom: "100000000000000000", AmountTo: "190000000", Fixed: "True", Eta: 1, Waste: "0.13"},
-		},
-	})
+	withCrossChainAggregator(t,
+		aggregator.NamedProvider{Name: "lifi", Provider: stubCrossChainProvider{name: "lifi", fn: func() ([]models.Quote, []string, error) {
+			return []models.Quote{{
+				ID: "q-lifi", Provider: "lifi", ProviderType: "crosschain", Executable: true,
+				AmountIn: "0.1", AmountOut: "146.5", ETA: 600, Risk: models.RiskAssessment{Level: "low"},
+			}}, nil, nil
+		}}},
+		aggregator.NamedProvider{Name: "bungee", Provider: stubCrossChainProvider{name: "bungee", fn: func() ([]models.Quote, []string, error) {
+			return []models.Quote{{
+				ID: "q-bungee", Provider: "bungee", ProviderType: "crosschain", Executable: true, Fixed: true,
+				AmountIn: "0.1", AmountOut: "146", ETA: 60, Risk: models.RiskAssessment{Level: "low"},
+			}}, nil, nil
+		}}},
+	)
 
 	cases := []struct {
 		name      string
 		strategy  string
 		wantFirst string
 	}{
-		{name: "default best output", strategy: "", wantFirst: "0x"},
-		{name: "best output explicit", strategy: "best_output", wantFirst: "0x"},
-		{name: "fastest", strategy: "fastest", wantFirst: "paraswap"},
-		{name: "fixed rate", strategy: "fixed_rate", wantFirst: "paraswap"},
+		{name: "default best output", strategy: "", wantFirst: "lifi"},
+		{name: "best output explicit", strategy: "best_output", wantFirst: "lifi"},
+		{name: "fastest", strategy: "fastest", wantFirst: "bungee"},
+		{name: "fixed rate", strategy: "fixed_rate", wantFirst: "bungee"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			body := `{"from_chain_id":"eip155:1","to_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"0.1"`
+			body := `{"from_chain_id":"eip155:1","to_chain_id":"eip155:42161","from_token":"ETH","to_token":"USDC","amount":"0.1"`
 			if tc.strategy != "" {
 				body += `,"strategy":"` + tc.strategy + `"`
 			}

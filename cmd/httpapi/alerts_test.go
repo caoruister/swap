@@ -69,16 +69,8 @@ func TestAlertCreateValidation(t *testing.T) {
 
 func TestAlertLifecycleCreateGetCheckRearmDelete(t *testing.T) {
 	withAlertStore(t)
-	withStubProvider(t, &apiStubProvider{
-		quotes: []Quote{{
-			Provider:   "paraswap",
-			AmountFrom: "1000000000000000000",
-			AmountTo:   "2000000000",
-			Fixed:      "False",
-			Eta:        1,
-			Waste:      "0.13",
-		}},
-	})
+	withStubProvider(t, &apiStubProvider{})
+	withSameChainLifiStub(t, staticSameChainLifiQuote("2000", "0.13", 60))
 
 	created := createAlertForTest(t, `{
 		"from_chain_id":"ethereum",
@@ -138,7 +130,7 @@ func TestAlertLifecycleCreateGetCheckRearmDelete(t *testing.T) {
 	if len(alert.Notifications) != 1 || alert.LastQuote == nil {
 		t.Fatalf("notifications = %+v / %+v", alert.Notifications, alert.LastQuote)
 	}
-	if alert.LastQuote.Provider != "paraswap" || alert.LastQuote.AmountOut != "2000" || alert.LastQuote.Rate != "2000" || alert.LastQuote.FeeUSD != "0.13" || alert.LastQuote.ETA != 60 {
+	if alert.LastQuote.Provider != "lifi" || alert.LastQuote.AmountOut != "2000" || alert.LastQuote.Rate != "2000" || alert.LastQuote.FeeUSD != "0.13" || alert.LastQuote.ETA != 60 {
 		t.Fatalf("last quote = %+v", alert.LastQuote)
 	}
 	if alert.LastError != "" {
@@ -180,16 +172,8 @@ func TestAlertLifecycleCreateGetCheckRearmDelete(t *testing.T) {
 
 func TestAlertCheckStaysActiveWhenConditionsUnmet(t *testing.T) {
 	withAlertStore(t)
-	withStubProvider(t, &apiStubProvider{
-		quotes: []Quote{{
-			Provider:   "paraswap",
-			AmountFrom: "1000000000000000000",
-			AmountTo:   "2000000000",
-			Fixed:      "False",
-			Eta:        1,
-			Waste:      "0.13",
-		}},
-	})
+	withStubProvider(t, &apiStubProvider{})
+	withSameChainLifiStub(t, staticSameChainLifiQuote("2000", "0.13", 60))
 	created := createAlertForTest(t, `{
 		"from_chain_id":"eip155:1",
 		"from_token":"ETH",
@@ -257,16 +241,8 @@ func TestAlertHandlerQueryAndBodyValidation(t *testing.T) {
 
 func TestAlertCheckGroupsIdenticalRequests(t *testing.T) {
 	withAlertStore(t)
-	withStubProvider(t, &apiStubProvider{
-		quotes: []Quote{{
-			Provider:   "paraswap",
-			AmountFrom: "1000000000000000000",
-			AmountTo:   "2000000000",
-			Fixed:      "False",
-			Eta:        1,
-			Waste:      "0.13",
-		}},
-	})
+	withStubProvider(t, &apiStubProvider{})
+	withSameChainLifiStub(t, staticSameChainLifiQuote("2000", "0.13", 60))
 	first := createAlertForTest(t, `{"from_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"1","conditions":{"min_amount_out":"1900"}}`)
 	second := createAlertForTest(t, `{"from_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"1","conditions":{"min_amount_out":"2050"}}`)
 	updated, checked := checkAlertsByIDs(httptest.NewRequest(http.MethodGet, "/", nil).Context(), []string{first.ID, second.ID})

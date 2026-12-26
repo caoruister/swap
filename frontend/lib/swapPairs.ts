@@ -220,8 +220,8 @@ export const SWAP_PAIRS: ReadonlyArray<SwapPair> = [
       "Gas costs on Ethereum vary with network demand; the quote shows the estimated gas in USD.",
     ],
     routeNotes: [
-      "Same-chain EVM quotes fan out across the configured DEX aggregators and sort by executable output.",
-      "Mock or non-executable quotes are flagged and excluded from the best-quote selection.",
+      "Same-chain EVM quotes compare configured DEX aggregators with wallet-executable LI.FI same-chain routes and rank executable routes first.",
+      "Indicative quotes (including legacy DEX aggregator estimates that cannot be built in the wallet flow) are flagged and excluded from the best-quote selection.",
     ],
     related: ["usdc-to-eth", "eth-to-sol", "eth-to-btc"],
   },

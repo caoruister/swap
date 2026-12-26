@@ -135,6 +135,7 @@ func TestQuotesV2HandlerValidation(t *testing.T) {
 
 func TestQuotesV2HandlerSameChainNormalizesAndSorts(t *testing.T) {
 	var captured SwapRateRequest
+	withSameChainLifiStub(t, staticSameChainLifiQuote("195", "", 45))
 	withStubProvider(t, &apiStubProvider{
 		gotReq: &captured,
 		quotes: []Quote{
@@ -195,34 +196,44 @@ func TestQuotesV2HandlerSameChainNormalizesAndSorts(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if len(resp.Quotes) != 3 {
-		t.Fatalf("quotes len=%d want 3", len(resp.Quotes))
+	if len(resp.Quotes) != 4 {
+		t.Fatalf("quotes len=%d want 4", len(resp.Quotes))
 	}
-	if resp.Quotes[0].Provider != "0x" || resp.Quotes[1].Provider != "paraswap" || resp.Quotes[2].Provider != "MockHTTP" {
-		t.Fatalf("quote order = %s, %s, %s", resp.Quotes[0].Provider, resp.Quotes[1].Provider, resp.Quotes[2].Provider)
+	if resp.Quotes[0].Provider != "lifi" || resp.Quotes[1].Provider != "0x" || resp.Quotes[2].Provider != "paraswap" || resp.Quotes[3].Provider != "MockHTTP" {
+		t.Fatalf("quote order = %s, %s, %s, %s", resp.Quotes[0].Provider, resp.Quotes[1].Provider, resp.Quotes[2].Provider, resp.Quotes[3].Provider)
 	}
 	best := resp.Quotes[0]
-	if !best.Executable || best.AmountIn != "0.1" || best.AmountOut != "200" || best.AmountOutBaseUnits != "200000000" {
+	if !best.Executable || best.ExecutionMode != models.ExecutionModeWallet || best.AmountOut != "195" {
 		t.Fatalf("best quote = %+v", best)
-	}
-	if best.ETA != 60 {
-		t.Fatalf("best ETA=%d want 60", best.ETA)
-	}
-	if best.FromToken.Symbol != "ETH" || best.ToToken.Decimals != 6 {
-		t.Fatalf("token refs = %+v / %+v", best.FromToken, best.ToToken)
 	}
 	if resp.BestQuoteID != best.ID {
 		t.Fatalf("BestQuoteID=%q want %q", resp.BestQuoteID, best.ID)
 	}
-	mock := resp.Quotes[2]
+	legacy := resp.Quotes[1]
+	if legacy.Executable || legacy.ExecutionMode != models.ExecutionModeIndicative {
+		t.Fatalf("legacy same-chain quote should be indicative: %+v", legacy)
+	}
+	if legacy.AmountIn != "0.1" || legacy.AmountOut != "200" || legacy.AmountOutBaseUnits != "200000000" {
+		t.Fatalf("legacy quote normalization = %+v", legacy)
+	}
+	if legacy.ETA != 60 {
+		t.Fatalf("legacy ETA=%d want 60", legacy.ETA)
+	}
+	if legacy.FromToken.Symbol != "ETH" || legacy.ToToken.Decimals != 6 {
+		t.Fatalf("token refs = %+v / %+v", legacy.FromToken, legacy.ToToken)
+	}
+	mock := resp.Quotes[3]
 	if mock.Executable || mock.ProviderType != "mock" || mock.AmountOut != "50000" {
 		t.Fatalf("mock quote should be non-executable normalized: %+v", mock)
 	}
 	if len(mock.Warnings) == 0 || mock.Risk.Level != "high" {
 		t.Fatalf("mock quote should carry risk/warning: %+v", mock)
 	}
-	if len(resp.Warnings) == 0 {
-		t.Fatal("expected response warnings to be propagated")
+	joined := strings.Join(resp.Warnings, " | ")
+	for _, want := range []string{"usd prices: using cached market data", "0x: indicative quote only", "paraswap: indicative quote only"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("warnings = %q want %q", joined, want)
+		}
 	}
 }
 

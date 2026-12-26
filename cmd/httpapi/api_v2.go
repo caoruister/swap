@@ -202,29 +202,8 @@ func handleSameChainQuotes(ctx context.Context, w http.ResponseWriter, req model
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
-	if err := legacySupportsToken(chain, fromToken); err != nil {
-		resp.Warnings = append(resp.Warnings, err.Error())
-		writeJSON(w, http.StatusOK, resp)
-		return
-	}
-	if err := legacySupportsToken(chain, toToken); err != nil {
-		resp.Warnings = append(resp.Warnings, err.Error())
-		writeJSON(w, http.StatusOK, resp)
-		return
-	}
 
-	legacyReq := SwapRateRequest{
-		AmountFrom:  req.Amount,
-		TickerFrom:  legacyTickerForToken(fromToken),
-		NetworkFrom: chain.LegacyNetworkName(),
-		TickerTo:    legacyTickerForToken(toToken),
-		NetworkTo:   chain.LegacyNetworkName(),
-		ChainID:     chain.EVMChainID,
-		Taker:       req.Taker,
-		Payment:     req.Payment,
-	}
-
-	legacyQuotes, warnings, err := quoteProvider.GetQuotes(ctx, legacyReq)
+	quotes, warnings, err := sameChainEVMQuotes(ctx, req, chain, fromToken, toToken, resp.RequestID)
 	if err != nil {
 		if isCancellationErr(err) || isCancellationErr(ctx.Err()) {
 			return
@@ -235,21 +214,20 @@ func handleSameChainQuotes(ctx context.Context, w http.ResponseWriter, req model
 		})
 		return
 	}
-
-	now := time.Now()
-	converted := make([]models.Quote, 0, len(legacyQuotes))
-	for i, lq := range legacyQuotes {
-		model := legacyQuoteToModel(lq, req, chain, chain, fromToken, toToken, resp.RequestID, i, now)
-		model.Risk = risk.EvaluateQuote(model, req)
-		converted = append(converted, model)
-	}
-	converted, blockedWarnings := filterBlockedQuotes(converted)
+	quotes, blockedWarnings := filterBlockedQuotes(quotes)
 	warnings = append(warnings, blockedWarnings...)
-	converted = applyRoutingStrategy(converted, req, &resp)
-	resp.Quotes = converted
+	warnings = append(warnings, classifyQuoteExecution(quotes, chain, chain)...)
+	for i := range quotes {
+		quotes[i].Risk = risk.EvaluateQuote(quotes[i], req)
+	}
+	quotes = applyRoutingStrategy(quotes, req, &resp)
+	resp.Quotes = quotes
+	if resp.Quotes == nil {
+		resp.Quotes = []models.Quote{}
+	}
 	quoteCacheStore.Store(resp.Quotes)
 	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
-	resp.BestQuoteID = bestExecutableQuoteID(converted)
+	resp.BestQuoteID = bestExecutableQuoteID(resp.Quotes)
 	recordQuoteSnapshot(req, &resp)
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -275,6 +253,7 @@ func handleSolanaSameChainQuotes(ctx context.Context, w http.ResponseWriter, req
 	}
 	quotes, blockedWarnings := filterBlockedQuotes(quotes)
 	warnings = append(warnings, blockedWarnings...)
+	warnings = append(warnings, classifyQuoteExecution(quotes, chain, chain)...)
 	for i := range quotes {
 		quotes[i].Risk = risk.EvaluateQuote(quotes[i], req)
 	}
@@ -320,6 +299,7 @@ func handleCrossChainQuotes(ctx context.Context, w http.ResponseWriter, req mode
 	}
 	quotes, blockedWarnings := filterBlockedQuotes(quotes)
 	warnings = append(warnings, blockedWarnings...)
+	warnings = append(warnings, classifyQuoteExecution(quotes, fromChain, toChain)...)
 	for i := range quotes {
 		quotes[i].Risk = risk.EvaluateQuote(quotes[i], req)
 	}

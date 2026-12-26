@@ -31,30 +31,31 @@ type ResolvedRequest struct {
 
 // Quote is a normalized direct-transfer quote from one provider.
 type Quote struct {
-	Provider     string                `json:"provider"`
-	ProviderType string                `json:"provider_type"`
-	QuoteID      string                `json:"quote_id,omitempty"`
-	Executable   bool                  `json:"executable"`
-	Fixed        bool                  `json:"fixed,omitempty"`
-	FromChainID  string                `json:"from_chain_id"`
-	ToChainID    string                `json:"to_chain_id"`
-	FromToken    models.TokenRef       `json:"from_token"`
-	ToToken      models.TokenRef       `json:"to_token"`
-	AmountIn     string                `json:"amount_in"`
-	AmountOut    string                `json:"amount_out"`
-	AmountOutUSD string                `json:"amount_out_usd,omitempty"`
-	Rate         string                `json:"rate,omitempty"`
-	MinAmount    string                `json:"min_amount,omitempty"`
-	MaxAmount    string                `json:"max_amount,omitempty"`
-	ETA          int                   `json:"eta_seconds,omitempty"`
-	ExpiresAt    *time.Time            `json:"expires_at,omitempty"`
-	KycRating    string                `json:"kyc_rating,omitempty"`
-	KycRequired  *bool                 `json:"kyc_required,omitempty"`
-	Custodial    bool                  `json:"custodial"`
-	RefundPolicy string                `json:"refund_policy,omitempty"`
-	TermsURL     string                `json:"terms_url,omitempty"`
-	Risk         models.RiskAssessment `json:"risk"`
-	Warnings     []string              `json:"warnings,omitempty"`
+	Provider      string                `json:"provider"`
+	ProviderType  string                `json:"provider_type"`
+	QuoteID       string                `json:"quote_id,omitempty"`
+	Executable    bool                  `json:"executable"`
+	ExecutionMode string                `json:"execution_mode,omitempty"`
+	Fixed         bool                  `json:"fixed,omitempty"`
+	FromChainID   string                `json:"from_chain_id"`
+	ToChainID     string                `json:"to_chain_id"`
+	FromToken     models.TokenRef       `json:"from_token"`
+	ToToken       models.TokenRef       `json:"to_token"`
+	AmountIn      string                `json:"amount_in"`
+	AmountOut     string                `json:"amount_out"`
+	AmountOutUSD  string                `json:"amount_out_usd,omitempty"`
+	Rate          string                `json:"rate,omitempty"`
+	MinAmount     string                `json:"min_amount,omitempty"`
+	MaxAmount     string                `json:"max_amount,omitempty"`
+	ETA           int                   `json:"eta_seconds,omitempty"`
+	ExpiresAt     *time.Time            `json:"expires_at,omitempty"`
+	KycRating     string                `json:"kyc_rating,omitempty"`
+	KycRequired   *bool                 `json:"kyc_required,omitempty"`
+	Custodial     bool                  `json:"custodial"`
+	RefundPolicy  string                `json:"refund_policy,omitempty"`
+	TermsURL      string                `json:"terms_url,omitempty"`
+	Risk          models.RiskAssessment `json:"risk"`
+	Warnings      []string              `json:"warnings,omitempty"`
 }
 
 var (
@@ -217,29 +218,33 @@ func normalizeQuote(providerName string, req ResolvedRequest, raw ProviderQuote)
 	}
 
 	quote := Quote{
-		Provider:     strings.ToLower(strings.TrimSpace(providerName)),
-		ProviderType: providerTypeDirect,
-		QuoteID:      strings.TrimSpace(raw.QuoteID),
-		Executable:   !raw.QuoteOnly,
-		Fixed:        raw.Fixed,
-		FromChainID:  req.FromChain.ID,
-		ToChainID:    req.ToChain.ID,
-		FromToken:    tokenRef(req.FromToken),
-		ToToken:      tokenRef(req.ToToken),
-		AmountIn:     normalizedIn,
-		AmountOut:    normalizedOut,
-		AmountOutUSD: normalizeOptionalDecimal(raw.AmountOutUSD),
-		MinAmount:    normalizeOptionalDecimal(raw.MinAmount),
-		MaxAmount:    normalizeOptionalDecimal(raw.MaxAmount),
-		ETA:          raw.ETA,
-		ExpiresAt:    raw.ExpiresAt,
-		KycRating:    strings.TrimSpace(raw.KycRating),
-		KycRequired:  raw.KycRequired,
-		Custodial:    true,
-		RefundPolicy: strings.TrimSpace(raw.RefundPolicy),
-		TermsURL:     strings.TrimSpace(raw.TermsURL),
-		Risk:         quoteRisk(raw),
-		Warnings:     append([]string(nil), raw.Warnings...),
+		Provider:      strings.ToLower(strings.TrimSpace(providerName)),
+		ProviderType:  providerTypeDirect,
+		QuoteID:       strings.TrimSpace(raw.QuoteID),
+		Executable:    !raw.QuoteOnly,
+		ExecutionMode: models.ExecutionModeDirect,
+		Fixed:         raw.Fixed,
+		FromChainID:   req.FromChain.ID,
+		ToChainID:     req.ToChain.ID,
+		FromToken:     tokenRef(req.FromToken),
+		ToToken:       tokenRef(req.ToToken),
+		AmountIn:      normalizedIn,
+		AmountOut:     normalizedOut,
+		AmountOutUSD:  normalizeOptionalDecimal(raw.AmountOutUSD),
+		MinAmount:     normalizeOptionalDecimal(raw.MinAmount),
+		MaxAmount:     normalizeOptionalDecimal(raw.MaxAmount),
+		ETA:           raw.ETA,
+		ExpiresAt:     raw.ExpiresAt,
+		KycRating:     strings.TrimSpace(raw.KycRating),
+		KycRequired:   raw.KycRequired,
+		Custodial:     true,
+		RefundPolicy:  strings.TrimSpace(raw.RefundPolicy),
+		TermsURL:      strings.TrimSpace(raw.TermsURL),
+		Risk:          quoteRisk(raw),
+		Warnings:      append([]string(nil), raw.Warnings...),
+	}
+	if raw.QuoteOnly {
+		quote.ExecutionMode = models.ExecutionModeIndicative
 	}
 	quote.Rate = normalizeOptionalDecimal(raw.Rate)
 	if quote.Rate == "" {

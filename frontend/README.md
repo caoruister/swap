@@ -359,7 +359,8 @@ Phantom Solana wallets or optional WalletConnect v2 wallets for EVM and Solana,
 switches to the source network, sends an approval transaction when required,
 sends the swap transaction for executable cross-chain quotes (LI.FI, Rango,
 Bungee, Relay, including Bungee Solana `svm_instructions` compiled into v0
-transactions client-side) and Jupiter Solana swaps, surfaces wallet rejections
+transactions client-side), LI.FI same-chain EVM routes and Jupiter Solana swaps,
+surfaces wallet rejections
 and reverted transactions inline without creating history records, and tracks delivery status in the
 Recent swaps history panel. Active swaps poll `/v1/swap/status` and show
 explorer links, failures and recovery guides when available. If tracking
@@ -371,7 +372,10 @@ multiple executable routes are compared, and shows each route's shortfall
 against the highest executable output (amount and percent) plus its minimum
 received amount when the provider supplies one. Selected quotes show a live
 expiry countdown; execution is disabled once a quote expires until
-the user refreshes quotes. Build risk flags from the backend are shown before
+the user refreshes quotes. Quotes with `execution_mode: "indicative"` show an
+`Indicative` badge and `Reference only` state instead of an execution button, and
+the direct-transfer panel is recommended whenever no wallet-executable route is
+available. Build risk flags from the backend are shown before
 execution, and Next.js sets security headers
 with `X-Powered-By` disabled and a `Content-Security-Policy` (see
 `next.config.ts`): `default-src 'self'`, `frame-ancestors 'none'` on main
@@ -381,5 +385,5 @@ pages, `frame-src 'none'`, `object-src 'none'`, `base-uri 'self'`,
 browser wallet RPC endpoints (`lib/wallet.ts`, `NEXT_PUBLIC_SOLANA_RPC_URL`) and
 WalletConnect relay/services. `/embed` serves the same policy with
 `frame-ancestors` from `EMBED_FRAME_ANCESTORS`. EVM and Solana source signing are supported;
-Bitcoin signing is planned for a later milestone. Mock quotes are marked
-non-executable and never selected as the best route.
+Bitcoin signing is planned for a later milestone. Mock and indicative quotes
+are non-executable and never selected as the best route.

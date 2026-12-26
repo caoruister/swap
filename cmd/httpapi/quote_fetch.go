@@ -30,35 +30,12 @@ func fetchQuotesForRequest(ctx context.Context, req models.QuoteRequest, fromCha
 				appMetrics.ObserveProvider("jupiter", "quote", time.Since(start), err)
 			}
 		case chains.FamilyEVM:
-			if quoteProvider == nil {
-				return nil, nil, fmt.Errorf("no same-chain quote provider configured")
+			evmQuotes, evmWarnings, evmErr := sameChainEVMQuotes(ctx, req, fromChain, fromToken, toToken, "QUOTE")
+			warnings = evmWarnings
+			if evmErr != nil {
+				return nil, warnings, evmErr
 			}
-			if err := legacySupportsToken(fromChain, fromToken); err != nil {
-				return nil, nil, err
-			}
-			if err := legacySupportsToken(fromChain, toToken); err != nil {
-				return nil, nil, err
-			}
-			legacyReq := SwapRateRequest{
-				AmountFrom:  req.Amount,
-				TickerFrom:  legacyTickerForToken(fromToken),
-				NetworkFrom: fromChain.LegacyNetworkName(),
-				TickerTo:    legacyTickerForToken(toToken),
-				NetworkTo:   fromChain.LegacyNetworkName(),
-				ChainID:     fromChain.EVMChainID,
-			}
-			legacyQuotes, legacyWarnings, legacyErr := quoteProvider.GetQuotes(ctx, legacyReq)
-			warnings = legacyWarnings
-			if legacyErr != nil {
-				return nil, warnings, legacyErr
-			}
-			now := time.Now()
-			converted := make([]models.Quote, 0, len(legacyQuotes))
-			for i, lq := range legacyQuotes {
-				model := legacyQuoteToModel(lq, req, fromChain, fromChain, fromToken, toToken, "QUOTE", i, now)
-				converted = append(converted, model)
-			}
-			quotes = converted
+			quotes = evmQuotes
 		default:
 			return nil, nil, fmt.Errorf("no same-chain quote provider configured for %s", fromChain.Name)
 		}
@@ -74,10 +51,11 @@ func fetchQuotesForRequest(ctx context.Context, req models.QuoteRequest, fromCha
 		quotes = crossQuotes
 	}
 
+	quotes, blockedWarnings := filterBlockedQuotes(quotes)
+	warnings = append(warnings, blockedWarnings...)
+	warnings = append(warnings, classifyQuoteExecution(quotes, fromChain, toChain)...)
 	for i := range quotes {
 		quotes[i].Risk = risk.EvaluateQuote(quotes[i], req)
 	}
-	quotes, blockedWarnings := filterBlockedQuotes(quotes)
-	warnings = append(warnings, blockedWarnings...)
 	return quotes, uniqueStrings(warnings), nil
 }

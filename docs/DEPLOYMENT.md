@@ -188,6 +188,62 @@ Overrides: `CADDYFILE`, `SITE_BLOCK_FILE`, `CADDY_CONTAINER`, `CADDY_IMAGE`,
 `SWAPMESH_DOMAIN`, `LOCAL_HTTPS_URL`, `LOCAL_HTTPS_IP`, `BACKUP_KEEP`. If the
 edge config is intentionally managed elsewhere, disable the timer.
 
+### Edge isolation (dedicated SwapMesh edge)
+
+The self-heal timer above is an emergency stopgap, not an isolation boundary:
+SwapMesh still shares the `crossflow-caddy` container and its Caddyfile with
+CrossFlowSwap, so a CrossFlowSwap release can drop `swapmesh.best` again. Run a
+dedicated edge container so SwapMesh owns its config, TLS data and lifecycle:
+
+1. Pick dedicated host ports in `.env.production` (defaults:
+   `SWAPMESH_HTTP_PORT=8080`, `SWAPMESH_HTTPS_PORT=8443`).
+2. Start the isolated edge container with the Compose profile:
+
+   ```bash
+   docker compose --env-file .env.production -f docker-compose.prod.yml \
+     --profile isolated-edge up -d caddy-edge
+   ```
+
+   It mounts `deploy/caddy/swapmesh.isolated.caddy` (a read-only file owned by
+   this repository) and keeps its certificates in the `caddy-edge-data` volume,
+   proxying `api:8081` and `frontend:3000` on the Compose network.
+3. In Cloudflare, add an origin rule for `swapmesh.best` (and `www` if used)
+   that rewrites the destination port to `SWAPMESH_HTTPS_PORT` (8443 by
+   default), and make sure TLS validates against the origin:
+   - Either allow the ACME HTTP-01 challenge path through the proxy so Caddy can
+     issue a certificate (add a global `email` block to the Caddyfile if you
+     want ACME account emails), or mount a Cloudflare Origin certificate and add
+     a `tls <cert> <key>` line to `deploy/caddy/swapmesh.isolated.caddy`.
+4. Verify the origin directly, then publicly, and confirm the shared Caddyfile
+   is no longer involved:
+
+   ```bash
+   curl -fsS --resolve swapmesh.best:8443:127.0.0.1 https://swapmesh.best:8443/api/healthz
+   curl -fsS https://swapmesh.best/api/v1/config
+   docker logs --tail=20 swapmesh-caddy
+   ```
+
+5. Once traffic is stable on the isolated edge, remove the transitional
+   dependency on the shared Caddy:
+
+   ```bash
+   sudo systemctl disable --now swapmesh-edge-repair.timer
+   sudo rm /etc/systemd/system/swapmesh-edge-repair.service /etc/systemd/system/swapmesh-edge-repair.timer
+   sudo systemctl daemon-reload
+   ```
+
+   Future SwapMesh releases only rebuild `api`/`frontend`; `caddy-edge` picks up
+   the new containers without touching `/etc/crossflow/caddy/Caddyfile`. Keep
+   `scripts/edge-config-repair.sh` in the repository only for rollback to the
+   shared edge; it is not needed on an isolated host.
+
+If both projects must keep sharing the host's port 443, restrict who writes the
+Caddyfile instead: run the edge container as a separate systemd/Docker unit per
+project behind an SNI-aware front proxy, or make `/etc/crossflow/caddy/Caddyfile`
+read-only to the CrossFlowSwap release process and manage site blocks through
+`import /etc/caddy/sites/*.caddy` files owned by each project. Either way,
+SwapMesh releases must never write to a path owned by another project.
+
 Restore an archive after stopping the API:
 
 ```bash
@@ -222,6 +278,7 @@ The JSON tracking file is additive; back it up before rollbacks that change trac
 - Scrape `http://api:8081/metrics` from inside the Docker network (or a private monitoring network).
 - Suggested alerts: API 5xx rate, `swap_rate_limited_requests_total` spikes, API container restarts, Caddy TLS certificate errors, disk usage of `swap-tracking`, and a missing `swapmesh.best` site block in the shared `/etc/crossflow/caddy/Caddyfile` (Cloudflare 525).
 - `GET /api/v1/healthz/providers` (or `/v1/healthz/providers`) checks legacy quote providers; `GET /api/v1/providers/health` exposes configured cross-chain and same-chain provider operation statistics without external probes. Alert on rising `swap_provider_requests_total{outcome="error"}` and provider latency in `/metrics`.
+- `GET /api/v1/admin/funnel?window=7d` (with `X-Admin-Token`) reports quote → route selected/order created → signed/deposit seen → settled conversion plus direct-order outcomes (unpaid, expired unpaid, paid in progress, completed, failed, refunded) so abandoned or unpaid orders are distinguishable from completed swaps. Funnel events are stored in `/var/lib/swap/funnel.jsonl` on the `swap-tracking` volume (`SWAP_FUNNEL_MAX`, `SWAP_FUNNEL_TTL_HOURS`).
 
 #### Uptime health check and alert delivery
 
