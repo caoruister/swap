@@ -298,8 +298,9 @@ Endpoints:
   `kyc_required`, `custodial`, `refund_policy`, `terms_url`, `risk` and
   `warnings`. Direct providers do not report USD values, so `amount_out_usd`
   is estimated from the most recent recorded quote snapshot for the same pair
-  (provider USD amount divided by its output amount) and omitted when no
-  recorded price exists.
+  (provider USD amount divided by its output amount), falling back to the
+  same output token on other recorded pairs, and is omitted when no recorded
+  price exists.
 - `POST /v1/direct/orders` — same fields as `/v1/direct/quotes` plus required
   `recipient` and optional `provider` (defaults to the best direct quote). The
   backend re-quotes, validates the amount against provider `min_amount`/

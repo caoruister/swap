@@ -54,6 +54,32 @@ func TestEstimateAmountOutUSDUsesRecordedPairPrice(t *testing.T) {
 	}
 }
 
+func TestEstimateAmountOutUSDFallsBackToOutputTokenPrice(t *testing.T) {
+	store := withQuoteHistoryStore(t)
+	now := time.Now().UTC()
+
+	// Only a different pair carrying the same output token has a recorded price.
+	snapshot := quotehistory.Snapshot{
+		RecordedAt:  now.Add(-time.Minute),
+		Source:      quotehistory.SourceWallet,
+		FromChainID: "eip155:1",
+		ToChainID:   "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+		FromToken:   models.TokenRef{Symbol: "SOL", Decimals: 9},
+		ToToken:     models.TokenRef{Symbol: "USDC", Decimals: 6},
+		AmountIn:    "10",
+		Quotes:      []quotehistory.Observation{{Provider: "lifi", Executable: true, AmountOut: "2000", AmountOutUSD: "2000"}},
+	}
+	if err := store.Record(snapshot); err != nil {
+		t.Fatalf("record snapshot: %v", err)
+	}
+
+	// USDC on Solana only ever traded against SOL in the history above: the
+	// direct USDC(ETH) -> USDC(Solana) order still gets a dollar value.
+	if got := estimateAmountOutUSD("eip155:1", "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", "USDC", "USDC", "1000"); got != "1000.00" {
+		t.Fatalf("estimate via output token price = %q, want 1000.00", got)
+	}
+}
+
 func TestRevenueValuatesDirectOrdersWithoutProviderUSD(t *testing.T) {
 	orders := withDirectOrderStore(t)
 	quotes := withQuoteHistoryStore(t)
