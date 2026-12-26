@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useT } from "@/components/LocaleProvider";
 import { formatAmount, providerLabel } from "@/lib/format";
 import type { QuoteTrendPoint } from "@/types/api";
 
@@ -26,6 +27,7 @@ function formatTime(timestamp: number): string {
 }
 
 export default function RateTrendChart({ points, symbol }: RateTrendChartProps) {
+  const tr = useT();
   const chart = useMemo(() => {
     const rows = points
       .map((point) => {
@@ -108,14 +110,17 @@ export default function RateTrendChart({ points, symbol }: RateTrendChartProps) 
   if (!chart) {
     return (
       <p className="mt-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-4 text-center text-xs text-slate-500">
-        No trend points recorded for this route yet.
+        {tr("rc.empty")}
       </p>
     );
   }
 
   const latest = chart.rows[chart.rows.length - 1];
   const bestProvider = latest.point.best_provider;
-  const summary = `Highest ${formatAmount(String(chart.maxValue), 6)} ${symbol}, lowest ${formatAmount(String(chart.minValue), 6)} ${symbol}`;
+  const summary = tr("rc.summary", {
+    high: `${formatAmount(String(chart.maxValue), 6)} ${symbol}`,
+    low: `${formatAmount(String(chart.minValue), 6)} ${symbol}`,
+  });
 
   return (
     <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
@@ -123,38 +128,37 @@ export default function RateTrendChart({ points, symbol }: RateTrendChartProps) 
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden="true" className="h-1.5 w-3 rounded bg-emerald-400" />
-            Highest
+            {tr("rc.highest")}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden="true" className="h-1.5 w-3 rounded bg-sky-400" />
-            Average
+            {tr("rc.average")}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden="true" className="h-1.5 w-3 rounded bg-amber-400" />
-            Lowest
+            {tr("rc.lowest")}
           </span>
         </div>
         {bestProvider ? (
           <span className="text-slate-400">
-            Best: {providerLabel(bestProvider)}
+            {tr("rc.best", { provider: providerLabel(bestProvider) })}
           </span>
         ) : null}
       </div>
 
       {chart.rows.length < 2 ? (
         <p className="mt-3 text-xs text-slate-500">
-          Collecting history — 1 snapshot recorded. The trend chart appears after the next
-          snapshot is recorded.
+          {tr("rc.collecting")}
         </p>
       ) : (
         <svg
           role="img"
-          aria-label={`${symbol} swap quote output trend chart`}
+          aria-label={tr("rc.aria", { symbol })}
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           className="mt-2 h-36 w-full"
           preserveAspectRatio="none"
         >
-          <title>{`${symbol} quote output trend. ${summary}.`}</title>
+          <title>{tr("rc.title", { symbol, summary })}</title>
           {chart.areaPoints ? (
             <polygon points={chart.areaPoints} className="fill-emerald-400/10" />
           ) : null}
@@ -191,7 +195,12 @@ export default function RateTrendChart({ points, symbol }: RateTrendChartProps) 
                 r={2.2}
                 className="fill-emerald-300"
               >
-                <title>{`${formatTime(row.time)} · highest ${formatAmount(row.point.highest_amount_out, 6)} ${symbol}`}</title>
+                <title>
+                  {tr("rc.point", {
+                    time: formatTime(row.time),
+                    amount: `${formatAmount(row.point.highest_amount_out, 6)} ${symbol}`,
+                  })}
+                </title>
               </circle>
             ),
           )}
@@ -216,9 +225,12 @@ export default function RateTrendChart({ points, symbol }: RateTrendChartProps) 
         </svg>
       )}
       <p className="mt-2 text-[10px] text-slate-600">
-        {chart.rows.length} {chart.rows.length === 1 ? "bucket" : "buckets"} ·{" "}
-        {chart.rows.reduce((sum, row) => sum + row.point.samples, 0)} recorded snapshots ·
-        highest/lowest executable output across providers
+        {tr("rc.footer", {
+          buckets: tr(chart.rows.length === 1 ? "rc.buckets.one" : "rc.buckets.other", {
+            count: chart.rows.length,
+          }),
+          snapshots: chart.rows.reduce((sum, row) => sum + row.point.samples, 0),
+        })}
       </p>
     </div>
   );

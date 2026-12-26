@@ -309,10 +309,32 @@ test("English provider pages keep English copy", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "LI.FI FAQ" })).toBeVisible();
 });
 
+test("Chinese rates page localizes the rates board and trend chart", async ({ page, request }) => {
+  const response = await page.goto("/zh/rates");
+  expect(response?.status()).toBe(200);
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+  await expect(page.getByRole("heading", { name: "兑换报价走势" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "已记录的报价如何统计" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "时间范围 全部" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Switch to English" }).first(),
+  ).toHaveAttribute("href", "/rates");
+
+  const sitemap = await request.get("/sitemap.xml");
+  expect(await sitemap.text()).toContain("/zh/rates");
+});
+
+test("English rates page keeps English copy", async ({ page }) => {
+  await page.goto("/rates");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { name: "Crypto swap rates" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Time range All" })).toBeVisible();
+});
+
 test("untranslated English pages fall back to the Chinese home in the switcher", async ({
   page,
 }) => {
-  await page.goto("/rates");
+  await page.goto("/compare");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(
     page.getByRole("link", { name: "Switch to Chinese" }).first(),

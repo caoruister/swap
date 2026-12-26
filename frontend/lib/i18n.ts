@@ -30,6 +30,7 @@ const TRANSLATED_PATHS = new Set<string>([
   "/bridge",
   "/coins",
   "/benchmark",
+  "/rates",
 ]);
 // Sections whose detail routes are translated as a whole (e.g. /swap/btc-to-usdt).
 const TRANSLATED_SECTIONS: ReadonlyArray<string> = [
@@ -942,6 +943,69 @@ const en = {
   "pp.col.avgEta": "Avg ETA",
   "pp.showing": "Showing the top 8 of {total} recorded routes.",
 
+  // Rate history page
+  "rt.metaTitle": "Crypto Swap Rates",
+  "rt.metaDescription":
+    "Review recorded crypto swap rates, trend charts, provider spreads and best routes across Bitcoin, Ethereum, Tron, Solana, Base, Litecoin and TON.",
+  "rt.ogDescription":
+    "Recorded crypto swap rates, provider spreads and best routes across major chains.",
+  "rt.crumb": "Rates",
+  "rt.badge": "Quote history",
+  "rt.h1": "Crypto swap rates",
+  "rt.intro":
+    "{brand} records sanitized multi-provider quote snapshots and aggregates them by route. Use this page to review provider win rates, average output, average spread and arrival times over time, with highest/average/lowest trend charts and a 1h, 24h, 7d or all-history window.",
+  "rt.how.title": "How recorded rates work",
+  "rt.how.p1":
+    "Every successful multi-provider quote response is stored as a sanitized snapshot (chain/token references, amounts, fees, ETA, risk flags and provider names). Wallet addresses and raw provider payloads are never stored.",
+  "rt.how.p2":
+    "Statistics only include executable quotes; non-executable demo quotes never count as wins. A snapshot contributes to the sample count when it has at least one executable quote.",
+  "rt.how.p3.prefix": "This page reads recorded statistics without making live provider calls. For a current quote on a specific pair, open its ",
+  "rt.how.p3.swap": "swap route page",
+  "rt.how.p3.mid": " or use the ",
+  "rt.how.p3.widget": "main swap widget",
+  "rt.how.p3.suffix": ".",
+  "rt.footer":
+    "Recorded rates are historical snapshots and are not real-time market quotes or financial advice.",
+  "rb.routesLine": "{count} tracked routes · {range} {scope}",
+  "rb.scope.history": "history",
+  "rb.scope.window": "window",
+  "rb.range.aria": "Time range",
+  "rb.rangeOption.aria": "Time range {label}",
+  "rb.range.all": "All",
+  "rb.loading": "Loading quote rates",
+  "rb.error": "Unable to load recorded quote statistics.",
+  "rb.compareLive": "Compare live",
+  "rb.directSwap": "Direct swap",
+  "rb.tile.samples": "Samples",
+  "rb.tile.bestProvider": "Best provider",
+  "rb.tile.avgBest": "Avg best output",
+  "rb.tile.avgSpread": "Avg spread",
+  "rb.col.provider": "Provider",
+  "rb.col.wins": "Wins",
+  "rb.col.winRate": "Win rate",
+  "rb.col.avgOutput": "Avg output",
+  "rb.col.avgEta": "Avg ETA",
+  "rb.empty.prefix":
+    "No recorded quote history for this route yet. Compare live routes on the ",
+  "rb.empty.link": "{from} to {to} page",
+  "rb.empty.suffix":
+    "; recorded snapshots will appear here over time.",
+  "rc.highest": "Highest",
+  "rc.average": "Average",
+  "rc.lowest": "Lowest",
+  "rc.best": "Best: {provider}",
+  "rc.collecting":
+    "Collecting history — 1 snapshot recorded. The trend chart appears after the next snapshot is recorded.",
+  "rc.aria": "{symbol} swap quote output trend chart",
+  "rc.title": "{symbol} quote output trend. {summary}.",
+  "rc.summary": "Highest {high}, lowest {low}",
+  "rc.point": "{time} · highest {amount}",
+  "rc.empty": "No trend points recorded for this route yet.",
+  "rc.buckets.one": "{count} bucket",
+  "rc.buckets.other": "{count} buckets",
+  "rc.footer":
+    "{buckets} · {snapshots} recorded snapshots · highest/lowest executable output across providers",
+
   // Shared chips
   "coins.browse": "Browse by coin",
 
@@ -1845,6 +1909,62 @@ const zh: Record<MessageKey, string> = {
   "pp.col.avgOutput": "平均输出",
   "pp.col.avgEta": "平均耗时",
   "pp.showing": "仅显示已记录的 {total} 条路线中的前 8 条。",
+
+  "rt.metaTitle": "兑换报价走势",
+  "rt.metaDescription":
+    "查看 Bitcoin、Ethereum、Tron、Solana、Base、Litecoin 与 TON 之间已记录的兑换报价、趋势图、服务商价差与最优路线。",
+  "rt.ogDescription": "主要链上已记录的兑换报价、服务商价差与最优路线。",
+  "rt.crumb": "报价走势",
+  "rt.badge": "报价历史",
+  "rt.h1": "兑换报价走势",
+  "rt.intro":
+    "{brand} 会记录脱敏后的多服务商报价快照，并按路线聚合。你可以在本页查看各服务商的胜率、平均输出、平均价差与到账耗时，配合最高/平均/最低趋势图，并切换 1 小时、24 小时、7 天或全部历史窗口。",
+  "rt.how.title": "已记录的报价如何统计",
+  "rt.how.p1":
+    "每次成功的多服务商报价响应都会保存为脱敏快照（链与代币标识、金额、费用、耗时、风险标记与服务商名称）。钱包地址与服务商原始返回内容从不保存。",
+  "rt.how.p2":
+    "统计只包含可执行报价；不可执行的演示报价不计入胜出。只有至少包含一条可执行报价的快照才会计入样本数。",
+  "rt.how.p3.prefix": "本页只读取已记录的统计数据，不会调用服务商实时接口。需要某个币对的当前报价，请打开它的",
+  "rt.how.p3.swap": "兑换路线页面",
+  "rt.how.p3.mid": "，或使用",
+  "rt.how.p3.widget": "主兑换面板",
+  "rt.how.p3.suffix": "。",
+  "rt.footer": "已记录的报价属于历史快照，不是实时市场报价，也不构成投资建议。",
+  "rb.routesLine": "{count} 条跟踪路线 · {range} {scope}",
+  "rb.scope.history": "历史",
+  "rb.scope.window": "窗口",
+  "rb.range.aria": "时间范围",
+  "rb.rangeOption.aria": "时间范围 {label}",
+  "rb.range.all": "全部",
+  "rb.loading": "正在加载报价数据",
+  "rb.error": "无法加载已记录的报价统计。",
+  "rb.compareLive": "实时对比",
+  "rb.directSwap": "直接兑换",
+  "rb.tile.samples": "样本数",
+  "rb.tile.bestProvider": "最优服务商",
+  "rb.tile.avgBest": "平均最优输出",
+  "rb.tile.avgSpread": "平均价差",
+  "rb.col.provider": "服务商",
+  "rb.col.wins": "胜出",
+  "rb.col.winRate": "胜率",
+  "rb.col.avgOutput": "平均输出",
+  "rb.col.avgEta": "平均耗时",
+  "rb.empty.prefix": "该路线还没有已记录的报价历史。请到",
+  "rb.empty.link": "{from} 兑换 {to} 页面",
+  "rb.empty.suffix": "对比实时路线；已记录的快照会随时间出现在这里。",
+  "rc.highest": "最高",
+  "rc.average": "平均",
+  "rc.lowest": "最低",
+  "rc.best": "最优：{provider}",
+  "rc.collecting": "正在积累历史 —— 当前只有 1 条快照。记录下一条快照后就会显示趋势图。",
+  "rc.aria": "{symbol} 兑换报价输出趋势图",
+  "rc.title": "{symbol} 报价输出趋势。{summary}。",
+  "rc.summary": "最高 {high}，最低 {low}",
+  "rc.point": "{time} · 最高 {amount}",
+  "rc.empty": "该路线还没有记录的趋势数据。",
+  "rc.buckets.one": "{count} 个时间桶",
+  "rc.buckets.other": "{count} 个时间桶",
+  "rc.footer": "{buckets} · 已记录 {snapshots} 条快照 · 各服务商可执行输出的最高/最低",
 
   "coins.browse": "按币种浏览",
 

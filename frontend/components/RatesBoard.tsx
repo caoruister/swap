@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import { getQuoteStats, getQuoteTrend } from "@/lib/api";
 import { formatAmount, formatEta } from "@/lib/format";
+import { localizedHref, t } from "@/lib/i18n";
 import { SWAP_PAIRS, directSwapPairHref, swapPairHref, type SwapPair } from "@/lib/swapPairs";
 import RateTrendChart from "@/components/RateTrendChart";
 import type { QuoteStatsResponse, QuoteTrendResponse } from "@/types/api";
@@ -21,7 +23,7 @@ const TIME_RANGES = [
   { value: "1h", label: "1h", hours: 1 },
   { value: "24h", label: "24h", hours: 24 },
   { value: "7d", label: "7d", hours: 24 * 7 },
-  { value: "all", label: "All", hours: 0 },
+  { value: "all", label: "all", hours: 0 },
 ] as const;
 
 type TimeRange = (typeof TIME_RANGES)[number]["value"];
@@ -47,6 +49,8 @@ interface PairHistory {
 }
 
 export default function RatesBoard() {
+  const tr = useT();
+  const locale = useLocale();
   const pairs = useMemo(() => trackedPairs(), []);
   const [history, setHistory] = useState<Record<string, PairHistory>>({});
   const [range, setRange] = useState<TimeRange>("24h");
@@ -95,7 +99,7 @@ export default function RatesBoard() {
         }
         setHistory(next);
         setError(
-          failures === pairs.length ? "Unable to load recorded quote statistics." : null,
+          failures === pairs.length ? t(locale, "rb.error") : null,
         );
       })
       .finally(() => {
@@ -104,7 +108,7 @@ export default function RatesBoard() {
     return () => {
       cancelled = true;
     };
-  }, [pairs, range]);
+  }, [pairs, range, locale]);
 
   const handleRangeChange = (next: TimeRange) => {
     if (next === range) return;
@@ -118,12 +122,15 @@ export default function RatesBoard() {
     <div className="mt-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-slate-500">
-          {pairs.length} tracked routes · {activeRange.label}{" "}
-          {range === "all" ? "history" : "window"}
+          {tr("rb.routesLine", {
+            count: pairs.length,
+            range: activeRange.value === "all" ? tr("rb.range.all") : activeRange.label,
+            scope: tr(range === "all" ? "rb.scope.history" : "rb.scope.window"),
+          })}
         </p>
         <div
           role="radiogroup"
-          aria-label="Time range"
+          aria-label={tr("rb.range.aria")}
           className="flex flex-wrap gap-1.5"
         >
           {TIME_RANGES.map((option) => {
@@ -134,7 +141,9 @@ export default function RatesBoard() {
                 type="button"
                 role="radio"
                 aria-checked={active}
-                aria-label={`Time range ${option.label}`}
+                aria-label={tr("rb.rangeOption.aria", {
+                  label: option.value === "all" ? tr("rb.range.all") : option.label,
+                })}
                 onClick={() => handleRangeChange(option.value)}
                 className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] ${
                   active
@@ -142,7 +151,7 @@ export default function RatesBoard() {
                     : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-white"
                 }`}
               >
-                {option.label}
+                {option.value === "all" ? tr("rb.range.all") : option.label}
               </button>
             );
           })}
@@ -150,7 +159,7 @@ export default function RatesBoard() {
       </div>
 
       {loading ? (
-        <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2" aria-label="Loading quote rates">
+        <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2" aria-label={tr("rb.loading")}>
           {[0, 1, 2, 3].map((item) => (
             <div
               key={item}
@@ -184,21 +193,24 @@ export default function RatesBoard() {
                   {pair.fromLabel} → {pair.toLabel}
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  {pair.fromChainName} to {pair.toChainName}
+                  {tr("bm.chainTo", {
+                    from: pair.fromChainName,
+                    to: pair.toChainName,
+                  })}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Link
-                  href={swapPairHref(pair.slug)}
+                  href={localizedHref(locale, swapPairHref(pair.slug))}
                   className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
                 >
-                  Compare live
+                  {tr("rb.compareLive")}
                 </Link>
                 <Link
-                  href={directSwapPairHref(pair)}
+                  href={localizedHref(locale, directSwapPairHref(pair))}
                   className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
                 >
-                  Direct swap
+                  {tr("rb.directSwap")}
                 </Link>
               </div>
             </div>
@@ -207,18 +219,18 @@ export default function RatesBoard() {
               <>
                 <div className="mt-4 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                   <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
-                    <p className="text-[10px] uppercase tracking-wide text-slate-600">Samples</p>
+                    <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("rb.tile.samples")}</p>
                     <p className="mt-0.5 font-medium text-slate-200">{summary.samples}</p>
                   </div>
                   <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
-                    <p className="text-[10px] uppercase tracking-wide text-slate-600">Best provider</p>
+                    <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("rb.tile.bestProvider")}</p>
                     <p className="mt-0.5 font-medium text-slate-200">
                       {summary.best_provider || "—"}
                     </p>
                   </div>
                   <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
                     <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                      Avg best output
+                      {tr("rb.tile.avgBest")}
                     </p>
                     <p className="mt-0.5 font-medium text-slate-200">
                       {summary.average_best_amount_out
@@ -227,7 +239,7 @@ export default function RatesBoard() {
                     </p>
                   </div>
                   <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
-                    <p className="text-[10px] uppercase tracking-wide text-slate-600">Avg spread</p>
+                    <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("rb.tile.avgSpread")}</p>
                     <p className="mt-0.5 font-medium text-slate-200">
                       {summary.average_spread_percent
                         ? `${summary.average_spread_percent}%`
@@ -245,11 +257,11 @@ export default function RatesBoard() {
                     <table className="w-full min-w-[24rem] text-left text-xs">
                       <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
                         <tr>
-                          <th className="px-3 py-2 font-medium">Provider</th>
-                          <th className="px-3 py-2 font-medium">Wins</th>
-                          <th className="px-3 py-2 font-medium">Win rate</th>
-                          <th className="px-3 py-2 font-medium">Avg output</th>
-                          <th className="px-3 py-2 font-medium">Avg ETA</th>
+                          <th className="px-3 py-2 font-medium">{tr("rb.col.provider")}</th>
+                          <th className="px-3 py-2 font-medium">{tr("rb.col.wins")}</th>
+                          <th className="px-3 py-2 font-medium">{tr("rb.col.winRate")}</th>
+                          <th className="px-3 py-2 font-medium">{tr("rb.col.avgOutput")}</th>
+                          <th className="px-3 py-2 font-medium">{tr("rb.col.avgEta")}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/[0.05]">
@@ -265,7 +277,7 @@ export default function RatesBoard() {
                             </td>
                             <td className="px-3 py-2 text-slate-400">
                               {provider.average_eta_seconds
-                                ? formatEta(provider.average_eta_seconds)
+                                ? formatEta(provider.average_eta_seconds, locale)
                                 : "—"}
                             </td>
                           </tr>
@@ -277,14 +289,14 @@ export default function RatesBoard() {
               </>
             ) : (
               <p className="mt-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-5 text-center text-xs leading-relaxed text-slate-500">
-                No recorded quote history for this route yet. Compare live routes on the{" "}
+                {tr("rb.empty.prefix")}
                 <Link
-                  href={swapPairHref(pair.slug)}
+                  href={localizedHref(locale, swapPairHref(pair.slug))}
                   className="text-slate-300 underline hover:text-white"
                 >
-                  {pair.fromLabel} to {pair.toLabel} page
+                  {tr("rb.empty.link", { from: pair.fromLabel, to: pair.toLabel })}
                 </Link>
-                ; recorded snapshots will appear here over time.
+                {tr("rb.empty.suffix")}
               </p>
             )}
           </article>

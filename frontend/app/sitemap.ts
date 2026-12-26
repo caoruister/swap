@@ -274,6 +274,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "hourly",
       priority: 0.7,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/rates`,
+          "zh-Hans": `${siteUrl}/zh/rates`,
+        },
+      },
+    },
+    {
+      url: `${siteUrl}/zh/rates`,
+      lastModified,
+      changeFrequency: "hourly",
+      priority: 0.6,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/rates`,
+          "zh-Hans": `${siteUrl}/zh/rates`,
+        },
+      },
     },
     {
       url: `${siteUrl}/developers`,
