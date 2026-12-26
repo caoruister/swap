@@ -275,9 +275,11 @@ Because Cloudflare origin rules pick the origin port per hostname,
 
 6. Switch production traffic in Cloudflare. In the `swapmesh.best` zone, add an
    Origin Rule (Rules → Origin Rules) matching `Hostname equals swapmesh.best`
-   with `Destination Port` = `8443` (`SWAPMESH_HTTPS_PORT`), and keep SSL/TLS
-   encryption mode on **Full (strict)** — the origin presents a Cloudflare
-   Origin certificate. Then confirm traffic lands on the new container:
+   **or** `Hostname equals www.swapmesh.best` with `Destination Port` = `8443`
+   (`SWAPMESH_HTTPS_PORT`); the isolated edge redirects the `www` host to the
+   apex. Keep SSL/TLS encryption mode on **Full (strict)** — the origin presents
+   a Cloudflare Origin certificate. Then confirm traffic lands on the new
+   container:
 
    ```bash
    curl -fsS https://swapmesh.best/api/v1/config

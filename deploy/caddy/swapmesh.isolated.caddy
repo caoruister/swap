@@ -12,14 +12,18 @@
 # TLS uses the Cloudflare Origin certificate mounted at /etc/caddy/tls (see
 # docs/DEPLOYMENT.md "Edge isolation"). SWAP_HTTP_PORT / SWAP_HTTPS_PORT let the
 # container listen on non-default ports so it can share a host with another
-# Caddy instance that owns 80/443.
+# Caddy instance that owns 80/443. Requests for SWAP_WWW_DOMAIN are redirected
+# to SWAP_DOMAIN (the Origin certificate covers *.swapmesh.best).
 {
 	http_port {$SWAP_HTTP_PORT:80}
 	https_port {$SWAP_HTTPS_PORT:443}
 }
 
-{$SWAP_DOMAIN:swapmesh.best} {
+{$SWAP_DOMAIN:swapmesh.best}, {$SWAP_WWW_DOMAIN:www.swapmesh.best} {
 	tls {$SWAP_TLS_CERT:/etc/caddy/tls/origin.pem} {$SWAP_TLS_KEY:/etc/caddy/tls/origin.key}
+
+	@www host {$SWAP_WWW_DOMAIN:www.swapmesh.best}
+	redir @www https://{$SWAP_DOMAIN:swapmesh.best}{uri} permanent
 
 	encode zstd gzip
 
