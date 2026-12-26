@@ -805,7 +805,7 @@ retention is unaffected.
 | Relay | Cross-chain | Requires `SWAP_RELAY_API_KEY`; tracking needs `provider_request_id` |
 | THORChain | Cross-chain | Opt-in via `SWAP_CROSSCHAIN_PROVIDERS=thorchain`; public THORNode gateway; comparison-only quotes (`executable: false`) until native inbound execution is implemented |
 | Jupiter | Solana same-chain | Enabled by default on the lite API; optional API key, RPC and platform fee |
-| OKX DEX | EVM same-chain | Requires `OKX_API_KEY`, `OKX_SECRET_KEY` and `OKX_PASSPHRASE` (or list `okx` in `SWAP_CROSSCHAIN_PROVIDERS`); wallet-executable quotes/builds for Ethereum, Arbitrum, Base, Optimism, Polygon, BSC and Avalanche; skipped for cross-chain requests |
+| OKX DEX | EVM same-chain | Requires `OKX_API_KEY`, `OKX_SECRET_KEY` and `OKX_PASSPHRASE` (or list `okx` in `SWAP_CROSSCHAIN_PROVIDERS`); wallet-executable quotes/builds for Ethereum, Arbitrum, Base, Optimism, Polygon, BSC and Avalanche; skipped for cross-chain requests. Optional `SWAP_OKX_FEE_PERCENT` (max 3) + `SWAP_OKX_REFERRER_ADDRESS` collects an OKX partner fee on-chain (`fees.integrator_fee_usd`), with `SWAP_OKX_FEE_SIDE=from|to`; requires OKX Start-up tier or above (OKX retains 20% of collected fees) |
 | 0x / 1inch / ParaSwap / OpenOcean / Odos | EVM same-chain DEX | Configured via `SWAP_QUOTE_PROVIDER` and provider credentials; quotes are comparison-only (`executable: false`, `execution_mode: "indicative"`) because the wallet flow has no build path |
 
 `GET /v1/config` returns the active cross-chain/same-chain provider names and

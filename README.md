@@ -463,8 +463,11 @@ Configuration:
 - `SWAP_CROSSCHAIN_PROVIDERS=lifi,...,okx` — opt in explicitly, or leave the list empty to auto-enable OKX when credentials are present.
 - `SWAP_OKX_BASE_URL=https://web3.okx.com` — optional API base URL override.
 - `SWAP_OKX_TIMEOUT_MS=20000` — request timeout.
+- `SWAP_OKX_FEE_PERCENT=0.1` — optional OKX partner/referrer fee percentage (default `0`; max `3` on EVM chains). Requires an OKX **Start-up tier or higher** key (OKX retains 20% of collected fees as an infrastructure fee) and a valid fee-receiving wallet.
+- `SWAP_OKX_REFERRER_ADDRESS=0x...` — EVM wallet that receives the partner fee on-chain. When empty or invalid the fee is disabled with a log message.
+- `SWAP_OKX_FEE_SIDE=from` — which leg pays the fee: `from` (default, `fromTokenReferrerWalletAddress`) or `to` (`toTokenReferrerWalletAddress`); OKX allows only one side per swap.
 
-OKX sources currently carry no SwapMesh integrator fee (the OKX quote is passed through as-is); configure a partner fee with OKX separately before monetizing these routes. Optional live smoke test: `SWAP_LIVE_SMOKE=1 OKX_API_KEY=... OKX_SECRET_KEY=... OKX_PASSPHRASE=... go test ./internal/providers/dex/okx -run TestLiveQuote -v` (requires network access).
+When a partner fee is configured, `feePercent` + the matching referrer address are sent to OKX on both quote and swap requests, the returned output already reflects the fee, and the quote exposes it as `fees.integrator_fee_usd` (with `fees.total_usd` = gas + fee). Without `SWAP_OKX_FEE_PERCENT`/`SWAP_OKX_REFERRER_ADDRESS`, OKX quotes are passed through with no SwapMesh fee. Optional live smoke test: `SWAP_LIVE_SMOKE=1 OKX_API_KEY=... OKX_SECRET_KEY=... OKX_PASSPHRASE=... go test ./internal/providers/dex/okx -run TestLiveQuote -v` (requires network access).
 
 ### Swap execution (`POST /v1/swap/build`)
 
@@ -715,7 +718,7 @@ Quotes merge provider risk flags with platform checks: high slippage (`>5%`) or 
 
 ### Integrator fees and audit readiness
 
-Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIFI_FEE_PERCENT` (LI.FI), `SWAP_RANGO_REFERRER_CODE` / `SWAP_RANGO_REFERRER_ADDRESS` + `SWAP_RANGO_REFERRER_FEE_PERCENT` (Rango), `SWAP_BUNGEE_FEE_TAKER_ADDRESS` + `SWAP_BUNGEE_FEE_BPS` (Bungee/Socket), and `SWAP_JUPITER_FEE_ACCOUNT` + `SWAP_JUPITER_FEE_BPS` (Jupiter). OKX DEX quotes are currently passed through without a SwapMesh fee until an OKX partner fee is configured. Client-supplied `integrator_fee` values on `/v1/quotes` and `/v1/swap/build` are ignored by default; set `SWAP_ALLOW_INTEGRATOR_FEE_OVERRIDE=1` only for trusted/internal clients. Ignored overrides are cleared before provider calls, return a warning, and `GET /v1/config` publishes `integrator_fee_override_allowed`. No private keys, signatures or wallet secrets are handled by the backend. Before mainnet launch, review `SECURITY.md` reporting contacts, add external security audit coverage for the Go API and frontend dependencies, and configure TLS/rate limiting at the edge.
+Platform fees are configured server-side with `SWAP_LIFI_INTEGRATOR` + `SWAP_LIFI_FEE_PERCENT` (LI.FI), `SWAP_RANGO_REFERRER_CODE` / `SWAP_RANGO_REFERRER_ADDRESS` + `SWAP_RANGO_REFERRER_FEE_PERCENT` (Rango), `SWAP_BUNGEE_FEE_TAKER_ADDRESS` + `SWAP_BUNGEE_FEE_BPS` (Bungee/Socket), and `SWAP_JUPITER_FEE_ACCOUNT` + `SWAP_JUPITER_FEE_BPS` (Jupiter). OKX DEX partner fees are configured with `SWAP_OKX_FEE_PERCENT` + `SWAP_OKX_REFERRER_ADDRESS` (+ optional `SWAP_OKX_FEE_SIDE=from|to`); when unset, OKX quotes are passed through without a SwapMesh fee. Client-supplied `integrator_fee` values on `/v1/quotes` and `/v1/swap/build` are ignored by default; set `SWAP_ALLOW_INTEGRATOR_FEE_OVERRIDE=1` only for trusted/internal clients. Ignored overrides are cleared before provider calls, return a warning, and `GET /v1/config` publishes `integrator_fee_override_allowed`. No private keys, signatures or wallet secrets are handled by the backend. Before mainnet launch, review `SECURITY.md` reporting contacts, add external security audit coverage for the Go API and frontend dependencies, and configure TLS/rate limiting at the edge.
 
 ## Web Frontend (Next.js)
 

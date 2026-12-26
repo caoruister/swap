@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"math/big"
 	"net/http"
@@ -46,19 +47,35 @@ type Config struct {
 	SecretKey  string
 	Passphrase string
 	Timeout    time.Duration
+	// FeePercent is the OKX partner/referrer fee percentage (0 disables it;
+	// OKX allows up to 3% on EVM chains).
+	FeePercent float64
+	// ReferrerAddress receives the partner fee on-chain (EVM address).
+	ReferrerAddress string
+	// FeeSide selects which leg pays the fee: "from" (default) charges the
+	// input token via fromTokenReferrerWalletAddress, "to" charges the output
+	// token via toTokenReferrerWalletAddress.
+	FeeSide string
 }
 
 // ConfigFromEnv loads OKX configuration from the environment.
 func ConfigFromEnv() Config {
 	cfg := Config{
-		BaseURL:    strings.TrimSpace(os.Getenv("SWAP_OKX_BASE_URL")),
-		APIKey:     strings.TrimSpace(os.Getenv("OKX_API_KEY")),
-		SecretKey:  strings.TrimSpace(os.Getenv("OKX_SECRET_KEY")),
-		Passphrase: strings.TrimSpace(os.Getenv("OKX_PASSPHRASE")),
+		BaseURL:         strings.TrimSpace(os.Getenv("SWAP_OKX_BASE_URL")),
+		APIKey:          strings.TrimSpace(os.Getenv("OKX_API_KEY")),
+		SecretKey:       strings.TrimSpace(os.Getenv("OKX_SECRET_KEY")),
+		Passphrase:      strings.TrimSpace(os.Getenv("OKX_PASSPHRASE")),
+		ReferrerAddress: strings.TrimSpace(os.Getenv("SWAP_OKX_REFERRER_ADDRESS")),
+		FeeSide:         strings.TrimSpace(os.Getenv("SWAP_OKX_FEE_SIDE")),
 	}
 	if raw := strings.TrimSpace(os.Getenv("SWAP_OKX_TIMEOUT_MS")); raw != "" {
 		if ms, err := strconv.Atoi(raw); err == nil && ms > 0 {
 			cfg.Timeout = time.Duration(ms) * time.Millisecond
+		}
+	}
+	if raw := strings.TrimSpace(os.Getenv("SWAP_OKX_FEE_PERCENT")); raw != "" {
+		if v, err := strconv.ParseFloat(raw, 64); err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
+			cfg.FeePercent = v
 		}
 	}
 	return cfg
@@ -66,12 +83,15 @@ func ConfigFromEnv() Config {
 
 // Provider implements OKX same-chain EVM quotes and swap building.
 type Provider struct {
-	baseURL    string
-	apiKey     string
-	secretKey  string
-	passphrase string
-	client     *http.Client
-	now        func() time.Time
+	baseURL         string
+	apiKey          string
+	secretKey       string
+	passphrase      string
+	feePercent      float64
+	referrerAddress string
+	feeSide         string
+	client          *http.Client
+	now             func() time.Time
 }
 
 // New returns a configured OKX provider.
@@ -84,13 +104,43 @@ func New(cfg Config) *Provider {
 	if timeout <= 0 {
 		timeout = defaultTimeout
 	}
+	feePercent := cfg.FeePercent
+	if feePercent < 0 {
+		feePercent = 0
+	}
+	if feePercent > 3 {
+		log.Printf("SWAP_OKX_FEE_PERCENT %.4f exceeds the OKX 3%% cap; using 3%%", feePercent)
+		feePercent = 3
+	}
+	referrerAddress := strings.TrimSpace(cfg.ReferrerAddress)
+	feeSide := strings.ToLower(strings.TrimSpace(cfg.FeeSide))
+	switch feeSide {
+	case "", "from", "fromtoken", "from_token":
+		feeSide = "from"
+	case "to", "totoken", "to_token":
+		feeSide = "to"
+	default:
+		log.Printf("unknown SWAP_OKX_FEE_SIDE %q; using from", cfg.FeeSide)
+		feeSide = "from"
+	}
+	if feePercent > 0 {
+		if !isEthAddress(referrerAddress) {
+			log.Printf("SWAP_OKX_FEE_PERCENT is set but SWAP_OKX_REFERRER_ADDRESS is missing or invalid; OKX partner fee disabled")
+			feePercent = 0
+		} else {
+			referrerAddress = strings.TrimSpace(referrerAddress)
+		}
+	}
 	return &Provider{
-		baseURL:    baseURL,
-		apiKey:     strings.TrimSpace(cfg.APIKey),
-		secretKey:  strings.TrimSpace(cfg.SecretKey),
-		passphrase: strings.TrimSpace(cfg.Passphrase),
-		client:     &http.Client{Timeout: timeout},
-		now:        time.Now,
+		baseURL:         baseURL,
+		apiKey:          strings.TrimSpace(cfg.APIKey),
+		secretKey:       strings.TrimSpace(cfg.SecretKey),
+		passphrase:      strings.TrimSpace(cfg.Passphrase),
+		feePercent:      feePercent,
+		referrerAddress: referrerAddress,
+		feeSide:         feeSide,
+		client:          &http.Client{Timeout: timeout},
+		now:             time.Now,
 	}
 }
 
@@ -222,6 +272,7 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 	params.Set("fromTokenAddress", fromAddr)
 	params.Set("toTokenAddress", toAddr)
 	params.Set("swapMode", "exactIn")
+	p.applyFeeParams(params)
 	data, body, err := p.get(ctx, quotePath, params)
 	if err != nil {
 		return nil, nil, err
@@ -262,10 +313,15 @@ func (p *Provider) GetQuotes(ctx context.Context, req models.QuoteRequest, fromC
 		id = fmt.Sprintf("okx-%d", now.UnixNano())
 	}
 	fees := models.FeeBreakdown{}
-	if gasUSD := normalizeDecimal(row.TradeFee); gasUSD != "" {
+	gasUSD := normalizeDecimal(row.TradeFee)
+	integratorUSD := p.feeUSD(amountInHuman, amountOutHuman, row.FromToken.TokenUnitPrice, row.ToToken.TokenUnitPrice)
+	if gasUSD != "" {
 		fees.GasUSD = gasUSD
-		fees.TotalUSD = gasUSD
 	}
+	if integratorUSD != "" {
+		fees.IntegratorFeeUSD = integratorUSD
+	}
+	fees.TotalUSD = addDecimals(gasUSD, integratorUSD)
 	if gasRaw := strings.TrimSpace(row.EstimateGasFee); gasRaw != "" {
 		fees.GasRaw = gasRaw
 	}
@@ -351,6 +407,7 @@ func (p *Provider) BuildSwap(ctx context.Context, req models.SwapBuildRequest, f
 	params.Set("slippagePercent", strconv.FormatFloat(slippage, 'f', -1, 64))
 	params.Set("userWalletAddress", sender)
 	params.Set("swapMode", "exactIn")
+	p.applyFeeParams(params)
 	data, body, err := p.get(ctx, swapPath, params)
 	if err != nil {
 		return models.SwapBuildResponse{}, nil, err
@@ -807,6 +864,70 @@ func mulDecimals(a, b string) string {
 		return ""
 	}
 	return formatRat(new(big.Rat).Mul(ra, rb))
+}
+
+func (p *Provider) applyFeeParams(params url.Values) {
+	if p == nil || p.feePercent <= 0 || p.referrerAddress == "" {
+		return
+	}
+	params.Set("feePercent", strconv.FormatFloat(p.feePercent, 'f', -1, 64))
+	if p.feeSide == "to" {
+		params.Set("toTokenReferrerWalletAddress", p.referrerAddress)
+	} else {
+		params.Set("fromTokenReferrerWalletAddress", p.referrerAddress)
+	}
+}
+
+func (p *Provider) feeUSD(amountIn, amountOut, fromUnitPrice, toUnitPrice string) string {
+	if p == nil || p.feePercent <= 0 || p.referrerAddress == "" {
+		return ""
+	}
+	rate, ok := new(big.Rat).SetString(strconv.FormatFloat(p.feePercent, 'f', -1, 64))
+	if !ok {
+		return ""
+	}
+	hundred := big.NewRat(100, 1)
+	if p.feeSide == "to" {
+		net, ok := new(big.Rat).SetString(strings.TrimSpace(amountOut))
+		if !ok {
+			return ""
+		}
+		denom := new(big.Rat).Sub(hundred, rate)
+		if denom.Sign() <= 0 {
+			return ""
+		}
+		fee := new(big.Rat).Mul(net, rate)
+		fee.Quo(fee, denom)
+		return mulDecimals(formatRat(fee), toUnitPrice)
+	}
+	in, ok := new(big.Rat).SetString(strings.TrimSpace(amountIn))
+	if !ok {
+		return ""
+	}
+	fee := new(big.Rat).Mul(in, rate)
+	fee.Quo(fee, hundred)
+	return mulDecimals(formatRat(fee), fromUnitPrice)
+}
+
+func addDecimals(values ...string) string {
+	total := new(big.Rat)
+	found := false
+	for _, raw := range values {
+		v := strings.TrimSpace(raw)
+		if v == "" {
+			continue
+		}
+		r, ok := new(big.Rat).SetString(v)
+		if !ok {
+			continue
+		}
+		total.Add(total, r)
+		found = true
+	}
+	if !found {
+		return ""
+	}
+	return formatRat(total)
 }
 
 func scalePercent(amount, percent string) string {

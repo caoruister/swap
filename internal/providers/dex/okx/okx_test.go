@@ -369,3 +369,145 @@ func TestGetStatus(t *testing.T) {
 		})
 	}
 }
+
+const testReferrer = "0x2222222222222222222222222222222222222222"
+
+func TestGetQuotesWithFromTokenPartnerFee(t *testing.T) {
+	p := newTestProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("feePercent") != "0.2" || q.Get("fromTokenReferrerWalletAddress") != testReferrer {
+			t.Fatalf("fee query = %v", q)
+		}
+		if q.Has("toTokenReferrerWalletAddress") {
+			t.Fatalf("unexpected toToken referrer: %v", q)
+		}
+		_, _ = w.Write([]byte(`{
+			"code":"0","msg":"","data":[{
+				"chainIndex":"1","quoteId":"fee-1",
+				"fromTokenAmount":"1000000000000000000","toTokenAmount":"1556500000",
+				"tradeFee":"0.04","estimateGasFee":"230400",
+				"fromToken":{"tokenSymbol":"ETH","decimal":"18","tokenUnitPrice":"1560.4"},
+				"toToken":{"tokenSymbol":"USDC","decimal":"6","tokenUnitPrice":"1"}
+			}]
+		}`))
+	})
+	p.feePercent = 0.2
+	p.referrerAddress = testReferrer
+	p.feeSide = "from"
+	chain, _ := chains.Resolve("eip155:1")
+	eth, _ := tokens.Find("eip155:1", "ETH")
+	usdc, _ := tokens.Find("eip155:1", "USDC")
+	quotes, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "1", Slippage: 0.5}, chain, chain, eth, usdc)
+	if err != nil {
+		t.Fatalf("GetQuotes error: %v", err)
+	}
+	if len(quotes) != 1 {
+		t.Fatalf("quotes = %+v", quotes)
+	}
+	fees := quotes[0].Fees
+	if fees.GasUSD != "0.04" || fees.IntegratorFeeUSD != "3.1208" || fees.TotalUSD != "3.1608" {
+		t.Fatalf("fees = %+v", fees)
+	}
+	if quotes[0].AmountOut != "1556.5" {
+		t.Fatalf("AmountOut = %q", quotes[0].AmountOut)
+	}
+}
+
+func TestGetQuotesWithToTokenPartnerFee(t *testing.T) {
+	p := newTestProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("feePercent") != "0.2" || q.Get("toTokenReferrerWalletAddress") != testReferrer {
+			t.Fatalf("fee query = %v", q)
+		}
+		if q.Has("fromTokenReferrerWalletAddress") {
+			t.Fatalf("unexpected fromToken referrer: %v", q)
+		}
+		_, _ = w.Write([]byte(`{
+			"code":"0","msg":"","data":[{
+				"chainIndex":"1","quoteId":"fee-2",
+				"fromTokenAmount":"1000000000000000000","toTokenAmount":"1560181868",
+				"tradeFee":"0.04",
+				"fromToken":{"tokenSymbol":"ETH","decimal":"18","tokenUnitPrice":"1560.4"},
+				"toToken":{"tokenSymbol":"USDC","decimal":"6","tokenUnitPrice":"1"}
+			}]
+		}`))
+	})
+	p.feePercent = 0.2
+	p.referrerAddress = testReferrer
+	p.feeSide = "to"
+	chain, _ := chains.Resolve("eip155:1")
+	eth, _ := tokens.Find("eip155:1", "ETH")
+	usdc, _ := tokens.Find("eip155:1", "USDC")
+	quotes, _, err := p.GetQuotes(context.Background(), models.QuoteRequest{Amount: "1", Slippage: 0.5}, chain, chain, eth, usdc)
+	if err != nil {
+		t.Fatalf("GetQuotes error: %v", err)
+	}
+	fees := quotes[0].Fees
+	if fees.IntegratorFeeUSD != "3.12661697" || fees.GasUSD != "0.04" || fees.TotalUSD != "3.16661697" {
+		t.Fatalf("fees = %+v", fees)
+	}
+}
+
+func TestBuildSwapWithPartnerFee(t *testing.T) {
+	p := newTestProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != swapPath {
+			t.Fatalf("unexpected path %s", r.URL.Path)
+		}
+		q := r.URL.Query()
+		if q.Get("feePercent") != "0.2" || q.Get("fromTokenReferrerWalletAddress") != testReferrer {
+			t.Fatalf("fee query = %v", q)
+		}
+		_, _ = w.Write([]byte(`{
+			"code":"0","msg":"","data":[{
+				"routerResult":{"quoteId":"fee-swap","toTokenAmount":"1556500000"},
+				"tx":{
+					"data":"0xdeadbeef00","to":"` + testRouter + `","value":"1000000000000000000",
+					"gas":"402249","gasPrice":"116191143","minReceiveAmount":"1548717500"
+				}
+			}]
+		}`))
+	})
+	p.feePercent = 0.2
+	p.referrerAddress = testReferrer
+	p.feeSide = "from"
+	chain, _ := chains.Resolve("eip155:1")
+	eth, _ := tokens.Find("eip155:1", "ETH")
+	usdc, _ := tokens.Find("eip155:1", "USDC")
+	req := models.SwapBuildRequest{
+		QuoteRequest: models.QuoteRequest{Amount: "1", Slippage: 0.5, Sender: testSender, Recipient: testSender},
+		Provider:     "okx",
+	}
+	resp, _, err := p.BuildSwap(context.Background(), req, chain, chain, eth, usdc)
+	if err != nil {
+		t.Fatalf("BuildSwap error: %v", err)
+	}
+	if resp.AmountOut != "1556.5" || resp.AmountOutMin != "1548.7175" {
+		t.Fatalf("amounts = %+v", resp)
+	}
+	if err := transaction.ValidateBuildResponse(resp, "1"); err != nil {
+		t.Fatalf("invalid build response: %v", err)
+	}
+}
+
+func TestPartnerFeeConfiguration(t *testing.T) {
+	t.Setenv("SWAP_OKX_FEE_PERCENT", "0.1")
+	t.Setenv("SWAP_OKX_REFERRER_ADDRESS", testReferrer)
+	t.Setenv("SWAP_OKX_FEE_SIDE", "to")
+	cfg := ConfigFromEnv()
+	if cfg.FeePercent != 0.1 || cfg.ReferrerAddress != testReferrer || cfg.FeeSide != "to" {
+		t.Fatalf("ConfigFromEnv fee = %+v", cfg)
+	}
+	p := New(cfg)
+	if p.feePercent != 0.1 || p.referrerAddress != testReferrer || p.feeSide != "to" {
+		t.Fatalf("provider fee = %+v", p)
+	}
+
+	disabled := New(Config{APIKey: "k", SecretKey: "s", Passphrase: "p", FeePercent: 0.2})
+	if disabled.feePercent != 0 {
+		t.Fatalf("fee without referrer should be disabled, got %v", disabled.feePercent)
+	}
+	capped := New(Config{APIKey: "k", SecretKey: "s", Passphrase: "p", FeePercent: 5, ReferrerAddress: testReferrer})
+	if capped.feePercent != 3 {
+		t.Fatalf("fee cap = %v, want 3", capped.feePercent)
+	}
+}
