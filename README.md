@@ -620,8 +620,9 @@ multiple liquidity levels actually improves the amount a user receives.
   (`wallet: metamask`, no key) covers BTC/ETH/TRON/Solana routes and paces
   requests for its rate limit; OKX's Web3 DEX API (`wallet: okx`, needs
   `OKX_API_KEY`/`OKX_SECRET_KEY`/`OKX_PASSPHRASE` from the Onchain OS dev
-  portal) covers same-chain quotes such as ETH→USDC, because the documented
-  OKX Classic Swap API does not quote cross-chain routes.
+  portal) covers same-chain quotes on Ethereum, Arbitrum, Base, Optimism,
+  Polygon, BSC, Avalanche and Solana token pairs, because the documented OKX
+  Classic Swap API does not quote cross-chain routes.
 - `POST /v1/admin/benchmark/samples` stores an anonymized sample; if
   SwapMesh amounts are omitted the API fetches current best executable wallet
   and direct quotes. `POST /v1/benchmark/compare` returns the same live

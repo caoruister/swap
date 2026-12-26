@@ -11,8 +11,8 @@ Two wallet quote APIs are wired in:
   quote engine behind OKX Wallet. It requires a Web3 DEX API key created on
   https://web3.okx.com/onchainos/dev-portal (OK-ACCESS-KEY /
   OK-ACCESS-SECRET-KEY / OK-ACCESS-PASSPHRASE) and covers same-chain swaps on
-  OKX DEX-supported chains (for the benchmark routes: ETH->USDC and Solana
-  pairs).
+  OKX DEX-supported chains (Ethereum, Arbitrum, Base, Optimism, Polygon, BSC,
+  Avalanche and Solana token pairs in OKX_TOKENS).
 
 Each quote is converted into the human-readable destination amount and
 optionally submitted to SwapMesh's admin benchmark API with the wallet label
@@ -82,15 +82,82 @@ OKX_NATIVE_ADDRESS = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 # OKX chainIndex values for the chains reachable from the benchmark route set.
 OKX_CHAINS = {
     "ethereum": "1",
+    "arbitrum": "42161",
+    "base": "8453",
+    "optimism": "10",
+    "polygon": "137",
+    "bsc": "56",
+    "avalanche": "43114",
     "solana": "501",
 }
 
-# (chain, symbol) -> (OKX token address, decimals)
+# (chain, symbol) -> (OKX token address, decimals). Keep in sync with
+# internal/tokens/registry.go so SwapMesh can fetch a comparison quote for the
+# same pair.
 OKX_TOKENS = {
     ("ethereum", "ETH"): (OKX_NATIVE_ADDRESS, 18),
     ("ethereum", "USDC"): ("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", 6),
+    ("ethereum", "USDT"): ("0xdAC17F958D2ee523a2206206994597C13D831ec7", 6),
+    ("ethereum", "DAI"): ("0x6B175474E89094C44Da98b954EedeAC495271d0F", 18),
+    ("ethereum", "WBTC"): ("0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599", 8),
+    ("ethereum", "LINK"): ("0x514910771AF9Ca656af840dff83E8264EcF986CA", 18),
+    ("ethereum", "UNI"): ("0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984", 18),
+    ("ethereum", "AAVE"): ("0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9", 18),
+    ("arbitrum", "ETH"): (OKX_NATIVE_ADDRESS, 18),
+    ("arbitrum", "USDC"): ("0xaf88d065e77c8cC2239327C5EDb3A432268e5831", 6),
+    ("arbitrum", "USDC.E"): ("0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8", 6),
+    ("arbitrum", "USDT"): ("0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9", 6),
+    ("arbitrum", "DAI"): ("0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1", 18),
+    ("arbitrum", "WBTC"): ("0x2f2a2543B76A4166549F7aAb2e75Bef0aEfC5B0f", 8),
+    ("arbitrum", "ARB"): ("0x912CE59144191C1204E64559FE8253a0e49E6548", 18),
+    ("arbitrum", "LINK"): ("0xf97f4df75117a78c1A5a0DBb814Af92458539784", 18),
+    ("arbitrum", "UNI"): ("0xFa7F8980b0f1E64A2062791cc3b0871572f1F7f0", 18),
+    ("base", "ETH"): (OKX_NATIVE_ADDRESS, 18),
+    ("base", "USDC"): ("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", 6),
+    ("base", "CBBTC"): ("0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf", 8),
+    ("base", "DAI"): ("0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb", 18),
+    ("base", "USDT"): ("0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2", 6),
+    ("base", "LINK"): ("0x88Fb150BDc53Df76642b3C5B501c17f6F76f16a8", 18),
+    ("base", "AERO"): ("0x940181a94A35A4569E4529A3CDfB74e38FD98631", 18),
+    ("optimism", "ETH"): (OKX_NATIVE_ADDRESS, 18),
+    ("optimism", "USDC"): ("0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", 6),
+    ("optimism", "USDC.E"): ("0x7F5c764cBc14f9669B88837ca1490cCa17c31607", 6),
+    ("optimism", "USDT"): ("0x94b008aA00579c1307B0EF2c499aD98a8ce58e58", 6),
+    ("optimism", "DAI"): ("0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1", 18),
+    ("optimism", "WBTC"): ("0x68f180fcCe6836688e9084f035309E29Bf0A2095", 8),
+    ("optimism", "OP"): ("0x4200000000000000000000000000000000000042", 18),
+    ("optimism", "LINK"): ("0x350a791Bfc2C21F9Ed5d10980Dad2e2638ffa7f6", 18),
+    ("optimism", "UNI"): ("0x6fd9d7AD17242c41f7131d257212c54A0e816691", 18),
+    ("polygon", "POL"): (OKX_NATIVE_ADDRESS, 18),
+    ("polygon", "ETH"): ("0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619", 18),
+    ("polygon", "USDC"): ("0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", 6),
+    ("polygon", "USDC.E"): ("0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174", 6),
+    ("polygon", "USDT"): ("0xc2132D05D31c914a87C6611C10748AEb04B58e8F", 6),
+    ("polygon", "DAI"): ("0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063", 18),
+    ("polygon", "WBTC"): ("0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6", 8),
+    ("polygon", "LINK"): ("0x53E0bca35eC356BD5ddDFebbD1Fc0fD03FaBad39", 18),
+    ("bsc", "BNB"): (OKX_NATIVE_ADDRESS, 18),
+    ("bsc", "ETH"): ("0x2170Ed0880ac9A755fd29B2688956BD959F933F8", 18),
+    ("bsc", "USDC"): ("0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", 18),
+    ("bsc", "USDT"): ("0x55d398326f99059fF775485246999027B3197955", 18),
+    ("bsc", "DAI"): ("0x1AF3F329e8BE154074D8769D1FFa4eE058B1DBc3", 18),
+    ("bsc", "BTCB"): ("0x7130d2A12B9BCbfae4f2634d864A1Ee1Ce3Ead9c", 18),
+    ("bsc", "LINK"): ("0xF8A0BF9cF54Bb92F17374d9e9A321E6a111a51bD", 18),
+    ("bsc", "CAKE"): ("0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82", 18),
+    ("avalanche", "AVAX"): (OKX_NATIVE_ADDRESS, 18),
+    ("avalanche", "ETH"): ("0x49D5c2BdFfac6CE2BFdB6640F4F80f226bc10bAB", 18),
+    ("avalanche", "USDC"): ("0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E", 6),
+    ("avalanche", "USDT"): ("0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7", 6),
+    ("avalanche", "DAI"): ("0xd586E7F844cEa2F87f50152665BCbc2C279D8d70", 18),
+    ("avalanche", "WBTC"): ("0x50b7545627a5162F82A992c33b87aDc75187B218", 8),
+    ("avalanche", "LINK"): ("0x5947BB275c521040051D1bf4352722356C457f96", 18),
+    ("avalanche", "AAVE"): ("0x63a72806098d3D9540f05854f9c23fA2a2776CEf", 18),
     ("solana", "SOL"): ("11111111111111111111111111111111", 9),
     ("solana", "USDC"): ("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", 6),
+    ("solana", "USDT"): ("Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", 6),
+    ("solana", "JUP"): ("JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", 6),
+    ("solana", "RAY"): ("4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R", 6),
+    ("solana", "BONK"): ("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", 5),
 }
 
 # Canonical chain short names accepted by SwapMesh, keyed by the identifiers
@@ -106,6 +173,30 @@ CHAIN_ALIASES = {
     "eth": "ethereum",
     "eip155:1": "ethereum",
     "1": "ethereum",
+    "arbitrum": "arbitrum",
+    "arb": "arbitrum",
+    "eip155:42161": "arbitrum",
+    "42161": "arbitrum",
+    "base": "base",
+    "eip155:8453": "base",
+    "8453": "base",
+    "optimism": "optimism",
+    "op": "optimism",
+    "eip155:10": "optimism",
+    "10": "optimism",
+    "polygon": "polygon",
+    "matic": "polygon",
+    "pol": "polygon",
+    "eip155:137": "polygon",
+    "137": "polygon",
+    "bsc": "bsc",
+    "bnb": "bsc",
+    "eip155:56": "bsc",
+    "56": "bsc",
+    "avalanche": "avalanche",
+    "avax": "avalanche",
+    "eip155:43114": "avalanche",
+    "43114": "avalanche",
 }
 
 # MetaMask Bridge API chain ids and placeholder wallet addresses used only for

@@ -594,8 +594,9 @@ samples:
   `OKX_API_KEY`, `OKX_SECRET_KEY`, `OKX_PASSPHRASE` in the environment (never
   in git). The trial tier allows 1–5 RPS for 60 days, so the default pacing is
   `DELAY_SECONDS=2`. The documented OKX Classic Swap API quotes same-chain
-  swaps only (wired for Ethereum ETH→USDC and Solana pairs); cross-chain
-  benchmark routes are skipped with a message rather than guessed.
+  swaps only (wired for Ethereum, Arbitrum, Base, Optimism, Polygon, BSC,
+  Avalanche and Solana token pairs); cross-chain benchmark routes are skipped
+  with a message rather than guessed.
 
 TON, Litecoin and other cross-chain wallet routes (and wallets with no public
 quote API) still use the manual worksheet (`scripts/wallet-benchmark.sh`).
