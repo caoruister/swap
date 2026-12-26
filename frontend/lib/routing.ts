@@ -1,3 +1,5 @@
+import { DEFAULT_LOCALE, t, type Locale } from "@/lib/i18n";
+
 export type RoutingStrategy =
   | "best_output"
   | "fastest"
@@ -11,33 +13,25 @@ export interface RoutingStrategyOption {
   description: string;
 }
 
-export const ROUTING_STRATEGIES: ReadonlyArray<RoutingStrategyOption> = [
-  {
-    value: "best_output",
-    label: "Best output",
-    description: "Highest executable output amount after fees.",
-  },
-  {
-    value: "fastest",
-    label: "Fastest",
-    description: "Shortest estimated arrival time.",
-  },
-  {
-    value: "lowest_risk",
-    label: "Lowest risk",
-    description: "Low-risk routes and more reliable providers first.",
-  },
-  {
-    value: "fewest_steps",
-    label: "Fewest steps",
-    description: "Fewer intermediate assets, bridges and steps.",
-  },
-  {
-    value: "fixed_rate",
-    label: "Fixed rate",
-    description: "Fixed-rate quotes first; falls back to best output.",
-  },
+const STRATEGY_VALUES: ReadonlyArray<RoutingStrategy> = [
+  "best_output",
+  "fastest",
+  "lowest_risk",
+  "fewest_steps",
+  "fixed_rate",
 ];
+
+export function routingStrategies(
+  locale: Locale = DEFAULT_LOCALE,
+): RoutingStrategyOption[] {
+  return STRATEGY_VALUES.map((value) => ({
+    value,
+    label: t(locale, `strategy.${value}.label`),
+    description: t(locale, `strategy.${value}.desc`),
+  }));
+}
+
+export const ROUTING_STRATEGIES: ReadonlyArray<RoutingStrategyOption> = routingStrategies();
 
 const STRATEGY_ALIASES: Record<string, RoutingStrategy> = {
   "": "best_output",
@@ -65,26 +59,18 @@ export function normalizeStrategy(value?: string | null): RoutingStrategy {
   return STRATEGY_ALIASES[key] ?? "best_output";
 }
 
-export function strategyLabel(value?: string | null): string {
+export function strategyLabel(
+  value?: string | null,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   const strategy = normalizeStrategy(value);
-  switch (strategy) {
-    case "fastest":
-      return "Fastest arrival";
-    case "lowest_risk":
-      return "Lowest risk";
-    case "fewest_steps":
-      return "Fewest steps";
-    case "fixed_rate":
-      return "Fixed rate";
-    default:
-      return "Best output";
-  }
+  return t(locale, `strategy.value.${strategy}`);
 }
 
-export function strategyDescription(value?: string | null): string {
+export function strategyDescription(
+  value?: string | null,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   const strategy = normalizeStrategy(value);
-  return (
-    ROUTING_STRATEGIES.find((option) => option.value === strategy)?.description ??
-    "Prioritizes the highest executable output amount after fees."
-  );
+  return t(locale, `strategy.${strategy}.desc`);
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useQuoteExpiry } from "@/hooks/useQuoteExpiry";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import { useWallet } from "@/components/WalletProvider";
 import { buildSwap, recordClientEvent, trackSwap } from "@/lib/api";
 import { formatAmount, riskFlagsLabel, riskLabel } from "@/lib/format";
@@ -10,6 +11,7 @@ import {
   buildSolanaTransactionFromInstructions,
   serializeSolanaTransaction,
 } from "@/lib/solana";
+import type { MessageKey } from "@/lib/i18n";
 import { walletErrorMessage, type WalletTxRequest } from "@/lib/wallet";
 import type {
   Chain,
@@ -31,15 +33,15 @@ type BuildStep =
   | "confirming_swap"
   | "success";
 
-const STEP_LABELS: Record<BuildStep, string> = {
-  idle: "Execute Swap",
-  building: "Building transaction…",
-  switching: "Switching network…",
-  approving: "Confirm approval in wallet…",
-  confirming_approval: "Waiting for approval confirmation…",
-  signing: "Confirm swap in wallet…",
-  confirming_swap: "Waiting for swap confirmation…",
-  success: "Swap submitted",
+const STEP_LABEL_KEYS: Record<BuildStep, MessageKey> = {
+  idle: "exec.button.execute",
+  building: "exec.step.building",
+  switching: "exec.step.switching",
+  approving: "exec.step.approving",
+  confirming_approval: "exec.step.confirmingApproval",
+  signing: "exec.step.signing",
+  confirming_swap: "exec.step.confirmingSwap",
+  success: "exec.step.success",
 };
 
 function toWalletTx(
@@ -87,6 +89,8 @@ export default function ExecuteSwap({
   onRefresh,
   onTracked,
 }: ExecuteSwapProps) {
+  const tr = useT();
+  const locale = useLocale();
   const wallet = useWallet();
   const quoteExpiry = useQuoteExpiry(quote.expires_at);
   const [busy, setBusy] = useState(false);
@@ -142,31 +146,25 @@ export default function ExecuteSwap({
 
   const execute = async () => {
     if (!sourceAddress) {
-      setError(
-        isSolanaSource
-          ? "Connect a Solana wallet first"
-          : "Connect a wallet first",
-      );
+      setError(tr(isSolanaSource ? "exec.err.connectSolana" : "exec.err.connect"));
       return;
     }
     if (!quote.executable) {
-      setError("This quote is not executable");
+      setError(tr("exec.err.notExecutable"));
       return;
     }
     if (!providerSupported) {
-      setError(`Wallet execution for ${quote.provider} is not available yet`);
+      setError(tr("exec.err.providerUnsupported", { provider: quote.provider }));
       return;
     }
     if (!sourceSupported) {
       setError(
-        isJupiterSwap
-          ? "Jupiter execution requires a Solana same-chain route"
-          : "Wallet execution currently supports EVM and Solana source chains",
+        tr(isJupiterSwap ? "exec.jupiterNeedsSolana" : "exec.evmOnly"),
       );
       return;
     }
     if (quoteExpiry.expired) {
-      setError("This quote has expired. Refresh quotes before executing.");
+      setError(tr("exec.expired"));
       return;
     }
     const trimmedRecipient =
@@ -174,23 +172,24 @@ export default function ExecuteSwap({
       (isJupiterSwap || isSameChainDexSwap ? sourceAddress : "");
     if (!trimmedRecipient) {
       setError(
-        `Enter a ${toChain.family === "evm" ? "recipient" : toChain.name} address before executing`,
+        tr("exec.err.needRecipient", {
+          target:
+            toChain.family === "evm"
+              ? tr("exec.err.recipientEvm")
+              : ` ${toChain.name} `,
+        }),
       );
       return;
     }
     if (isJupiterSwap && trimmedRecipient !== sourceAddress) {
-      setError(
-        "Jupiter same-chain swaps send the output to the connected Solana wallet. Use that address as the recipient.",
-      );
+      setError(tr("exec.err.jupiterRecipient"));
       return;
     }
     if (
       isSameChainDexSwap &&
       trimmedRecipient.toLowerCase() !== sourceAddress.toLowerCase()
     ) {
-      setError(
-        `${sameChainDexLabel} same-chain swaps send the output to the connected EVM wallet. Use that address as the recipient.`,
-      );
+      setError(tr("exec.err.sameChainRecipient", { label: sameChainDexLabel }));
       return;
     }
 
@@ -334,18 +333,18 @@ export default function ExecuteSwap({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-            Execute swap
+            {tr("exec.title")}
           </p>
           <p className="mt-1 text-xs text-slate-400">
             {quote.executable
               ? `${quote.provider.toUpperCase()} · ${formatAmount(quote.amount_out, 6)} ${quote.to_token.symbol}`
-              : "This quote cannot be executed"}
+              : tr("exec.notExecutable")}
           </p>
         </div>
         {sourceAddress ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-medium text-emerald-300">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            {isSolanaSource ? "Solana wallet connected" : "Wallet connected"}
+            {tr(isSolanaSource ? "exec.solanaConnected" : "exec.walletConnected")}
           </span>
         ) : null}
       </div>
@@ -368,45 +367,41 @@ export default function ExecuteSwap({
               aria-hidden="true"
               className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--brand-accent-border)] border-t-[var(--brand-accent)]"
             />
-            {STEP_LABELS[step]}
+            {tr(STEP_LABEL_KEYS[step])}
           </>
         ) : !providerSupported || !sourceSupported ? (
-          "Execution unavailable"
+          tr("exec.button.unavailable")
         ) : !sourceAddress ? (
           walletConnecting
-            ? "Connecting…"
-            : isSolanaSource
-              ? "Connect Solana Wallet to Execute"
-              : "Connect Wallet to Execute"
+            ? tr("wallet.connecting")
+            : tr(isSolanaSource ? "exec.button.connectSolana" : "exec.button.connect")
         ) : (
-          "Execute Swap"
+          tr("exec.button.execute")
         )}
       </button>
 
       {!sourceAddress && directHref ? (
         <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-          No wallet connection?{" "}
+          {tr("exec.directPrompt")}{" "}
           <Link
             href={directHref}
             className="text-slate-300 underline decoration-slate-600 underline-offset-2 transition hover:text-white"
           >
-            Swap by direct transfer
-          </Link>{" "}
-          and send funds from any wallet or exchange withdrawal.
+            {tr("exec.directLink")}
+          </Link>
+          {tr("exec.directAfter")}
         </p>
       ) : null}
       {!providerSupported ? (
-        <p className="mt-2 text-[11px] text-slate-500">
-          Wallet execution is available for supported cross-chain routes and Jupiter Solana swaps.
-        </p>
+        <p className="mt-2 text-[11px] text-slate-500">{tr("exec.providerUnsupported")}</p>
       ) : null}
       {!sourceSupported ? (
         <p className="mt-2 text-[11px] text-amber-300/80">
           {isJupiterSwap
-            ? "Jupiter execution requires a Solana same-chain route."
+            ? tr("exec.jupiterNeedsSolana")
             : isSolanaSource
-              ? "Solana cross-chain execution is currently available through LI.FI and Bungee."
-              : "Wallet execution currently supports EVM and Solana source chains."}
+              ? tr("exec.solanaProviders")
+              : tr("exec.evmOnly")}
         </p>
       ) : null}
       {quoteExpiry.expired && !busy && step !== "success" ? (
@@ -414,22 +409,20 @@ export default function ExecuteSwap({
           role="alert"
           className="mt-3 flex items-start justify-between gap-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.08] px-3 py-2 text-xs leading-relaxed text-amber-200"
         >
-          <span>This quote has expired. Refresh quotes for updated rates before executing.</span>
+          <span>{tr("exec.expired")}</span>
           {onRefresh ? (
             <button
               type="button"
               onClick={onRefresh}
               className="shrink-0 rounded-lg border border-amber-300/30 px-2 py-1 text-[11px] font-medium text-amber-100 transition hover:bg-amber-400/10"
             >
-              Refresh quotes
+              {tr("exec.refresh")}
             </button>
           ) : null}
         </div>
       ) : null}
       {providerSupported && sourceSupported && sourceAddress && !recipient.trim() ? (
-        <p className="mt-2 text-[11px] text-amber-300/80">
-          Enter a destination address above to enable execution.
-        </p>
+        <p className="mt-2 text-[11px] text-amber-300/80">{tr("exec.needRecipient")}</p>
       ) : null}
       {buildRisk && buildRisk.level !== "low" ? (
         <p
@@ -439,9 +432,9 @@ export default function ExecuteSwap({
               : "border-amber-400/20 bg-amber-400/[0.08] text-amber-200"
           }`}
         >
-          {riskLabel(buildRisk.level)}
-          {riskFlagsLabel(buildRisk.flags)
-            ? ` · ${riskFlagsLabel(buildRisk.flags)}`
+          {riskLabel(buildRisk.level, locale)}
+          {riskFlagsLabel(buildRisk.flags, locale)
+            ? ` · ${riskFlagsLabel(buildRisk.flags, locale)}`
             : ""}
         </p>
       ) : null}
@@ -468,7 +461,7 @@ export default function ExecuteSwap({
 
       {approvalHash ? (
         <p className="mt-2 break-all text-[11px] text-slate-400">
-          Approval:{" "}
+          {tr("exec.tx.approval")}{" "}
           {approvalUrl ? (
             <a
               href={approvalUrl}
@@ -486,7 +479,7 @@ export default function ExecuteSwap({
 
       {swapHash ? (
         <p className="mt-1 break-all text-[11px] text-slate-400">
-          Swap:{" "}
+          {tr("exec.tx.swap")}{" "}
           {swapUrl ? (
             <a
               href={swapUrl}
@@ -508,8 +501,8 @@ export default function ExecuteSwap({
           className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.08] px-3 py-2 text-xs leading-relaxed text-emerald-200"
         >
           {isSolanaSource && sameChain
-            ? "Solana swap confirmed. The transaction is listed in Recent swaps below."
-            : "Source transaction confirmed. Cross-chain delivery is being tracked in Recent swaps below."}
+            ? tr("exec.success.solana")
+            : tr("exec.success.crossChain")}
         </p>
       ) : null}
 
@@ -519,8 +512,7 @@ export default function ExecuteSwap({
           className="mt-2 flex items-start justify-between gap-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.08] px-3 py-2 text-xs leading-relaxed text-amber-200"
         >
           <span className="break-words">
-            Swap confirmed, but status tracking could not be registered:{" "}
-            {trackingError}
+            {tr("exec.trackingFailed", { error: trackingError })}
           </span>
           {pendingTrack ? (
             <button
@@ -529,15 +521,14 @@ export default function ExecuteSwap({
               disabled={trackingBusy}
               className="shrink-0 rounded-lg border border-amber-300/30 px-2 py-1 text-[11px] font-medium text-amber-100 transition hover:bg-amber-400/10 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {trackingBusy ? "Retrying…" : "Retry tracking"}
+              {trackingBusy ? tr("exec.tracking.retrying") : tr("exec.tracking.retry")}
             </button>
           ) : null}
         </div>
       ) : null}
 
       <p className="mt-3 text-[11px] leading-relaxed text-slate-600">
-        Signing is non-custodial. Always verify the target contract, value and network in
-        your wallet before confirming.
+        {tr("exec.disclaimer")}
       </p>
     </div>
   );

@@ -1,4 +1,5 @@
 import { providerLabel } from "@/lib/format";
+import { DEFAULT_LOCALE, t, type Locale } from "@/lib/i18n";
 
 function compactWhitespace(value: string): string {
   return value.replace(/\s+/g, " ").trim();
@@ -23,25 +24,28 @@ function extractJsonMessage(value: string): string | null {
   return value.slice(0, start).trim() || null;
 }
 
-function cleanProviderDetail(raw: string): string {
+function cleanProviderDetail(raw: string, locale: Locale = DEFAULT_LOCALE): string {
   const normalized = compactWhitespace(raw);
   const withoutJson = extractJsonMessage(normalized) ?? normalized;
   let detail = stripProviderPrefix(withoutJson).trim();
   if (/rate limit|too many requests|status 429|\b429\b/i.test(normalized)) {
-    return "temporarily rate-limited; try again shortly";
+    return t(locale, "notice.rateLimited");
   }
   if (/timeout|deadline exceeded/i.test(detail)) {
-    return "request timed out";
+    return t(locale, "notice.timeout");
   }
   if (!detail) {
-    return "temporarily unavailable";
+    return t(locale, "notice.unavailable");
   }
   detail = compactWhitespace(detail);
   return detail.length > 140 ? `${detail.slice(0, 140)}…` : detail;
 }
 
 /** Converts raw backend provider diagnostics into compact user-facing notices. */
-export function formatProviderWarning(warning: string): string | null {
+export function formatProviderWarning(
+  warning: string,
+  locale: Locale = DEFAULT_LOCALE,
+): string | null {
   const trimmed = compactWhitespace(warning);
   if (!trimmed) return null;
   const lower = trimmed.toLowerCase();
@@ -54,22 +58,28 @@ export function formatProviderWarning(warning: string): string | null {
 
   const unavailable = trimmed.match(/^([a-z0-9_.-]+)\s+unavailable:\s*(.*)$/i);
   if (unavailable) {
-    return `${providerLabel(unavailable[1])} unavailable: ${cleanProviderDetail(unavailable[2])}`;
+    return t(locale, "notice.providerUnavailable", {
+      provider: providerLabel(unavailable[1]),
+      detail: cleanProviderDetail(unavailable[2], locale),
+    });
   }
 
   const prefixed = trimmed.match(/^([a-z0-9_.-]+):\s*(.*)$/i);
   if (prefixed) {
-    return `${providerLabel(prefixed[1])}: ${cleanProviderDetail(prefixed[2])}`;
+    return `${providerLabel(prefixed[1])}: ${cleanProviderDetail(prefixed[2], locale)}`;
   }
 
-  return cleanProviderDetail(trimmed);
+  return cleanProviderDetail(trimmed, locale);
 }
 
-export function collectProviderNotices(warnings: string[]): string[] {
+export function collectProviderNotices(
+  warnings: string[],
+  locale: Locale = DEFAULT_LOCALE,
+): string[] {
   const seen = new Set<string>();
   const notices: string[] = [];
   for (const warning of warnings) {
-    const formatted = formatProviderWarning(warning);
+    const formatted = formatProviderWarning(warning, locale);
     if (!formatted || seen.has(formatted)) continue;
     seen.add(formatted);
     notices.push(formatted);
@@ -77,20 +87,23 @@ export function collectProviderNotices(warnings: string[]): string[] {
   return notices;
 }
 
-export function formatQuoteError(error: string): string {
+export function formatQuoteError(
+  error: string,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   const lower = error.toLowerCase();
   if (
     lower.includes("rate limit") ||
     lower.includes("too many requests") ||
     lower.includes("status 429")
   ) {
-    return "Quote providers are temporarily rate-limited. Please try again in a few minutes.";
+    return t(locale, "notice.quoteError.rateLimited");
   }
   if (lower.includes("timeout") || lower.includes("deadline exceeded")) {
-    return "Quote providers timed out. Please try again.";
+    return t(locale, "notice.quoteError.timeout");
   }
   if (lower.includes("all cross-chain providers failed")) {
-    return "No quote provider could return a route right now. Please try again shortly.";
+    return t(locale, "notice.quoteError.allFailed");
   }
   return error.length > 180 ? `${error.slice(0, 180)}…` : error;
 }

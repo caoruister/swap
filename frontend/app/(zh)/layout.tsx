@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import "./globals.css";
+import "../globals.css";
+import { LocaleProvider } from "@/components/LocaleProvider";
 import { WalletProvider } from "@/components/WalletProvider";
 import { DEFAULT_BRAND_NAME, DEFAULT_BRAND_STYLE } from "@/lib/brand";
 
@@ -8,9 +9,9 @@ const siteUrl = (
   process.env.NEXT_PUBLIC_SITE_URL?.trim() || "http://localhost:3000"
 ).replace(/\/$/, "");
 
-const title = `${DEFAULT_BRAND_NAME} | Cross-Chain Aggregator`;
+const title = `${DEFAULT_BRAND_NAME} | 跨链兑换聚合器`;
 const description =
-  "Compare live cross-chain swap quotes across LI.FI, Bungee and leading DEX aggregators. Non-custodial execution with wallet signing, risk checks and live transfer tracking.";
+  "对比 LI.FI、Bungee、OKX DEX、Jupiter 等聚合器与直转服务商的实时兑换报价，非托管执行，支持钱包签名、风险提示与到账跟踪。";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -21,29 +22,34 @@ export const metadata: Metadata = {
   description,
   applicationName: DEFAULT_BRAND_NAME,
   keywords: [
-    "cross-chain swap",
-    "swap aggregator",
-    "crypto bridge",
-    "DEX aggregator",
+    "跨链兑换",
+    "兑换聚合器",
+    "数字货币 跨链桥",
+    "DEX 聚合器",
+    "非托管",
     "LI.FI",
     "Bungee",
-    "Jupiter",
-    "non-custodial",
+    "OKX DEX",
   ],
   robots: {
     index: true,
     follow: true,
   },
   alternates: {
-    canonical: "/",
+    canonical: "/zh",
+    languages: {
+      en: "/",
+      "zh-Hans": "/zh",
+      "x-default": "/",
+    },
   },
   openGraph: {
     type: "website",
-    url: siteUrl,
+    url: `${siteUrl}/zh`,
     siteName: DEFAULT_BRAND_NAME,
     title,
     description,
-    locale: "en_US",
+    locale: "zh_CN",
   },
   twitter: {
     card: "summary",
@@ -52,11 +58,13 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default function ZhRootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="dark">
+    <html lang="zh-Hans" className="dark">
       <body className="antialiased" style={DEFAULT_BRAND_STYLE}>
-        <WalletProvider>{children}</WalletProvider>
+        <LocaleProvider locale="zh">
+          <WalletProvider>{children}</WalletProvider>
+        </LocaleProvider>
       </body>
     </html>
   );

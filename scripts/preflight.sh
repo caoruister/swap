@@ -179,6 +179,12 @@ else
   skip "Home HSTS (EXPECT_HSTS=0)"
 fi
 
+fetch "/zh"
+expect_status "Chinese home page" 200
+expect_body "Chinese home lang" 'lang="zh-Hans"'
+expect_body "Chinese home positioning" "热门兑换路线"
+expect_body "Chinese home hreflang" 'hreflang="zh-Hans"'
+
 fetch "/swap"
 expect_status "Swap routes index" 200
 expect_body "Swap routes index payload" "Crypto swap routes"

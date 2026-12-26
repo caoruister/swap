@@ -1,0 +1,95 @@
+import { expect, test } from "@playwright/test";
+
+test("Chinese home page renders translated swap experience with hreflang links", async ({
+  page,
+  request,
+}) => {
+  const response = await page.goto("/zh");
+  expect(response?.status()).toBe(200);
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+  await expect(page).toHaveTitle("SwapMesh | 跨链兑换聚合器");
+  await expect(page.getByRole("heading", { name: /比价。选路。/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "热门兑换路线" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "钱包负责保管资产，SwapMesh 帮你决定在哪兑换。" }),
+  ).toBeVisible();
+
+  const alternates = await page.locator('link[rel="alternate"][hreflang]').evaluateAll((links) =>
+    links.map((link) => ({
+      hreflang: link.getAttribute("hreflang"),
+      href: link.getAttribute("href"),
+    })),
+  );
+  const zhAlternate = alternates.find((item) => item.hreflang === "zh-Hans");
+  const enAlternate = alternates.find((item) => item.hreflang === "en");
+  expect(zhAlternate?.href ?? "").toMatch(/\/zh$/);
+  expect(enAlternate?.href ?? "").toMatch(/^https?:\/\/[^/]+\/?$/);
+
+  const switcher = page.getByRole("link", { name: "Switch to English" }).first();
+  await expect(switcher).toHaveAttribute("href", "/");
+
+  const sitemap = await request.get("/sitemap.xml");
+  expect(sitemap.status()).toBe(200);
+  expect(await sitemap.text()).toContain("/zh");
+});
+
+test("Chinese home widget compares routes and offers wallet and direct execution", async ({
+  page,
+}) => {
+  await page.goto("/zh");
+  await page.getByRole("button", { name: "你接收 网络" }).click();
+  await page.getByRole("option", { name: /Ethereum/ }).click();
+  await page.getByLabel("你发送 数量").fill("1");
+  await expect(page.getByText("已对比 3 条路线", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("button", { name: "连接钱包以执行" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "路线对比" })).toBeVisible();
+  await expect(page.getByText("最优", { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "直接转账兑换" }).first(),
+  ).toBeVisible();
+
+  const directPanel = page.locator("section").filter({ hasText: "直接转账（无需钱包）" });
+  await expect(directPanel).toBeVisible({ timeout: 15_000 });
+  await expect(directPanel.getByRole("link", { name: "打开直接转账" })).toBeVisible();
+});
+
+test("English pages keep the English locale and point to the Chinese home", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { name: "Compare. Route. Swap." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Switch to Chinese" }).first()).toHaveAttribute(
+    "href",
+    "/zh",
+  );
+  const alternates = await page.locator('link[rel="alternate"][hreflang]').evaluateAll((links) =>
+    links.map((link) => link.getAttribute("hreflang")),
+  );
+  expect(alternates).toEqual(expect.arrayContaining(["en", "zh-Hans"]));
+});
+
+test.describe("Chinese home on phone viewport", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("renders without horizontal overflow or console errors", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text().slice(0, 120));
+    });
+    page.on("pageerror", (err) => errors.push("pageerror: " + err.message.slice(0, 120)));
+
+    await page.goto("/zh");
+    await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "兑换路线" }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "连接钱包" })).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect(errors).toEqual([]);
+  });
+});

@@ -1,3 +1,5 @@
+import { DEFAULT_LOCALE, t, type Locale, type MessageKey } from "@/lib/i18n";
+
 export function formatAmount(
   value: string | number | null | undefined,
   maxDecimals = 6,
@@ -91,71 +93,84 @@ export function providerLabel(provider: string): string {
   return labels[provider] ?? provider;
 }
 
-export function providerTypeLabel(providerType: string): string {
-  const labels: Record<string, string> = {
-    crosschain: "Cross-chain",
-    dex: "DEX",
-    mock: "Demo",
-  };
-  return labels[providerType] ?? providerType;
-}
-
-export function stepTypeLabel(type: string): string {
-  const labels: Record<string, string> = {
-    bridge: "Bridge",
-    swap: "Swap",
-    protocol: "Fee",
-    lifi: "LI.FI",
-    off_chain: "Off-chain",
-    unknown: "Step",
-  };
-  return labels[type] ?? type;
-}
-
-export function riskLabel(level: string): string {
-  const labels: Record<string, string> = {
-    low: "Low risk",
-    medium: "Medium risk",
-    high: "High risk",
-  };
-  return labels[level] ?? level;
-}
-
-const RISK_FLAG_LABELS: Record<string, string> = {
-  high_price_impact: "High price impact",
-  elevated_price_impact: "Elevated price impact",
-  high_slippage: "High slippage",
-  elevated_slippage: "Elevated slippage",
-  long_eta: "Long ETA",
-  missing_min_output: "No minimum output",
-  missing_amount_out: "Missing output amount",
-  mock_provider: "Demo quote",
-  not_executable: "Not executable",
-  unexpected_native_approval: "Unexpected approval",
-  unsupported_transaction_type: "Unsupported transaction type",
-  unsupported_transaction_kind: "Unsupported transaction type",
-  invalid_transaction_request: "Invalid transaction request",
-  missing_transaction_request: "Missing transaction request",
-  unsupported_steps: "Unsupported route steps",
-  provider_flag: "Provider warning",
-  third_party_custody: "Third-party custody",
-  non_atomic: "Non-atomic",
-  floating_rate: "Floating rate",
-  kyc_required: "KYC required",
-  high_kyc: "High KYC",
+const PROVIDER_TYPE_KEYS: Record<string, MessageKey> = {
+  crosschain: "ptype.crosschain",
+  dex: "ptype.dex",
+  mock: "ptype.mock",
 };
 
-export function riskFlagLabel(flag: string): string | null {
+export function providerTypeLabel(
+  providerType: string,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const key = PROVIDER_TYPE_KEYS[providerType];
+  return key ? t(locale, key) : providerType;
+}
+
+const STEP_TYPE_KEYS: Record<string, MessageKey> = {
+  bridge: "step.bridge",
+  swap: "step.swap",
+  protocol: "step.protocol",
+  off_chain: "step.offChain",
+  unknown: "step.unknown",
+};
+
+export function stepTypeLabel(type: string, locale: Locale = DEFAULT_LOCALE): string {
+  if (type === "lifi") return "LI.FI";
+  const key = STEP_TYPE_KEYS[type];
+  return key ? t(locale, key) : type;
+}
+
+const RISK_LEVEL_KEYS: Record<string, MessageKey> = {
+  low: "risk.low",
+  medium: "risk.medium",
+  high: "risk.high",
+};
+
+export function riskLabel(level: string, locale: Locale = DEFAULT_LOCALE): string {
+  const key = RISK_LEVEL_KEYS[level];
+  return key ? t(locale, key) : level;
+}
+
+const RISK_FLAG_KEYS: Record<string, MessageKey> = {
+  high_price_impact: "riskFlag.high_price_impact",
+  elevated_price_impact: "riskFlag.elevated_price_impact",
+  high_slippage: "riskFlag.high_slippage",
+  elevated_slippage: "riskFlag.elevated_slippage",
+  long_eta: "riskFlag.long_eta",
+  missing_min_output: "riskFlag.missing_min_output",
+  missing_amount_out: "riskFlag.missing_amount_out",
+  mock_provider: "riskFlag.mock_provider",
+  not_executable: "riskFlag.not_executable",
+  unexpected_native_approval: "riskFlag.unexpected_native_approval",
+  unsupported_transaction_type: "riskFlag.unsupported_transaction_type",
+  unsupported_transaction_kind: "riskFlag.unsupported_transaction_kind",
+  invalid_transaction_request: "riskFlag.invalid_transaction_request",
+  missing_transaction_request: "riskFlag.missing_transaction_request",
+  unsupported_steps: "riskFlag.unsupported_steps",
+  provider_flag: "riskFlag.provider_flag",
+  third_party_custody: "riskFlag.third_party_custody",
+  non_atomic: "riskFlag.non_atomic",
+  floating_rate: "riskFlag.floating_rate",
+  kyc_required: "riskFlag.kyc_required",
+  high_kyc: "riskFlag.high_kyc",
+};
+
+export function riskFlagLabel(flag: string, locale: Locale = DEFAULT_LOCALE): string | null {
   if (flag === "placeholder_address") {
     return null;
   }
-  return RISK_FLAG_LABELS[flag] ?? flag.replace(/_/g, " ");
+  const key = RISK_FLAG_KEYS[flag];
+  return key ? t(locale, key) : flag.replace(/_/g, " ");
 }
 
-export function riskFlagsLabel(flags: string[] | undefined): string {
+export function riskFlagsLabel(
+  flags: string[] | undefined,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   if (!flags?.length) return "";
   return flags
-    .map(riskFlagLabel)
+    .map((flag) => riskFlagLabel(flag, locale))
     .filter((label): label is string => Boolean(label))
     .join(", ");
 }

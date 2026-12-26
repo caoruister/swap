@@ -16,15 +16,12 @@ import TransactionHistory from "@/components/TransactionHistory";
 import PriceAlerts from "@/components/PriceAlerts";
 import SplitRoutePlanner from "@/components/SplitRoutePlanner";
 import MultiHopPlanner from "@/components/MultiHopPlanner";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import { useWallet } from "@/components/WalletProvider";
 import BrandMark from "@/components/BrandMark";
 import { DEFAULT_BRAND_NAME } from "@/lib/brand";
 import { directSwapHref } from "@/lib/directSwap";
-import {
-  ROUTING_STRATEGIES,
-  normalizeStrategy,
-  type RoutingStrategy,
-} from "@/lib/routing";
+import { normalizeStrategy, routingStrategies, type RoutingStrategy } from "@/lib/routing";
 import { ChevronDownIcon, SwapVerticalIcon } from "@/components/icons";
 
 interface SwapWidgetProps {
@@ -112,6 +109,9 @@ export default function SwapWidget({
   onQuoteChange,
   onTracked,
 }: SwapWidgetProps) {
+  const tr = useT();
+  const locale = useLocale();
+  const strategies = routingStrategies(locale);
   const {
     chains,
     loading: chainsLoading,
@@ -276,8 +276,8 @@ export default function SwapWidget({
   const directFirst = directFallback && directQuotesAvailable;
   const walletFallbackNotice = directFallback
     ? directQuotesAvailable
-      ? "No wallet-signed route is available for this pair right now. Compare the direct transfer providers below — no wallet connection is required."
-      : "Checking direct transfer providers for this pair…"
+      ? tr("widget.fallback.direct")
+      : tr("widget.fallback.checking")
     : null;
   const directHref = useMemo(
     () =>
@@ -392,37 +392,39 @@ export default function SwapWidget({
   const recipientHint =
     toChain?.family === "evm"
       ? recipientAutoFilled
-        ? "Defaults to connected EVM wallet"
-        : "EVM destination address"
+        ? tr("widget.recipientHint.evmDefault")
+        : tr("widget.recipientHint.evm")
       : toChain?.family === "solana"
         ? recipientAutoFilled
-          ? "Defaults to connected Solana wallet"
-          : "Solana destination address"
+          ? tr("widget.recipientHint.solanaDefault")
+          : tr("widget.recipientHint.solana")
         : toChain?.family === "bitcoin"
-          ? "Bitcoin destination address"
+          ? tr("widget.recipientHint.bitcoin")
           : toChain?.family === "litecoin"
-            ? "Litecoin destination address"
+            ? tr("widget.recipientHint.litecoin")
             : toChain?.family === "tron"
-              ? "Tron destination address"
+              ? tr("widget.recipientHint.tron")
               : toChain?.family === "ton"
-                ? "TON destination address"
-                : `${toChain?.name ?? "Destination"} address`;
+                ? tr("widget.recipientHint.ton")
+                : tr("widget.recipientHint.generic", {
+                    name: toChain?.name ?? (locale === "zh" ? "目标" : "Destination"),
+                  });
   const recipientPlaceholder =
     toChain?.family === "solana"
       ? recipientAutoFilled
-        ? "Solana wallet address (optional — defaults to connected wallet)"
-        : "Solana wallet address"
+        ? tr("widget.recipientPlaceholder.solanaDefault")
+        : tr("widget.recipientPlaceholder.solana")
       : toChain?.family === "bitcoin"
-        ? "Bitcoin address"
+        ? tr("widget.recipientPlaceholder.bitcoin")
         : toChain?.family === "litecoin"
-          ? "L… or ltc1… Litecoin address"
+          ? tr("widget.recipientPlaceholder.litecoin")
           : toChain?.family === "tron"
-            ? "T… TRON address"
+            ? tr("widget.recipientPlaceholder.tron")
             : toChain?.family === "ton"
-              ? "UQ… or EQ… TON address"
+              ? tr("widget.recipientPlaceholder.ton")
               : recipientAutoFilled
-                ? "0x… (optional — defaults to connected wallet)"
-                : "0x… recipient address";
+                ? tr("widget.recipientPlaceholder.evmDefault")
+                : tr("widget.recipientPlaceholder.evm");
   const showBrandMark = Boolean(brandLogo || brandName);
   const headingText = title || brandName || "";
   const brandMarkName = brandName || title || DEFAULT_BRAND_NAME;
@@ -430,8 +432,8 @@ export default function SwapWidget({
     brandName && title && brandName !== title
       ? brandName
       : compact
-        ? "Non-custodial"
-        : "Cross-chain · Non-custodial";
+        ? tr("widget.subtitle.compact")
+        : tr("widget.subtitle.full");
 
   const walletConnected = Boolean(wallet.address || wallet.solanaAddress);
   const hasAdvancedTools = showAlerts || showSplitPlanner || showMultiHopPlanner;
@@ -508,7 +510,7 @@ export default function SwapWidget({
               <span />
             )}
             <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-400">
-              Slippage 0.5%
+              {tr("widget.slippage")}
             </span>
           </div>
 
@@ -533,7 +535,7 @@ export default function SwapWidget({
           ) : null}
 
           <SwapPanel
-            label="You send"
+            label={tr("widget.send")}
             amount={amount}
             onAmountChange={setAmount}
             usdValue={sendUsd}
@@ -560,7 +562,7 @@ export default function SwapWidget({
           </div>
 
           <SwapPanel
-            label="You receive"
+            label={tr("widget.receive")}
             amount={receiveAmount}
             readOnly
             loadingValue={quoteLoading}
@@ -580,7 +582,7 @@ export default function SwapWidget({
               htmlFor="recipient-address"
               className="flex items-center justify-between gap-2 text-[11px] text-slate-500"
             >
-              <span>Recipient address</span>
+              <span>{tr("widget.recipient")}</span>
               <span>{recipientHint}</span>
             </label>
             <input
@@ -597,17 +599,17 @@ export default function SwapWidget({
 
           <div className="mt-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-500">Routing strategy</span>
+              <span className="text-[11px] text-slate-500">{tr("widget.strategy")}</span>
               <span className="text-right text-[11px] text-slate-600">
-                {ROUTING_STRATEGIES.find((option) => option.value === strategy)?.description}
+                {strategies.find((option) => option.value === strategy)?.description}
               </span>
             </div>
             <div
               role="radiogroup"
-              aria-label="Routing strategy"
+              aria-label={tr("widget.strategy")}
               className="mt-1.5 flex flex-wrap gap-1.5"
             >
-              {ROUTING_STRATEGIES.map((option) => {
+              {strategies.map((option) => {
                 const active = strategy === option.value;
                 return (
                   <button
@@ -643,28 +645,33 @@ export default function SwapWidget({
                   aria-hidden="true"
                   className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--brand-contrast-soft)] border-t-[var(--brand-accent-contrast)]"
                 />
-                Finding best routes…
+                {tr("widget.getQuotes.loading")}
               </>
             ) : (
-              "Get Quotes"
+              tr("widget.getQuotes")
             )}
           </button>
 
           <div className="mt-3 flex items-center justify-between gap-3 text-[11px] text-slate-500">
             <span>
               {!quoteRequest
-                ? "Enter a valid amount and token pair"
+                ? tr("widget.status.invalid")
                 : loading
-                  ? "Comparing routes across providers…"
+                  ? tr("widget.status.comparing")
                   : directFallback
                     ? directQuotesAvailable
-                      ? "Wallet routes unavailable · direct transfer shown below"
-                      : "Checking direct transfer providers…"
+                      ? tr("widget.status.directFallback")
+                      : tr("widget.status.checkingDirect")
                     : quotes.length > 0
-                      ? `${quotes.length} ${quotes.length === 1 ? "route" : "routes"} compared`
+                      ? tr(
+                          quotes.length === 1
+                            ? "widget.status.routes.one"
+                            : "widget.status.routes.other",
+                          { count: quotes.length },
+                        )
                       : data
-                        ? "No wallet routes available"
-                        : "Quotes refresh automatically as you type"}
+                        ? tr("widget.status.none")
+                        : tr("widget.status.idle")}
             </span>
             {selectedQuote ? (
               <span className="whitespace-nowrap text-slate-400">
@@ -693,8 +700,7 @@ export default function SwapWidget({
 
           {showDisclaimer ? (
             <p className="mt-4 text-center text-[11px] leading-relaxed text-slate-600">
-              Quotes are indicative and non-custodial. Always verify transactions in your
-              wallet before confirming.
+              {tr("widget.disclaimer")}
             </p>
           ) : null}
         </div>
@@ -726,9 +732,11 @@ export default function SwapWidget({
             <details className="group mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 sm:p-5">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] [&::-webkit-details-marker]:hidden">
                 <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-white">More tools</span>
+                  <span className="block text-sm font-semibold text-white">
+                    {tr("widget.moreTools")}
+                  </span>
                   <span className="mt-0.5 block text-[11px] text-slate-500">
-                    Price alerts · Split route planner · Multi-hop planner
+                    {tr("widget.moreTools.hint")}
                   </span>
                 </span>
                 <ChevronDownIcon className="h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-180" />

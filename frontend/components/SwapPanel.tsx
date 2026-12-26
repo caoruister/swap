@@ -1,6 +1,7 @@
 "use client";
 
 import type { Chain, Token } from "@/types/api";
+import { useT } from "@/components/LocaleProvider";
 import ChainSelect from "@/components/ChainSelect";
 import TokenSelect from "@/components/TokenSelect";
 
@@ -48,6 +49,7 @@ export default function SwapPanel({
   onTokenChange,
   placeholder = "0.0",
 }: SwapPanelProps) {
+  const tr = useT();
   const selectedChain = chains.find((chain) => chain.id === chainId);
   const selectedToken = tokens.find((token) => token.symbol === tokenSymbol);
 
@@ -61,7 +63,7 @@ export default function SwapPanel({
           chains={chains}
           value={chainId}
           onChange={onChainChange}
-          label={`${label} network`}
+          label={tr("widget.networkAria", { label })}
           disabled={chainsLoading || chains.length === 0}
         />
       </div>
@@ -72,7 +74,7 @@ export default function SwapPanel({
             loadingValue ? (
               <div
                 className="h-10 w-44 animate-pulse rounded-lg bg-white/10"
-                aria-label="Loading quote"
+                aria-label={tr("widget.loadingQuote")}
               />
             ) : (
               <div className="truncate text-2xl font-semibold tracking-tight text-white sm:text-[2rem]">
@@ -85,7 +87,7 @@ export default function SwapPanel({
               inputMode="decimal"
               autoComplete="off"
               spellCheck={false}
-              aria-label={`${label} amount`}
+              aria-label={tr("widget.amountAria", { label })}
               value={amount}
               placeholder={placeholder}
               onChange={(event) => onAmountChange?.(sanitizeAmount(event.target.value))}
@@ -98,7 +100,7 @@ export default function SwapPanel({
           tokens={tokens}
           value={tokenSymbol}
           onChange={onTokenChange}
-          label={`${label} token`}
+          label={tr("widget.tokenAria", { label })}
           chainName={selectedChain?.name}
           loading={tokensLoading}
           disabled={!chainId}
@@ -110,10 +112,10 @@ export default function SwapPanel({
           {usdValue
             ? `≈ ${usdValue}`
             : readOnly && loadingValue
-              ? "Fetching best route…"
+              ? tr("widget.fetchingRoute")
               : readOnly
-                ? "Choose a route to preview"
-                : "Enter an amount to fetch quotes"}
+                ? tr("widget.chooseRoute")
+                : tr("widget.enterAmountHint")}
         </span>
         <span className="truncate text-right">
           {selectedToken ? `${selectedToken.name}` : selectedChain ? selectedChain.name : ""}

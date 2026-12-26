@@ -16,6 +16,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "hourly",
       priority: 1,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/`,
+          "zh-Hans": `${siteUrl}/zh`,
+        },
+      },
+    },
+    {
+      url: `${siteUrl}/zh`,
+      lastModified,
+      changeFrequency: "hourly",
+      priority: 0.9,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/`,
+          "zh-Hans": `${siteUrl}/zh`,
+        },
+      },
     },
     {
       url: `${siteUrl}/swap`,

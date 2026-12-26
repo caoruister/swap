@@ -7,69 +7,90 @@ import {
   ChevronDownIcon,
   SearchIcon,
 } from "@/components/icons";
+import { localizedHref, t, type MessageKey, type Locale } from "@/lib/i18n";
 import { SWAP_PAIRS, swapPairHref } from "@/lib/swapPairs";
 
-
-const WALLET_COMPARISON = [
+const WALLET_COMPARISON: ReadonlyArray<{
+  capability: MessageKey;
+  wallet: MessageKey;
+  swapmesh: MessageKey;
+}> = [
   {
-    capability: "Quote without connecting a wallet",
-    wallet: "Sometimes",
-    swapmesh: "Yes — live routes without a wallet connection",
+    capability: "home.compare.row1.capability",
+    wallet: "home.compare.row1.wallet",
+    swapmesh: "home.compare.row1.swapmesh",
   },
   {
-    capability: "Compare cross-chain aggregators and bridges",
-    wallet: "Depends on wallet",
-    swapmesh: "Multiple aggregators and direct providers compared side by side",
+    capability: "home.compare.row2.capability",
+    wallet: "home.compare.row2.wallet",
+    swapmesh: "home.compare.row2.swapmesh",
   },
   {
-    capability: "Aggregator vs aggregator pricing",
-    wallet: "Rarely",
-    swapmesh: "Core workflow",
+    capability: "home.compare.row3.capability",
+    wallet: "home.compare.row3.wallet",
+    swapmesh: "home.compare.row3.swapmesh",
   },
   {
-    capability: "Hardware wallet or exchange withdrawal swaps",
-    wallet: "Depends on wallet",
-    swapmesh: "Direct transfer orders with deposit instructions and disclosures",
+    capability: "home.compare.row4.capability",
+    wallet: "home.compare.row4.wallet",
+    swapmesh: "home.compare.row4.swapmesh",
   },
   {
-    capability: "Fees, ETA, minimum received and risk",
-    wallet: "Varies",
-    swapmesh: "Normalized output, fee breakdown, ETA and risk flags",
+    capability: "home.compare.row5.capability",
+    wallet: "home.compare.row5.wallet",
+    swapmesh: "home.compare.row5.swapmesh",
   },
   {
-    capability: "Historical quotes and provider ratings",
-    wallet: "Usually not a focus",
-    swapmesh: "Benchmark, recorded comparison and provider scores",
+    capability: "home.compare.row6.capability",
+    wallet: "home.compare.row6.wallet",
+    swapmesh: "home.compare.row6.swapmesh",
   },
   {
-    capability: "Routing strategy",
-    wallet: "Single default route",
-    swapmesh: "Best output, fastest, lowest risk, fewest steps or fixed rate",
+    capability: "home.compare.row7.capability",
+    wallet: "home.compare.row7.wallet",
+    swapmesh: "home.compare.row7.swapmesh",
   },
 ];
 
-const PROOF_LINKS = [
+const PROOF_LINKS: ReadonlyArray<{
+  href: string;
+  title: MessageKey;
+  description: MessageKey;
+}> = [
   {
     href: "/benchmark",
-    title: "Wallet vs SwapMesh benchmark",
-    description:
-      "Compare an observed wallet quote with live SwapMesh routes, or review recorded provider spread evidence.",
+    title: "home.proof.benchmark.title",
+    description: "home.proof.benchmark.body",
   },
   {
     href: "/compare",
-    title: "Recorded provider comparison",
-    description:
-      "See which provider wins each route and how wide the best-vs-worst spread is over time.",
+    title: "home.proof.compare.title",
+    description: "home.proof.compare.body",
   },
   {
     href: "/providers",
-    title: "Provider scores and disclosures",
-    description:
-      "Check ratings, settlement models, KYC notes and refund policies before choosing a route.",
+    title: "home.proof.providers.title",
+    description: "home.proof.providers.body",
   },
 ];
 
-export default function Home() {
+const FOOTER_LINKS: ReadonlyArray<{ href: string; label: MessageKey }> = [
+  { href: "/swap", label: "nav.swapRoutes" },
+  { href: "/direct", label: "nav.direct" },
+  { href: "/bridge", label: "nav.bridgeRoutes" },
+  { href: "/coins", label: "nav.coins" },
+  { href: "/providers", label: "nav.providers" },
+  { href: "/rates", label: "nav.rates" },
+  { href: "/compare", label: "nav.compare" },
+  { href: "/benchmark", label: "nav.benchmark" },
+  { href: "/developers", label: "nav.developers" },
+];
+
+export default function HomePage({ locale }: { locale: Locale }) {
+  const tr = (key: MessageKey, vars?: Record<string, string | number>) =>
+    t(locale, key, vars);
+  const href = (path: string) => localizedHref(locale, path);
+
   return (
     <div className="min-h-screen">
       <SiteHeader />
@@ -78,15 +99,14 @@ export default function Home() {
         <section className="mx-auto max-w-3xl text-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.2em] text-[var(--brand-accent)]">
             <SearchIcon className="h-3.5 w-3.5" />
-            The search engine for crypto swaps
+            {tr("home.badge")}
           </span>
           <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight text-white sm:text-5xl lg:text-6xl">
-            Compare. Route.{" "}
-            <span className="brand-gradient-text">Swap.</span>
+            {tr("home.title")}{" "}
+            <span className="brand-gradient-text">{tr("home.titleAccent")}</span>
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-balance text-sm leading-relaxed text-slate-400 sm:text-base">
-            Compare live swap quotes from DEX aggregators, bridges and direct-transfer
-            providers — then execute in your wallet or by direct transfer.
+            {tr("home.subtitle")}
           </p>
         </section>
 
@@ -96,12 +116,12 @@ export default function Home() {
 
         <section className="mt-10 sm:mt-12">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-white">Popular swap routes</h2>
+            <h2 className="text-sm font-semibold text-white">{tr("home.popular.title")}</h2>
             <Link
-              href="/swap"
+              href={href("/swap")}
               className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 transition hover:text-white"
             >
-              All routes
+              {tr("home.popular.all")}
               <ArrowRightIcon className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -109,7 +129,7 @@ export default function Home() {
             {SWAP_PAIRS.slice(0, 6).map((pair) => (
               <Link
                 key={pair.slug}
-                href={swapPairHref(pair.slug)}
+                href={href(swapPairHref(pair.slug))}
                 className="group flex items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5 transition hover:border-[var(--brand-accent-border)] hover:bg-white/[0.05]"
               >
                 <span className="min-w-0">
@@ -117,7 +137,10 @@ export default function Home() {
                     {pair.fromLabel} → {pair.toLabel}
                   </span>
                   <span className="mt-0.5 block truncate text-[11px] text-slate-500">
-                    {pair.fromChainName} to {pair.toChainName}
+                    {tr("home.pair.chains", {
+                      from: pair.fromChainName,
+                      to: pair.toChainName,
+                    })}
                   </span>
                 </span>
                 <ArrowRightIcon className="h-4 w-4 shrink-0 text-slate-500 transition group-hover:text-[var(--brand-accent)]" />
@@ -128,37 +151,30 @@ export default function Home() {
 
         <section className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4">
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-white">
-              No wallet connection? Use direct transfer
-            </h2>
+            <h2 className="text-sm font-semibold text-white">{tr("home.direct.title")}</h2>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
-              Compare providers that accept funds at a temporary deposit address and send the
-              output to your recipient address — useful for hardware wallets and exchange
-              withdrawals.
+              {tr("home.direct.body")}
             </p>
           </div>
           <Link
-            href="/direct"
+            href={href("/direct")}
             className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-[var(--brand-accent-border)] hover:text-white"
           >
-            Open direct swap
+            {tr("home.direct.cta")}
             <ArrowRightIcon className="h-3.5 w-3.5" />
           </Link>
         </section>
 
-        <section aria-label="Why SwapMesh" className="mt-10 sm:mt-12">
+        <section aria-label={tr("home.why.aria")} className="mt-10 sm:mt-12">
           <div className="max-w-3xl">
             <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-[var(--brand-accent)]">
-              Why open SwapMesh instead of your wallet?
+              {tr("home.why.eyebrow")}
             </span>
             <h2 className="mt-3 text-2xl font-semibold tracking-tight text-white">
-              Your wallet holds assets. SwapMesh helps you choose where to swap.
+              {tr("home.why.title")}
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-400">
-              Wallets excel at custody, balances and signing. SwapMesh is a
-              wallet-agnostic search layer that compares multiple liquidity
-              sources, exposes the real cost and lets you choose between
-              wallet-signed and direct-transfer execution.
+              {tr("home.why.body")}
             </p>
           </div>
 
@@ -166,15 +182,15 @@ export default function Home() {
             {PROOF_LINKS.map((item) => (
               <Link
                 key={item.href}
-                href={item.href}
+                href={href(item.href)}
                 className="group rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4 transition hover:border-[var(--brand-accent-border)] hover:bg-white/[0.05]"
               >
                 <span className="flex items-center justify-between gap-2 text-sm font-medium text-white">
-                  {item.title}
+                  {tr(item.title)}
                   <ArrowRightIcon className="h-4 w-4 shrink-0 text-slate-500 transition group-hover:text-[var(--brand-accent)]" />
                 </span>
                 <span className="mt-1.5 block text-xs leading-relaxed text-slate-500">
-                  {item.description}
+                  {tr(item.description)}
                 </span>
               </Link>
             ))}
@@ -182,29 +198,31 @@ export default function Home() {
 
           <details className="group mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 sm:p-5">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] [&::-webkit-details-marker]:hidden">
-              Compare SwapMesh with a typical wallet swap
+              {tr("home.compare.summary")}
               <ChevronDownIcon className="h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-180" />
             </summary>
             <div className="mt-4 overflow-x-auto rounded-2xl border border-white/[0.07]">
               <table className="w-full min-w-[44rem] text-left text-xs">
                 <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
                   <tr>
-                    <th className="px-4 py-3 font-medium">Capability</th>
-                    <th className="px-4 py-3 font-medium">Typical wallet swap</th>
-                    <th className="px-4 py-3 font-medium text-slate-300">SwapMesh</th>
+                    <th className="px-4 py-3 font-medium">{tr("home.compare.capability")}</th>
+                    <th className="px-4 py-3 font-medium">{tr("home.compare.wallet")}</th>
+                    <th className="px-4 py-3 font-medium text-slate-300">
+                      {tr("home.compare.swapmesh")}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.05]">
                   {WALLET_COMPARISON.map((row) => (
                     <tr key={row.capability} className="align-top">
                       <td className="px-4 py-3 font-medium text-slate-200">
-                        {row.capability}
+                        {tr(row.capability)}
                       </td>
-                      <td className="px-4 py-3 text-slate-500">{row.wallet}</td>
+                      <td className="px-4 py-3 text-slate-500">{tr(row.wallet)}</td>
                       <td className="px-4 py-3 text-slate-300">
                         <span className="flex items-start gap-2">
                           <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--brand-accent)]" />
-                          <span>{row.swapmesh}</span>
+                          <span>{tr(row.swapmesh)}</span>
                         </span>
                       </td>
                     </tr>
@@ -213,9 +231,7 @@ export default function Home() {
               </table>
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
-              Wallet capabilities vary by app, version, region and account tier.
-              This comparison describes SwapMesh&apos;s target workflow rather than a
-              claim that every wallet lacks these features.
+              {tr("home.compare.note")}
             </p>
           </details>
         </section>
@@ -226,36 +242,13 @@ export default function Home() {
           aria-label="Footer"
           className="mb-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-slate-500"
         >
-          <Link href="/swap" className="transition hover:text-white">
-            Swap routes
-          </Link>
-          <Link href="/direct" className="transition hover:text-white">
-            Direct swap
-          </Link>
-          <Link href="/bridge" className="transition hover:text-white">
-            Bridge routes
-          </Link>
-          <Link href="/coins" className="transition hover:text-white">
-            Coins
-          </Link>
-          <Link href="/providers" className="transition hover:text-white">
-            Providers
-          </Link>
-          <Link href="/rates" className="transition hover:text-white">
-            Rates
-          </Link>
-          <Link href="/compare" className="transition hover:text-white">
-            Compare
-          </Link>
-          <Link href="/benchmark" className="transition hover:text-white">
-            Benchmark
-          </Link>
-          <Link href="/developers" className="transition hover:text-white">
-            Developers
-          </Link>
+          {FOOTER_LINKS.map((item) => (
+            <Link key={item.href} href={href(item.href)} className="transition hover:text-white">
+              {tr(item.label)}
+            </Link>
+          ))}
         </nav>
-        Quotes are indicative only and are not an offer or financial advice. Cross-chain
-        transfers involve third-party bridge and DEX risk.
+        {tr("footer.disclaimer")}
       </footer>
     </div>
   );

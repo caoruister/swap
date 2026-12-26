@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Chain } from "@/types/api";
+import { useT } from "@/components/LocaleProvider";
 import { ChevronDownIcon } from "@/components/icons";
 
 const CHAIN_COLORS: Record<string, string> = {
@@ -48,6 +49,7 @@ export default function ChainSelect({
   label,
   disabled = false,
 }: ChainSelectProps) {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const selected = chains.find((chain) => chain.id === value);
@@ -82,7 +84,7 @@ export default function ChainSelect({
         className="inline-flex max-w-[11rem] items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] disabled:cursor-not-allowed disabled:opacity-50 sm:max-w-[13rem]"
       >
         <ChainDot chain={selected} />
-        <span className="truncate">{selected?.name ?? "Select network"}</span>
+        <span className="truncate">{selected?.name ?? tr("select.network")}</span>
         <ChevronDownIcon
           className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`}
         />

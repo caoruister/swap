@@ -12,6 +12,7 @@ import {
   riskLabel,
   stepTypeLabel,
 } from "@/lib/format";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import { collectProviderNotices, formatQuoteError } from "@/lib/quote-notices";
 import { strategyLabel } from "@/lib/routing";
 import { useQuoteExpiry } from "@/hooks/useQuoteExpiry";
@@ -40,10 +41,13 @@ function totalFeeLabel(quote: Quote): string {
   return "—";
 }
 
-function routeLabel(quote: Quote): string {
+function routeLabel(quote: Quote, locale: ReturnType<typeof useLocale>): string {
   if (!quote.route?.length) return providerLabel(quote.provider);
   return quote.route
-    .map((step) => `${stepTypeLabel(step.type)}${step.provider ? ` · ${step.provider}` : ""}`)
+    .map(
+      (step) =>
+        `${stepTypeLabel(step.type, locale)}${step.provider ? ` · ${step.provider}` : ""}`,
+    )
     .join(" → ");
 }
 
@@ -91,6 +95,8 @@ function QuoteRow({
   bestOutputQuote: Quote | null;
   onSelect: (quote: Quote) => void;
 }) {
+  const tr = useT();
+  const locale = useLocale();
   const disabled = !quote.executable;
   const bestOut = bestOutputQuote ? Number(bestOutputQuote.amount_out) : Number.NaN;
   const out = Number(quote.amount_out);
@@ -127,36 +133,36 @@ function QuoteRow({
               {providerLabel(quote.provider)}
             </span>
             <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-400">
-              {providerTypeLabel(quote.provider_type)}
+              {providerTypeLabel(quote.provider_type, locale)}
             </span>
             {best ? (
               <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
-                Best
+                {tr("quote.badge.best")}
               </span>
             ) : null}
             {disabled ? (
               <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-300">
-                Indicative
+                {tr("quote.badge.indicative")}
               </span>
             ) : null}
             {fastest ? (
               <span className="rounded-full border border-sky-400/25 bg-sky-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-sky-300">
-                Fastest
+                {tr("quote.badge.fastest")}
               </span>
             ) : null}
             {fewestSteps ? (
               <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-300">
-                Fewest steps
+                {tr("quote.badge.fewestSteps")}
               </span>
             ) : null}
             {quote.risk.level !== "low" ? (
               <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-300">
-                {riskLabel(quote.risk.level)}
+                {riskLabel(quote.risk.level, locale)}
               </span>
             ) : null}
           </div>
           <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
-            {routeLabel(quote)}
+            {routeLabel(quote, locale)}
           </p>
         </div>
         <div className="shrink-0 text-right">
@@ -174,9 +180,13 @@ function QuoteRow({
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.05] pt-2.5 text-[11px] text-slate-500">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="whitespace-nowrap">ETA {formatEta(quote.eta_seconds)}</span>
+          <span className="whitespace-nowrap">
+            {tr("quote.row.eta", { eta: formatEta(quote.eta_seconds) })}
+          </span>
           <span>·</span>
-          <span className="truncate">Fees {totalFeeLabel(quote)}</span>
+          <span className="truncate">
+            {tr("quote.row.fees", { fee: totalFeeLabel(quote) })}
+          </span>
         </div>
         <span
           className={`shrink-0 font-medium ${
@@ -187,19 +197,27 @@ function QuoteRow({
                 : "text-slate-400"
           }`}
         >
-          {disabled ? "Reference only" : selected ? "Selected" : "Select"}
+          {disabled
+            ? tr("quote.row.referenceOnly")
+            : selected
+              ? tr("quote.row.selected")
+              : tr("quote.row.select")}
         </span>
       </div>
       {showDelta || minOut ? (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
           {showDelta ? (
             <span className="text-amber-300/80">
-              {`−${formatAmount(deltaAmount, 6)} ${quote.to_token.symbol} (−${deltaPercent.toFixed(2)}%) vs highest output`}
+              {tr("quote.row.delta", {
+                amount: formatAmount(deltaAmount, 6),
+                symbol: quote.to_token.symbol,
+                percent: deltaPercent.toFixed(2),
+              })}
             </span>
           ) : null}
           {minOut ? (
             <span className="truncate">
-              Min {minOut} {quote.to_token.symbol}
+              {tr("quote.row.min", { amount: minOut, symbol: quote.to_token.symbol })}
             </span>
           ) : null}
         </div>
@@ -230,13 +248,16 @@ export default function QuotePanel({
   fromSymbol,
   toSymbol,
 }: QuotePanelProps) {
+  const tr = useT();
+  const locale = useLocale();
   const responseWarnings = response?.warnings ?? [];
-  const responseNotices = collectProviderNotices(responseWarnings);
-  const errorNotices = collectProviderNotices(errorWarnings);
+  const responseNotices = collectProviderNotices(responseWarnings, locale);
+  const errorNotices = collectProviderNotices(errorWarnings, locale);
   const selectedQuoteNotices = collectProviderNotices(
     (selectedQuote?.warnings ?? []).filter(
       (warning) => !responseWarnings.includes(warning),
     ),
+    locale,
   );
   const technicalError = error
     ? error.length > 600
@@ -244,7 +265,7 @@ export default function QuotePanel({
       : error
     : null;
   const selectedRiskFlags = selectedQuote
-    ? riskFlagsLabel(selectedQuote.risk.flags)
+    ? riskFlagsLabel(selectedQuote.risk.flags, locale)
     : "";
   const quoteExpiry = useQuoteExpiry(selectedQuote?.expires_at);
   const executableQuotes = quotes.filter((quote) => quote.executable);
@@ -256,19 +277,22 @@ export default function QuotePanel({
     <section className="min-w-0 rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-white">Route comparison</h2>
+          <h2 className="text-sm font-semibold text-white">{tr("quote.title")}</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            {fromSymbol || "From"} → {toSymbol || "To"}
+            {fromSymbol || (locale === "zh" ? "从" : "From")} →{" "}
+            {toSymbol || (locale === "zh" ? "到" : "To")}
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {response?.strategy ? (
             <span className="rounded-full border border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--brand-accent)]">
-              {strategyLabel(response.strategy)}
+              {strategyLabel(response.strategy, locale)}
             </span>
           ) : null}
           <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-400">
-            {quotes.length} {quotes.length === 1 ? "route" : "routes"}
+            {tr(quotes.length === 1 ? "quote.routes.one" : "quote.routes.other", {
+              count: quotes.length,
+            })}
           </span>
         </div>
       </div>
@@ -278,7 +302,7 @@ export default function QuotePanel({
           role="status"
           className="mt-4 rounded-2xl border border-sky-400/20 bg-sky-400/[0.06] p-3.5 text-xs text-sky-100"
         >
-          <p className="font-semibold text-sky-100">Wallet-signed routes unavailable</p>
+          <p className="font-semibold text-sky-100">{tr("quote.unavailable")}</p>
           <p className="mt-1 leading-relaxed text-sky-200/80">{fallbackNotice}</p>
         </div>
       ) : error ? (
@@ -286,12 +310,14 @@ export default function QuotePanel({
           role="alert"
           className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-3.5 text-xs text-rose-200"
         >
-          <p className="font-semibold text-rose-100">Unable to fetch quotes</p>
+          <p className="font-semibold text-rose-100">{tr("quote.error.title")}</p>
           <p className="mt-1 break-words text-rose-200/80">
-            {formatQuoteError(error)}
+            {formatQuoteError(error, locale)}
           </p>
           <details className="mt-2 text-[11px] text-rose-200/70">
-            <summary className="cursor-pointer select-none">Technical details</summary>
+            <summary className="cursor-pointer select-none">
+              {tr("quote.error.technical")}
+            </summary>
             {technicalError ? (
               <p className="mt-1 break-words font-mono leading-relaxed">
                 {technicalError}
@@ -313,7 +339,7 @@ export default function QuotePanel({
           role="status"
           className="mt-4 rounded-2xl border border-amber-400/15 bg-amber-400/[0.06] p-3 text-[11px] leading-relaxed text-amber-200/85"
         >
-          <p className="font-medium text-amber-100">Provider notices</p>
+          <p className="font-medium text-amber-100">{tr("quote.notices")}</p>
           <ul className="mt-1 list-disc space-y-1 break-words pl-4">
             {responseNotices.map((notice) => (
               <li key={notice}>{notice}</li>
@@ -327,7 +353,7 @@ export default function QuotePanel({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                Selected route
+                {tr("quote.selectedRoute")}
               </p>
               <div className="mt-1.5 flex flex-wrap items-center gap-2">
                 <TokenIcon symbol={selectedQuote.to_token.symbol} size="lg" />
@@ -357,7 +383,7 @@ export default function QuotePanel({
             <div className="mt-4">
               <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
                 <RouteIcon className="h-3.5 w-3.5" />
-                Route
+                {tr("quote.route")}
               </p>
               <div className="flex flex-wrap items-center gap-1.5">
                 {selectedQuote.route.map((step, index) => (
@@ -366,7 +392,7 @@ export default function QuotePanel({
                       <ArrowRightIcon className="h-3 w-3 text-slate-600" />
                     ) : null}
                     <span className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-slate-300">
-                      <span className="text-slate-500">{stepTypeLabel(step.type)}</span>
+                      <span className="text-slate-500">{stepTypeLabel(step.type, locale)}</span>
                       {step.provider ? (
                         <span className="ml-1 font-medium text-slate-200">
                           {step.provider}
@@ -380,52 +406,60 @@ export default function QuotePanel({
           ) : null}
 
           <div className="mt-4 space-y-2 border-t border-white/[0.06] pt-3">
-            <DetailRow label="Network fee" value={formatUsd(selectedQuote.fees.gas_usd)} />
+            <DetailRow
+              label={tr("quote.detail.networkFee")}
+              value={formatUsd(selectedQuote.fees.gas_usd)}
+            />
             {selectedQuote.fees.protocol_fee_usd ? (
               <DetailRow
-                label="Protocol fee"
+                label={tr("quote.detail.protocolFee")}
                 value={formatUsd(selectedQuote.fees.protocol_fee_usd)}
               />
             ) : null}
             {selectedQuote.fees.bridge_fee_usd ? (
               <DetailRow
-                label="Bridge fee"
+                label={tr("quote.detail.bridgeFee")}
                 value={formatUsd(selectedQuote.fees.bridge_fee_usd)}
               />
             ) : null}
             {selectedQuote.fees.integrator_fee_usd ? (
               <DetailRow
-                label="Integrator fee"
+                label={tr("quote.detail.integratorFee")}
                 value={formatUsd(selectedQuote.fees.integrator_fee_usd)}
               />
             ) : null}
             {selectedQuote.amount_out_min ? (
               <DetailRow
-                label="Minimum received"
+                label={tr("quote.detail.minReceived")}
                 value={`${formatAmount(selectedQuote.amount_out_min, 6)} ${selectedQuote.to_token.symbol}`}
               />
             ) : null}
-            <DetailRow label="Total fees" value={totalFeeLabel(selectedQuote)} />
-            <DetailRow label="Estimated time" value={formatEta(selectedQuote.eta_seconds)} />
+            <DetailRow label={tr("quote.detail.totalFees")} value={totalFeeLabel(selectedQuote)} />
+            <DetailRow
+              label={tr("quote.detail.estimatedTime")}
+              value={formatEta(selectedQuote.eta_seconds)}
+            />
             {quoteExpiry.secondsRemaining !== null ? (
               <DetailRow
-                label="Quote expires"
+                label={tr("quote.detail.quoteExpires")}
                 value={
                   quoteExpiry.expired
-                    ? "Expired"
-                    : `in ${formatCountdown(quoteExpiry.secondsRemaining)}`
+                    ? tr("quote.detail.expired")
+                    : tr("quote.detail.expiresIn", {
+                        duration: formatCountdown(quoteExpiry.secondsRemaining),
+                      })
                 }
               />
             ) : null}
             {selectedQuote.price_impact ? (
-              <DetailRow label="Price impact" value={selectedQuote.price_impact} />
+              <DetailRow label={tr("quote.detail.priceImpact")} value={selectedQuote.price_impact} />
             ) : null}
             <DetailRow
-              label="Risk"
+              label={tr("quote.detail.risk")}
               value={
                 selectedRiskFlags
-                  ? `${riskLabel(selectedQuote.risk.level)} · ${selectedRiskFlags}`
-                  : riskLabel(selectedQuote.risk.level)
+                  ? `${riskLabel(selectedQuote.risk.level, locale)} · ${selectedRiskFlags}`
+                  : riskLabel(selectedQuote.risk.level, locale)
               }
             />
           </div>
@@ -472,21 +506,17 @@ export default function QuotePanel({
         ) : !error ? (
           <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-8 text-center">
             <p className="text-sm font-medium text-slate-300">
-              {response ? "No routes available for this pair" : "No quotes yet"}
+              {response ? tr("quote.empty.noRoutes") : tr("quote.empty.noQuotes")}
             </p>
             <p className="mx-auto mt-1.5 max-w-xs text-xs leading-relaxed text-slate-500">
-              {response
-                ? "Try a different amount, token, or network pair."
-                : "Enter an amount and select Get Quotes to compare live routes across configured cross-chain and DEX providers."}
+              {response ? tr("quote.empty.noRoutesHint") : tr("quote.empty.noQuotesHint")}
             </p>
           </div>
         ) : null}
       </div>
 
       <p className="mt-4 text-[11px] leading-relaxed text-slate-600">
-        {response?.strategy_reason ||
-          "Routes are sorted by normalized output amount."}{" "}
-        Indicative quotes are comparison-only and are never selected as the best executable route.
+        {response?.strategy_reason || tr("quote.footer.sort")} {tr("quote.footer.indicative")}
       </p>
     </section>
   );

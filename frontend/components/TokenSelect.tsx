@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Token } from "@/types/api";
+import { useT } from "@/components/LocaleProvider";
 import TokenIcon from "@/components/TokenIcon";
 import { CheckIcon, ChevronDownIcon, SearchIcon } from "@/components/icons";
 
@@ -24,6 +25,7 @@ export default function TokenSelect({
   loading = false,
   disabled = false,
 }: TokenSelectProps) {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
@@ -82,7 +84,7 @@ export default function TokenSelect({
           <span className="h-8 w-8 rounded-full bg-slate-700" aria-hidden="true" />
         )}
         <span className="min-w-[3.5rem] text-left">
-          {loading ? "Loading…" : selected?.symbol ?? "Token"}
+          {loading ? tr("select.loading") : selected?.symbol ?? tr("select.token")}
         </span>
         <ChevronDownIcon
           className={`h-4 w-4 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`}
@@ -98,14 +100,14 @@ export default function TokenSelect({
                 type="text"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search symbol or address"
+                placeholder={tr("select.tokenSearch")}
                 autoFocus
                 className="w-full bg-transparent text-sm text-white placeholder:text-slate-500 focus:outline-none"
               />
             </div>
             {chainName ? (
               <p className="mt-2 px-1 text-[11px] text-slate-500">
-                Tokens on {chainName}
+                {tr("select.tokensOn", { chain: chainName })}
               </p>
             ) : null}
           </div>
@@ -117,7 +119,7 @@ export default function TokenSelect({
           >
             {filtered.length === 0 ? (
               <p className="px-3 py-6 text-center text-sm text-slate-500">
-                No tokens found
+                {tr("select.noTokens")}
               </p>
             ) : (
               filtered.map((token) => {

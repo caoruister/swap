@@ -74,12 +74,12 @@ internal/
   providers/dex/paraswap/      ParaSwap (Velora Market API) same-chain EVM quote, approval/swap and receipt status adapter
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
-  app/                       page, /swap, /bridge, /coins, /coins/[coin], /direct, /providers, /providers/[provider], /rates, /compare, /developers routes, /embed, /admin, layout, global styles, robots/sitemap
-  components/                SwapWidget, DirectSwapWidget, DirectOrderTracker, DepositAddressQr, PairRouteEvidence, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkWorkspace, WalletQuoteComparator, BenchmarkEvidence, BenchmarkBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
+  app/                       robots/sitemap/manifest/icon plus two root-layout route groups: (en) with the English pages (/, /swap, /swap/[pair], /bridge, /bridge/[pair], /coins, /coins/[coin], /direct, /direct/order/[id], /providers, /providers/[provider], /rates, /compare, /benchmark, /developers, /embed, /admin) and (zh) with the Simplified Chinese pages under /zh
+  components/                HomePage (shared English/Chinese home), LocaleProvider (locale context + useT), SwapWidget, DirectSwapWidget, DirectOrderTracker, DepositAddressQr, PairRouteEvidence, EmbedWidget, BrandMark, AdminConsole, SwapPanel, QuotePanel, ExecuteSwap, TransactionHistory, PriceAlerts, SplitRoutePlanner, MultiHopPlanner, ProviderDirectory, ProviderProfile, BenchmarkWorkspace, WalletQuoteComparator, BenchmarkEvidence, BenchmarkBoard, RatesBoard, RateTrendChart, WalletProvider, WalletConnectModal, selectors, icons
   e2e/                       Playwright specs + deterministic quote stub and cross-origin SDK host page
   playwright.config.ts       starts stub, Go API and built Next.js app for E2E
   hooks/                     useChains, useTokens, useQuotes (debounce + abort), useSwapHistory (polling)
-  lib/                       typed API client, swap/bridge pair definitions, routing strategy definitions, brand/theme helpers, EIP-1193/Solana wallet helpers, WalletConnect EVM/Solana adapters, formatting
+  lib/                       typed API client, i18n dictionaries + localized href helpers, swap/bridge pair definitions, routing strategy definitions, brand/theme helpers, EIP-1193/Solana wallet helpers, WalletConnect EVM/Solana adapters, formatting
   public/                    embed.js partner SDK and openapi.yaml machine-readable API contract
   types/                     API models
 
