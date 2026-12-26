@@ -118,11 +118,14 @@ func addDecimal(sum *big.Rat, value string) bool {
 	return true
 }
 
-// formatDecimal renders a rational with up to six fractional digits, keeping at
-// least two so USD amounts stay readable.
+// formatDecimal renders USD sums: dollar amounts use two decimals, and values
+// below one dollar keep up to six digits so tiny fees stay visible.
 func formatDecimal(value *big.Rat) string {
 	if value == nil {
 		return "0.00"
+	}
+	if new(big.Rat).Abs(value).Cmp(big.NewRat(1, 1)) >= 0 {
+		return value.FloatString(2)
 	}
 	rendered := value.FloatString(6)
 	dot := strings.IndexByte(rendered, '.')
