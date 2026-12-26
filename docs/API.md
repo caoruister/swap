@@ -573,16 +573,32 @@ tables refresh after submission.
   `BENCHMARK_TARGET` (default `100`).
 
 `scripts/wallet-api-benchmark.py` collects wallet quotes straight from a
-wallet's public swap API instead of a manual worksheet. It currently supports
-MetaMask's Bridge API (`https://bridge.api.cx.metamask.io/getQuote`, no API key
-needed), sends `walletAddress` + `destWalletAddress` for non-EVM bridge routes,
-converts `destTokenAmount` with token decimals and submits samples as
-`wallet: metamask`, `method: wallet_api`. MetaMask rate-limits its public quote
-endpoint (about five quote requests per ten minutes per client), so the script
-paces requests (`DELAY_SECONDS`, default `130`) and honours `Retry-After` on
-`429`. MetaMask's public endpoint supports same-chain EVM swaps and its
-supported bridge chains (BTC, EVM chains, TRON, Solana); TON and Litecoin routes
-(and other wallets) still use the manual worksheet.
+wallet's swap API instead of a manual worksheet, submitting `method: wallet_api`
+samples:
+
+- **MetaMask** (`WALLETS=metamask`, default): MetaMask's public Bridge API
+  (`https://bridge.api.cx.metamask.io/getQuote`, no API key needed). The script
+  sends `walletAddress` + `destWalletAddress` for non-EVM bridge routes,
+  converts `destTokenAmount` with token decimals and submits samples as
+  `wallet: metamask`. MetaMask rate-limits its public quote endpoint (about five
+  quote requests per ten minutes per client), so the script paces requests
+  (`DELAY_SECONDS`, default `130`) and honours `Retry-After` on `429`.
+  MetaMask's public endpoint supports same-chain EVM swaps and its supported
+  bridge chains (BTC, EVM chains, TRON, Solana).
+- **OKX Wallet** (`WALLETS=okx`): OKX Web3 DEX API
+  (`https://web3.okx.com/api/v6/dex/aggregator/quote`) with HMAC-SHA256 request
+  signing (`OK-ACCESS-KEY`, `OK-ACCESS-SIGN`, `OK-ACCESS-TIMESTAMP`,
+  `OK-ACCESS-PASSPHRASE`). Credentials come from the Onchain OS developer
+  portal (`https://web3.okx.com/onchainos/dev-portal`): connect a wallet,
+  verify address ownership with a signature, create a Web3 DEX API key and set
+  `OKX_API_KEY`, `OKX_SECRET_KEY`, `OKX_PASSPHRASE` in the environment (never
+  in git). The trial tier allows 1–5 RPS for 60 days, so the default pacing is
+  `DELAY_SECONDS=2`. The documented OKX Classic Swap API quotes same-chain
+  swaps only (wired for Ethereum ETH→USDC and Solana pairs); cross-chain
+  benchmark routes are skipped with a message rather than guessed.
+
+TON, Litecoin and other cross-chain wallet routes (and wallets with no public
+quote API) still use the manual worksheet (`scripts/wallet-benchmark.sh`).
 
 ### Provider credit rating
 

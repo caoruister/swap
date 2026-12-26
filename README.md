@@ -598,9 +598,13 @@ multiple liquidity levels actually improves the amount a user receives.
   default), `BATCH_FILE` imports the filled rows with `SUBMIT=1 ADMIN_TOKEN=...`,
   `WALLET_QUOTES='okx=9842.5,metamask=9800'` captures a single route and
   `SUMMARY=1` prints progress toward the 100-sample goal.
-- `scripts/wallet-api-benchmark.py` collects MetaMask quotes from MetaMask's
-  public Bridge API (`wallet: metamask`, `method: wallet_api`) for the routes
-  MetaMask supports (BTC/ETH/TRON/Solana), pacing requests for its rate limit.
+- `scripts/wallet-api-benchmark.py` collects wallet quotes from wallet quote
+  APIs (`method: wallet_api`). MetaMask's public Bridge API
+  (`wallet: metamask`, no key) covers BTC/ETH/TRON/Solana routes and paces
+  requests for its rate limit; OKX's Web3 DEX API (`wallet: okx`, needs
+  `OKX_API_KEY`/`OKX_SECRET_KEY`/`OKX_PASSPHRASE` from the Onchain OS dev
+  portal) covers same-chain quotes such as ETH→USDC, because the documented
+  OKX Classic Swap API does not quote cross-chain routes.
 - `POST /v1/admin/benchmark/samples` stores an anonymized sample; if
   SwapMesh amounts are omitted the API fetches current best executable wallet
   and direct quotes. `POST /v1/benchmark/compare` returns the same live
