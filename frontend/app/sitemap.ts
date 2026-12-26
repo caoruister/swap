@@ -229,13 +229,46 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "daily",
       priority: 0.7,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/providers`,
+          "zh-Hans": `${siteUrl}/zh/providers`,
+        },
+      },
     },
-    ...PROVIDER_PROFILES.map((profile) => ({
-      url: `${siteUrl}${providerProfileHref(profile.slug)}`,
+    {
+      url: `${siteUrl}/zh/providers`,
       lastModified,
-      changeFrequency: "daily" as const,
-      priority: 0.65,
-    })),
+      changeFrequency: "daily",
+      priority: 0.6,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/providers`,
+          "zh-Hans": `${siteUrl}/zh/providers`,
+        },
+      },
+    },
+    ...PROVIDER_PROFILES.flatMap((profile) => {
+      const en = providerProfileHref(profile.slug);
+      const zh = `/zh${en}`;
+      const languages = { en: `${siteUrl}${en}`, "zh-Hans": `${siteUrl}${zh}` };
+      return [
+        {
+          url: `${siteUrl}${en}`,
+          lastModified,
+          changeFrequency: "daily" as const,
+          priority: 0.65,
+          alternates: { languages },
+        },
+        {
+          url: `${siteUrl}${zh}`,
+          lastModified,
+          changeFrequency: "daily" as const,
+          priority: 0.55,
+          alternates: { languages },
+        },
+      ];
+    }),
     {
       url: `${siteUrl}/rates`,
       lastModified,

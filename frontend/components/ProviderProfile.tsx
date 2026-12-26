@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import { getProviderHealth, getProviderScores, getQuoteCompare } from "@/lib/api";
 import { formatAmount, formatEta, providerLabel } from "@/lib/format";
+import { localizedHref, t, type Locale, type MessageKey } from "@/lib/i18n";
+import { providerKindLabel } from "@/lib/providerContent";
 import {
   formatLatencyMs,
   formatObservedSince,
@@ -12,11 +15,7 @@ import {
   summarizeProviderHealth,
   type ProviderHealthStatus,
 } from "@/lib/provider-health";
-import {
-  findProviderRouteHref,
-  providerKindLabel,
-  type ProviderSource,
-} from "@/lib/providers";
+import { findProviderRouteHref, type ProviderSource } from "@/lib/providers";
 import type {
   ProviderHealthResponse,
   ProviderQuoteStats,
@@ -37,9 +36,9 @@ interface RouteStat {
   href: string | null;
 }
 
-function ratingLabel(item: ProviderScoreItem): string {
-  if (item.rating === "disabled") return "Disabled";
-  if (!item.rated) return "Unrated";
+function ratingLabel(item: ProviderScoreItem, locale: Locale): string {
+  if (item.rating === "disabled") return t(locale, "pd.disabled");
+  if (!item.rated) return t(locale, "pd.unrated");
   return item.rating;
 }
 
@@ -78,7 +77,23 @@ function healthStatusClass(status: ProviderHealthStatus): string {
   }
 }
 
+const DIMENSION_KEYS: Record<string, MessageKey> = {
+  transaction_success: "pd.dim.transactionSuccess",
+  safety: "pd.dim.safety",
+  output_accuracy: "pd.dim.outputAccuracy",
+  exception_handling: "pd.dim.exceptionHandling",
+  arrival_speed: "pd.dim.arrivalSpeed",
+  api_stability: "pd.dim.apiStability",
+};
+
+function dimensionLabel(key: string, fallback: string, locale: Locale): string {
+  const dictKey = DIMENSION_KEYS[key];
+  return dictKey ? t(locale, dictKey) : fallback;
+}
+
 export default function ProviderProfile({ slug, source }: ProviderProfileProps) {
+  const tr = useT();
+  const locale = useLocale();
   const [score, setScore] = useState<ProviderScoreItem | null>(null);
   const [scoreLoaded, setScoreLoaded] = useState(false);
   const [scoreError, setScoreError] = useState<string | null>(null);
@@ -100,7 +115,7 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
         setHealthError(
           error instanceof Error
             ? error.message
-            : "Unable to load live provider health.",
+            : t(locale, "pp.health.loadError"),
         );
       })
       .finally(() => {
@@ -119,7 +134,7 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
       .catch((error: unknown) => {
         if (cancelled) return;
         setScoreError(
-          error instanceof Error ? error.message : "Unable to load provider score.",
+          error instanceof Error ? error.message : t(locale, "pp.score.loadError"),
         );
       })
       .finally(() => {
@@ -135,7 +150,7 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
         setCompareError(
           error instanceof Error
             ? error.message
-            : "Unable to load recorded quote history.",
+            : t(locale, "pp.history.loadError"),
         );
       })
       .finally(() => {
@@ -145,7 +160,7 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
     return () => {
       cancelled = true;
     };
-  }, [slug, source]);
+  }, [slug, source, locale]);
 
   const history = useMemo(() => {
     if (!compare) return null;
@@ -205,7 +220,7 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
   );
   const observedSince = formatObservedSince(health?.observed_since);
 
-  const sourceLabel = source === "direct" ? "direct transfer" : "wallet route";
+  const sourceLabel = tr(source === "direct" ? "pp.source.direct" : "pp.source.wallet");
 
   return (
     <div className="mt-8 space-y-6">
@@ -216,18 +231,17 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="provider-score-heading" className="text-base font-semibold text-white">
-              Provider score &amp; evidence
+              {tr("pp.score.title")}
             </h2>
             <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-              Live ratings come from observed quote history, tracked outcomes and API
-              stability. A numeric score is shown only when enough real data exists.
+              {tr("pp.score.note")}
             </p>
           </div>
           <Link
-            href="/providers"
+            href={localizedHref(locale, "/providers")}
             className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
           >
-            All provider scores
+            {tr("pp.allScores")}
           </Link>
         </div>
 
@@ -247,16 +261,16 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
                 {providerLabel(score.provider)}
               </span>
               <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-400">
-                {providerKindLabel(score.kind)}
+                {providerKindLabel(score.kind, locale)}
               </span>
               <span
                 className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${ratingClass(score)}`}
               >
-                {ratingLabel(score)}
+                {ratingLabel(score, locale)}
               </span>
               {score.rated && score.score !== undefined ? (
                 <span className="text-sm font-medium text-slate-200">
-                  Score {score.score.toFixed(1)}
+                  {tr("pd.score", { score: score.score.toFixed(1) })}
                 </span>
               ) : null}
               <span className="text-[11px] text-slate-500">
@@ -294,7 +308,7 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
                   className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2"
                 >
                   <dt className="flex items-start justify-between gap-2 text-[11px] text-slate-400">
-                    <span>{dimension.label}</span>
+                    <span>{dimensionLabel(dimension.key, dimension.label, locale)}</span>
                     <span className="shrink-0 font-mono text-slate-200">
                       {dimension.rated && dimension.score !== undefined
                         ? dimension.score.toFixed(0)
@@ -302,19 +316,18 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
                     </span>
                   </dt>
                   <dd className="mt-1 text-[10px] leading-relaxed text-slate-600">
-                    {dimension.detail || `${dimension.samples} samples`}
+                    {dimension.detail || tr("pd.samples", { count: dimension.samples })}
                   </dd>
                 </div>
               ))}
             </dl>
             <p className="mt-3 text-[10px] text-slate-600">
-              Evaluated {formatTimestamp(score.evaluated_at)}
+              {tr("pp.evaluated", { time: formatTimestamp(score.evaluated_at) })}
             </p>
           </div>
         ) : (
           <div className="mt-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-5 text-xs leading-relaxed text-slate-500">
-            This provider is not configured on this deployment yet, so it has no live score.
-            SwapMesh does not show a default rating without observed evidence.
+            {tr("pp.score.notConfigured")}
           </div>
         )}
       </section>
@@ -326,19 +339,17 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="provider-health-heading" className="text-base font-semibold text-white">
-              Live API reliability
+              {tr("pp.health.title")}
             </h2>
             <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-              Observed provider API calls recorded by this SwapMesh deployment:
-              availability, error counts and latency. Routing gaps (unsupported pairs) are
-              not counted as API errors, and providers without samples stay unrated.
+              {tr("pp.health.note")}
             </p>
           </div>
           <Link
-            href="/providers"
+            href={localizedHref(locale, "/providers")}
             className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
           >
-            All providers
+            {tr("pp.health.all")}
           </Link>
         </div>
 
@@ -349,13 +360,11 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
             role="alert"
             className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
           >
-            Live provider health is temporarily unavailable: {healthError}
+            {tr("pp.health.error", { detail: healthError ?? "" })}
           </p>
         ) : !healthSummary || healthSummary.status === "no_data" ? (
           <div className="mt-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-5 text-xs leading-relaxed text-slate-500">
-            {healthSummary
-              ? "No live API samples recorded for this provider yet. Availability and latency appear after SwapMesh handles provider requests."
-              : "This provider is not configured on this deployment yet, so no live API samples are recorded."}
+            {healthSummary ? tr("pp.health.noSamples") : tr("pp.health.notConfigured")}
           </div>
         ) : (
           <div className="mt-4">
@@ -363,22 +372,32 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
               <span
                 className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${healthStatusClass(healthSummary.status)}`}
               >
-                {providerHealthStatusLabel(healthSummary.status)}
+                {providerHealthStatusLabel(healthSummary.status, locale)}
               </span>
               <span className="text-[11px] text-slate-500">
-                {healthSummary.requests} observed API calls · {healthSummary.errors}{" "}
-                {healthSummary.errors === 1 ? "error" : "errors"}
+                {tr("pp.health.callLine", {
+                  requests: healthSummary.requests,
+                  errors: tr(
+                    healthSummary.errors === 1
+                      ? "pp.health.errorCount.one"
+                      : "pp.health.errorCount.other",
+                    { count: healthSummary.errors },
+                  ),
+                })}
                 {healthSummary.businessErrors > 0
-                  ? ` · ${healthSummary.businessErrors} request-limit ${
-                      healthSummary.businessErrors === 1 ? "response" : "responses"
-                    } excluded`
+                  ? tr(
+                      healthSummary.businessErrors === 1
+                        ? "pp.health.businessLine.one"
+                        : "pp.health.businessLine.other",
+                      { count: healthSummary.businessErrors },
+                    )
                   : ""}
               </span>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
                 <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                  Availability
+                  {tr("pp.tile.availability")}
                 </p>
                 <p className="mt-0.5 font-medium text-slate-200">
                   {formatPercent(healthSummary.successRatePercent)}
@@ -386,7 +405,7 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
               </div>
               <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
                 <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                  Avg latency
+                  {tr("pp.tile.avgLatency")}
                 </p>
                 <p className="mt-0.5 font-medium text-slate-200">
                   {formatLatencyMs(healthSummary.averageLatencyMs)}
@@ -394,14 +413,14 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
               </div>
               <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
                 <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                  Observed calls
+                  {tr("pp.tile.observedCalls")}
                 </p>
                 <p className="mt-0.5 font-medium text-slate-200">
                   {healthSummary.requests}
                 </p>
               </div>
               <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-slate-600">Errors</p>
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("pp.tile.errors")}</p>
                 <p className="mt-0.5 font-medium text-slate-200">
                   {healthSummary.errors}
                 </p>
@@ -411,13 +430,13 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
               <table className="w-full min-w-[34rem] text-left text-xs">
                 <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
                   <tr>
-                    <th className="px-3 py-2 font-medium">Operation</th>
-                    <th className="px-3 py-2 font-medium">Calls</th>
-                    <th className="px-3 py-2 font-medium">Errors</th>
-                    <th className="px-3 py-2 font-medium">Availability</th>
-                    <th className="px-3 py-2 font-medium">Avg</th>
-                    <th className="px-3 py-2 font-medium">P50</th>
-                    <th className="px-3 py-2 font-medium">P95</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.operation")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.calls")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.errors")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.availability")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.avg")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.p50")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.p95")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.05]">
@@ -440,13 +459,8 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
               </table>
             </div>
             <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
-              {observedSince
-                ? `Counters observed since ${observedSince}. `
-                : ""}
-              Request-limit responses (for example amounts below a provider minimum) are
-              counted as calls but excluded from errors and availability. Counters reset
-              when the API restarts; P50/P95 use the most recent latency samples per
-              operation.
+              {observedSince ? tr("pp.health.since", { since: observedSince }) : ""}
+              {tr("pp.health.noteBottom")}
             </p>
           </div>
         )}
@@ -459,19 +473,17 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="provider-history-heading" className="text-base font-semibold text-white">
-              Historical quote performance
+              {tr("pp.history.title")}
             </h2>
             <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-              Recorded {sourceLabel} snapshots where this provider returned a quote.
-              Win rate compares its output against the best executable quote in each
-              snapshot.
+              {tr("pp.history.note", { source: sourceLabel })}
             </p>
           </div>
           <Link
-            href="/compare"
+            href={localizedHref(locale, "/compare")}
             className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
           >
-            Open comparison board
+            {tr("pp.history.board")}
           </Link>
         </div>
 
@@ -482,54 +494,55 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
             role="alert"
             className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
           >
-            Recorded quote history is temporarily unavailable: {compareError}
+            {tr("pp.history.error", { detail: compareError ?? "" })}
           </p>
         ) : !history || history.routes.length === 0 || history.quotes === 0 ? (
           <div className="mt-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-5 text-xs leading-relaxed text-slate-500">
-            No recorded {sourceLabel} quotes for this provider yet. Run a live comparison
-            to start collecting samples; historical data appears after quotes are recorded.
+            {tr("pp.history.empty", { source: sourceLabel })}
           </div>
         ) : (
           <div className="mt-4">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-slate-600">Routes</p>
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("pp.tile.routes")}</p>
                 <p className="mt-0.5 font-medium text-slate-200">{history.routes.length}</p>
               </div>
               <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-slate-600">Snapshots</p>
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("pp.tile.snapshots")}</p>
                 <p className="mt-0.5 font-medium text-slate-200">{history.snapshots}</p>
               </div>
               <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-slate-600">Quotes</p>
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("pp.tile.quotes")}</p>
                 <p className="mt-0.5 font-medium text-slate-200">{history.quotes}</p>
               </div>
               <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-slate-600">Wins</p>
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("pp.tile.wins")}</p>
                 <p className="mt-0.5 font-medium text-slate-200">{history.wins}</p>
               </div>
               <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-slate-600">Win rate</p>
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("pp.tile.winRate")}</p>
                 <p className="mt-0.5 font-medium text-slate-200">
                   {history.winRate !== null ? `${history.winRate.toFixed(1)}%` : "—"}
                 </p>
               </div>
               <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-slate-600">Avg ETA</p>
+                <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("pp.tile.avgEta")}</p>
                 <p className="mt-0.5 font-medium text-slate-200">
-                  {formatEta(history.etaSeconds ?? undefined)}
+                  {formatEta(history.etaSeconds ?? undefined, locale)}
                 </p>
               </div>
             </div>
             {history.quotes > 0 ? (
               <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-                Risk signals: {history.riskyQuotes} of {history.quotes} executable quotes carried
-                medium/high risk flags
+                {tr("pp.risk.base", {
+                  risky: history.riskyQuotes,
+                  quotes: history.quotes,
+                })}
                 {history.providerRiskQuotes > 0
-                  ? `; ${history.providerRiskQuotes} carried provider-specific signals beyond expected direct-transfer disclosures`
+                  ? tr("pp.risk.provider", { count: history.providerRiskQuotes })
                   : ""}
                 {history.latestQuotedAt
-                  ? ` · latest quote ${formatTimestamp(history.latestQuotedAt)}`
+                  ? tr("pp.risk.latest", { time: formatTimestamp(history.latestQuotedAt) })
                   : ""}
               </p>
             ) : null}
@@ -538,13 +551,13 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
               <table className="w-full min-w-[36rem] text-left text-xs">
                 <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
                   <tr>
-                    <th className="px-3 py-2 font-medium">Route</th>
-                    <th className="px-3 py-2 font-medium">Samples</th>
-                    <th className="px-3 py-2 font-medium">Quotes</th>
-                    <th className="px-3 py-2 font-medium">Wins</th>
-                    <th className="px-3 py-2 font-medium">Win rate</th>
-                    <th className="px-3 py-2 font-medium">Avg output</th>
-                    <th className="px-3 py-2 font-medium">Avg ETA</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.route")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.samples")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.quotes")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.wins")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.winRate")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.avgOutput")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("pp.col.avgEta")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.05]">
@@ -553,7 +566,7 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
                       <td className="px-3 py-2">
                         {entry.href ? (
                           <Link
-                            href={entry.href}
+                            href={localizedHref(locale, entry.href)}
                             className="font-medium text-white underline decoration-white/20 underline-offset-2 hover:decoration-white"
                           >
                             {entry.pair.from_token} → {entry.pair.to_token}
@@ -564,8 +577,10 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
                           </span>
                         )}
                         <span className="mt-0.5 block text-[10px] text-slate-500">
-                          {entry.pair.from_chain_name || entry.pair.from_chain_id} to{" "}
-                          {entry.pair.to_chain_name || entry.pair.to_chain_id}
+                          {tr("bm.chainTo", {
+                            from: entry.pair.from_chain_name || entry.pair.from_chain_id,
+                            to: entry.pair.to_chain_name || entry.pair.to_chain_id,
+                          })}
                         </span>
                       </td>
                       <td className="px-3 py-2">{entry.pair.summary?.samples ?? 0}</td>
@@ -579,7 +594,7 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
                       </td>
                       <td className="px-3 py-2 text-slate-400">
                         {entry.stats.average_eta_seconds
-                          ? formatEta(entry.stats.average_eta_seconds)
+                          ? formatEta(entry.stats.average_eta_seconds, locale)
                           : "—"}
                       </td>
                     </tr>
@@ -589,7 +604,7 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
             </div>
             {history.routes.length > 8 ? (
               <p className="mt-2 text-[11px] text-slate-500">
-                Showing the top 8 of {history.routes.length} recorded routes.
+                {tr("pp.showing", { total: history.routes.length })}
               </p>
             ) : null}
           </div>

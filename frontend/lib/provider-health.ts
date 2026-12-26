@@ -1,3 +1,4 @@
+import { DEFAULT_LOCALE, t, type Locale } from "@/lib/i18n";
 import type {
   ProviderHealthItem,
   ProviderHealthResponse,
@@ -122,14 +123,17 @@ export function formatPercent(value: number | null): string {
   return `${value.toFixed(1)}%`;
 }
 
-export function providerHealthStatusLabel(status: ProviderHealthStatus): string {
+export function providerHealthStatusLabel(
+  status: ProviderHealthStatus,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   switch (status) {
     case "operational":
-      return "Operational";
+      return t(locale, "pd.health.operational");
     case "degraded":
-      return "Degraded";
+      return t(locale, "pd.health.degraded");
     default:
-      return "No live samples";
+      return t(locale, "pd.health.noSamples");
   }
 }
 

@@ -274,6 +274,41 @@ test("English benchmark page keeps English copy", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Compare with SwapMesh" })).toBeVisible();
 });
 
+test("Chinese provider directory and profile pages are localized", async ({ page, request }) => {
+  const indexResponse = await page.goto("/zh/providers");
+  expect(indexResponse?.status()).toBe(200);
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+  await expect(
+    page.getByRole("heading", { name: "数字货币兑换服务商", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "服务商评级常见问题" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "LI.FI" }).first()).toHaveAttribute(
+    "href",
+    "/zh/providers/lifi",
+  );
+
+  const profileResponse = await page.goto("/zh/providers/lifi");
+  expect(profileResponse?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "LI.FI 服务商档案" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "LI.FI 常见问题" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "速览" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "实时 API 可靠性" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Switch to English" }).first(),
+  ).toHaveAttribute("href", "/providers/lifi");
+
+  const sitemap = await request.get("/sitemap.xml");
+  expect(await sitemap.text()).toContain("/zh/providers/lifi");
+});
+
+test("English provider pages keep English copy", async ({ page }) => {
+  await page.goto("/providers/lifi");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { name: "LI.FI provider profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "At a glance" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "LI.FI FAQ" })).toBeVisible();
+});
+
 test("untranslated English pages fall back to the Chinese home in the switcher", async ({
   page,
 }) => {

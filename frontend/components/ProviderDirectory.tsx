@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowRightIcon } from "@/components/icons";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import { getProviderHealth, getProviderScores } from "@/lib/api";
 import { providerLabel } from "@/lib/format";
+import { localizedHref, t, type Locale, type MessageKey } from "@/lib/i18n";
 import {
   formatLatencyMs,
   formatObservedSince,
@@ -13,17 +15,32 @@ import {
   summarizeProviderHealth,
   type ProviderHealthStatus,
 } from "@/lib/provider-health";
-import { getProviderProfile, providerKindLabel, providerProfileHref } from "@/lib/providers";
+import { providerKindLabel } from "@/lib/providerContent";
+import { getProviderProfile, providerProfileHref } from "@/lib/providers";
 import type {
   ProviderHealthResponse,
   ProviderScoreItem,
   ProviderScoreResponse,
 } from "@/types/api";
 
-function ratingLabel(item: ProviderScoreItem): string {
-  if (item.rating === "disabled") return "Disabled";
-  if (!item.rated) return "Unrated";
+function ratingLabel(item: ProviderScoreItem, locale: Locale): string {
+  if (item.rating === "disabled") return t(locale, "pd.disabled");
+  if (!item.rated) return t(locale, "pd.unrated");
   return item.rating;
+}
+
+const DIMENSION_KEYS: Record<string, MessageKey> = {
+  transaction_success: "pd.dim.transactionSuccess",
+  safety: "pd.dim.safety",
+  output_accuracy: "pd.dim.outputAccuracy",
+  exception_handling: "pd.dim.exceptionHandling",
+  arrival_speed: "pd.dim.arrivalSpeed",
+  api_stability: "pd.dim.apiStability",
+};
+
+function dimensionLabel(key: string, fallback: string, locale: Locale): string {
+  const dictKey = DIMENSION_KEYS[key];
+  return dictKey ? t(locale, dictKey) : fallback;
 }
 
 function ratingClass(item: ProviderScoreItem): string {
@@ -55,6 +72,8 @@ function healthClass(status: ProviderHealthStatus): string {
 }
 
 export default function ProviderDirectory() {
+  const tr = useT();
+  const locale = useLocale();
   const [data, setData] = useState<ProviderScoreResponse | null>(null);
   const [health, setHealth] = useState<ProviderHealthResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -78,7 +97,7 @@ export default function ProviderDirectory() {
           setError(
             fetchError instanceof Error
               ? fetchError.message
-              : "Unable to load provider ratings.",
+              : t(locale, "pd.loadError"),
           );
         }
       })
@@ -88,11 +107,11 @@ export default function ProviderDirectory() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [locale]);
 
   if (loading) {
     return (
-      <div className="mt-8 grid grid-cols-1 gap-3 lg:grid-cols-2" aria-label="Loading provider ratings">
+      <div className="mt-8 grid grid-cols-1 gap-3 lg:grid-cols-2" aria-label={tr("pd.loadingAria")}>
         {[0, 1, 2, 3].map((item) => (
           <div
             key={item}
@@ -109,7 +128,7 @@ export default function ProviderDirectory() {
         role="alert"
         className="mt-8 rounded-2xl border border-rose-400/20 bg-rose-500/10 px-4 py-4 text-sm text-rose-200"
       >
-        Provider ratings are temporarily unavailable: {error}
+        {tr("pd.error", { detail: error ?? "" })}
       </p>
     );
   }
@@ -117,7 +136,7 @@ export default function ProviderDirectory() {
   if (!data || data.providers.length === 0) {
     return (
       <p className="mt-8 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-8 text-center text-sm text-slate-500">
-        No providers are configured on this deployment yet.
+        {tr("pd.empty")}
       </p>
     );
   }
@@ -126,20 +145,25 @@ export default function ProviderDirectory() {
     <>
       <div className="mt-6 flex flex-wrap gap-2 text-[11px] text-slate-400">
         <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
-          Weights: success {Math.round(data.weights.transaction_success * 100)}% · safety{" "}
-          {Math.round(data.weights.safety * 100)}% · accuracy{" "}
-          {Math.round(data.weights.output_accuracy * 100)}% · exceptions{" "}
-          {Math.round(data.weights.exception_handling * 100)}% · speed{" "}
-          {Math.round(data.weights.arrival_speed * 100)}% · stability{" "}
-          {Math.round(data.weights.api_stability * 100)}%
+          {tr("pd.weights", {
+            success: Math.round(data.weights.transaction_success * 100),
+            safety: Math.round(data.weights.safety * 100),
+            accuracy: Math.round(data.weights.output_accuracy * 100),
+            exceptions: Math.round(data.weights.exception_handling * 100),
+            speed: Math.round(data.weights.arrival_speed * 100),
+            stability: Math.round(data.weights.api_stability * 100),
+          })}
         </span>
         <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
-          Rated only when coverage ≥ {data.minimum_samples.rated_coverage_percent}%
+          {tr("pd.minCoverage", {
+            percent: data.minimum_samples.rated_coverage_percent,
+          })}
         </span>
         {formatObservedSince(health?.observed_since) ? (
           <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
-            Live API counters since {formatObservedSince(health?.observed_since)} · reset on
-            API restart
+            {tr("pd.liveCounters", {
+              since: formatObservedSince(health?.observed_since) ?? "",
+            })}
           </span>
         ) : null}
       </div>
@@ -159,7 +183,7 @@ export default function ProviderDirectory() {
             <div className="flex flex-wrap items-center gap-2">
               {profile ? (
                 <Link
-                  href={providerProfileHref(provider.provider)}
+                  href={localizedHref(locale, providerProfileHref(provider.provider))}
                   className="font-mono text-base font-semibold text-white underline decoration-white/20 underline-offset-4 transition hover:decoration-white"
                 >
                   {displayName}
@@ -168,16 +192,16 @@ export default function ProviderDirectory() {
                 <h2 className="font-mono text-base font-semibold text-white">{displayName}</h2>
               )}
               <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-400">
-                {providerKindLabel(provider.kind)}
+                {providerKindLabel(provider.kind, locale)}
               </span>
               <span
                 className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${ratingClass(provider)}`}
               >
-                {ratingLabel(provider)}
+                {ratingLabel(provider, locale)}
               </span>
               {provider.rated && provider.score !== undefined ? (
                 <span className="text-sm font-medium text-slate-200">
-                  Score {provider.score.toFixed(1)}
+                  {tr("pd.score", { score: provider.score.toFixed(1) })}
                 </span>
               ) : null}
               {healthSummary ? (
@@ -193,24 +217,44 @@ export default function ProviderDirectory() {
             </div>
 
             <p className="mt-2 text-xs leading-relaxed text-slate-500">
-              Coverage {provider.coverage_percent.toFixed(0)}% ·{" "}
-              {provider.quote_samples} executable quotes · {provider.tracked_swaps} tracked{" "}
-              {provider.kind === "direct" ? "direct orders" : "swaps"} (
-              {provider.completed_swaps} completed, {provider.failed_swaps} failed
-              {provider.pending_swaps ? `, ${provider.pending_swaps} pending` : ""}
-              {provider.expired_swaps ? `, ${provider.expired_swaps} expired` : ""}
-              {provider.refunded_swaps ? `, ${provider.refunded_swaps} refunded` : ""})
+              {tr("pd.coverageLine", {
+                coverage: provider.coverage_percent.toFixed(0),
+                quotes: provider.quote_samples,
+                tracked: provider.tracked_swaps,
+                unit: tr(provider.kind === "direct" ? "pd.unit.direct" : "pd.unit.swaps"),
+              })}{" "}
+              (
+              {[
+                tr("pd.detail.completed", { count: provider.completed_swaps }),
+                tr("pd.detail.failed", { count: provider.failed_swaps }),
+                provider.pending_swaps
+                  ? tr("pd.detail.pending", { count: provider.pending_swaps })
+                  : null,
+                provider.expired_swaps
+                  ? tr("pd.detail.expired", { count: provider.expired_swaps })
+                  : null,
+                provider.refunded_swaps
+                  ? tr("pd.detail.refunded", { count: provider.refunded_swaps })
+                  : null,
+              ]
+                .filter((item): item is string => Boolean(item))
+                .join(tr("pd.listSep"))}
+              )
             </p>
             {provider.kind === "direct" &&
             (provider.average_drift_percent !== undefined ||
               provider.average_arrival_seconds !== undefined) ? (
               <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                Direct order evidence:
+                {tr("pd.directEvidence")}
                 {provider.average_drift_percent !== undefined
-                  ? ` avg quote deviation ${provider.average_drift_percent.toFixed(2)}%`
+                  ? ` ${tr("pd.avgDrift", {
+                      value: provider.average_drift_percent.toFixed(2),
+                    })}`
                   : ""}
                 {provider.average_arrival_seconds !== undefined
-                  ? ` avg arrival ${Math.max(1, Math.round(provider.average_arrival_seconds / 60))} min`
+                  ? ` ${tr("pd.avgArrival", {
+                      minutes: Math.max(1, Math.round(provider.average_arrival_seconds / 60)),
+                    })}`
                   : ""}
               </p>
             ) : null}
@@ -225,7 +269,9 @@ export default function ProviderDirectory() {
                   className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2"
                 >
                   <dt className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                    <span className="truncate">{dimension.label}</span>
+                    <span className="truncate">
+                      {dimensionLabel(dimension.key, dimension.label, locale)}
+                    </span>
                     <span className="font-mono text-slate-200">
                       {dimension.rated && dimension.score !== undefined
                         ? dimension.score.toFixed(0)
@@ -233,17 +279,17 @@ export default function ProviderDirectory() {
                     </span>
                   </dt>
                   <dd className="mt-1 text-[10px] leading-relaxed text-slate-600">
-                    {dimension.detail || `${dimension.samples} samples`}
+                    {dimension.detail || tr("pd.samples", { count: dimension.samples })}
                   </dd>
                 </div>
               ))}
             </dl>
             {profile ? (
               <Link
-                href={providerProfileHref(provider.provider)}
+                href={localizedHref(locale, providerProfileHref(provider.provider))}
                 className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-slate-300 transition hover:text-white"
               >
-                View provider profile
+                {tr("pd.viewProfile")}
                 <ArrowRightIcon className="h-3.5 w-3.5" />
               </Link>
             ) : null}
