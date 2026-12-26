@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useQuoteExpiry } from "@/hooks/useQuoteExpiry";
 import { useWallet } from "@/components/WalletProvider";
-import { buildSwap, trackSwap } from "@/lib/api";
+import { buildSwap, recordClientEvent, trackSwap } from "@/lib/api";
 import { formatAmount, riskFlagsLabel, riskLabel } from "@/lib/format";
 import {
   buildSolanaTransactionFromInstructions,
@@ -71,6 +72,7 @@ interface ExecuteSwapProps {
   fromChain: Chain;
   toChain: Chain;
   recipient: string;
+  directHref?: string;
   onRefresh?: () => void;
   onTracked?: (record: SwapRecord) => void;
 }
@@ -81,6 +83,7 @@ export default function ExecuteSwap({
   fromChain,
   toChain,
   recipient,
+  directHref,
   onRefresh,
   onTracked,
 }: ExecuteSwapProps) {
@@ -312,6 +315,7 @@ export default function ExecuteSwap({
 
   const handleClick = () => {
     if (!sourceAddress) {
+      recordClientEvent("wallet_connect");
       if (isSolanaSource) {
         void wallet.connectSolana();
       } else {
@@ -379,6 +383,18 @@ export default function ExecuteSwap({
         )}
       </button>
 
+      {!sourceAddress && directHref ? (
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+          No wallet connection?{" "}
+          <Link
+            href={directHref}
+            className="text-slate-300 underline decoration-slate-600 underline-offset-2 transition hover:text-white"
+          >
+            Swap by direct transfer
+          </Link>{" "}
+          and send funds from any wallet or exchange withdrawal.
+        </p>
+      ) : null}
       {!providerSupported ? (
         <p className="mt-2 text-[11px] text-slate-500">
           Wallet execution is available for supported cross-chain routes and Jupiter Solana swaps.

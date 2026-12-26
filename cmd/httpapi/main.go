@@ -76,6 +76,7 @@ func main() {
 	http.HandleFunc("/v1/benchmark/compare", api(benchmarkCompareHandler))
 	http.HandleFunc("/v1/benchmark/samples", api(benchmarkPublicSampleHandler))
 	http.HandleFunc("/v1/admin/benchmark/samples", api(benchmarkSampleHandler))
+	http.HandleFunc("/v1/events", api(clientEventsHandler))
 	http.HandleFunc("/v1/admin/funnel", api(funnelHandler))
 	http.HandleFunc("/v1/admin/revenue", api(revenueHandler))
 	http.HandleFunc("/v1/admin/direct/orders", api(adminDirectOrdersHandler))

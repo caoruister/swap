@@ -17,8 +17,13 @@ import (
 const (
 	// StageBuild marks a wallet-signed swap transaction built by /v1/swap/build.
 	StageBuild = "build"
+	// StageIntent marks a client-reported execution intent: a wallet connect
+	// attempt or opening the direct transfer flow.
+	StageIntent = "intent"
 	// SourceWallet marks events from the wallet-signed execution flow.
 	SourceWallet = "wallet"
+	// SourceDirect marks events from the direct-transfer (no wallet) flow.
+	SourceDirect = "direct"
 
 	// DefaultMaxEvents bounds the in-memory and on-disk event count.
 	DefaultMaxEvents = 10000

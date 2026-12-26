@@ -296,7 +296,10 @@ Endpoints:
   `indicative` for quote-only estimates), `fixed`, `amount_in`, `amount_out`,
   `rate`, `min_amount`, `max_amount`, `eta_seconds`, `expires_at`, `kyc_rating`,
   `kyc_required`, `custodial`, `refund_policy`, `terms_url`, `risk` and
-  `warnings`.
+  `warnings`. Direct providers do not report USD values, so `amount_out_usd`
+  is estimated from the most recent recorded quote snapshot for the same pair
+  (provider USD amount divided by its output amount) and omitted when no
+  recorded price exists.
 - `POST /v1/direct/orders` — same fields as `/v1/direct/quotes` plus required
   `recipient` and optional `provider` (defaults to the best direct quote). The
   backend re-quotes, validates the amount against provider `min_amount`/
@@ -304,7 +307,8 @@ Endpoints:
   with `order`: random `dso-...` id, `provider`, `provider_order_id`, `status`,
   `deposit` (`address`, optional `memo`/`memo_required`, `amount`, `asset`,
   `network`), `recipient`, `refund_to`, `amount_in`, `amount_out`,
-  `amount_out_usd`, `rate`, `eta_seconds`, `kyc_rating`, `kyc_required`,
+  `amount_out_usd` (provider value or the same recorded pair-price estimate),
+  `rate`, `eta_seconds`, `kyc_rating`, `kyc_required`,
   `custodial`, `refund_policy`, `terms_url`, timestamps and `expires_at`.
   `502` is returned when the provider fails or omits the deposit address/order
   id; `503` when no provider is configured or the order store is full.
@@ -750,9 +754,12 @@ curl -sS "$API/v1/admin/funnel?window=7d" -H "X-Admin-Token: $SWAP_ADMIN_TOKEN"
 `window=24h|7d|30d|all` (default `7d`) from stores already kept by the backend:
 
 - `stages[]` — `stage`, `label`, `wallet`, `direct`, `total` and
-  `conversion_percent` (from the previous stage total) for:
+  `conversion_percent` (from the previous stage total, falling back to the
+  nearest earlier stage with data when the previous stage has none yet) for:
   - `quotes` — quote responses recorded by `/v1/quotes` (wallet) and
     `/v1/direct/quotes` (direct);
+  - `intent` — client-reported execution intent from `/v1/events`: wallet
+    connect clicks (`wallet`) and direct transfer flow opens (`direct`);
   - `selected` — wallet transactions built by `/v1/swap/build` and direct
     deposit-address orders created by `/v1/direct/orders`;
   - `submitted` — wallet swaps registered with `/v1/swap/track` and direct
@@ -772,6 +779,23 @@ opens the wallet does not increment it. Quote counts are bounded by the
 `SWAP_QUOTE_HISTORY_MAX` / `SWAP_QUOTE_HISTORY_TTL_HOURS` retention, and
 "selected" wallet counts are bounded by `SWAP_FUNNEL_MAX` /
 `SWAP_FUNNEL_TTL_HOURS` (default 30 days).
+
+### Client intent events
+
+```bash
+curl -sS -X POST "$API/v1/events" -H 'Content-Type: application/json' \
+  -d '{"event":"wallet_connect"}'
+```
+
+`POST /v1/events` records best-effort execution intent reported by the web
+client for the swap funnel. `event` must be `wallet_connect` (the user clicked
+a connect-wallet action) or `direct_open` (the direct-transfer flow was
+opened); both map to the funnel `intent` stage with source `wallet` or
+`direct`. Unknown event names return `400`; successful calls return `204`.
+The endpoint stores no user identifiers — only the stage, source and
+timestamp — and is rate limited like every other `/v1/*` route. Client
+errors here never block a swap, so counts are attempts rather than
+completions.
 
 ### Platform fee revenue
 

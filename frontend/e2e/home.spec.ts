@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { E2E_ADMIN_TOKEN } from "./support/constants";
 
 async function openMoreTools(page: Page) {
   await page.locator("summary", { hasText: "More tools" }).click();
@@ -68,6 +69,15 @@ test("home page compares direct transfer providers alongside wallet routes", asy
   expect(params.get("from_token")).toBe("ETH");
   expect(params.get("to_token")).toBe("USDC");
   expect(params.get("amount")).toBe("1");
+
+  const executeDirect = page.getByRole("link", { name: "Swap by direct transfer" });
+  await expect(executeDirect).toBeVisible();
+  const executeDirectHref = await executeDirect.getAttribute("href");
+  expect(executeDirectHref).toContain("/direct?");
+  const executeDirectParams = new URL(executeDirectHref ?? "", "http://localhost").searchParams;
+  expect(executeDirectParams.get("from_token")).toBe("ETH");
+  expect(executeDirectParams.get("to_token")).toBe("USDC");
+  expect(executeDirectParams.get("amount")).toBe("1");
 });
 
 test("source token defaults to native asset and wallet panel closes on outside click", async ({
@@ -420,4 +430,36 @@ test.describe("phone viewport", () => {
     await openMoreTools(page);
     await expect(page.getByRole("heading", { name: "Price alerts" })).toBeVisible();
   });
+});
+
+test("client intent events reach the funnel endpoint", async ({ page, request }) => {
+  const posted: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/api/v1/events") && req.method() === "POST") {
+      posted.push(req.url());
+    }
+  });
+
+  await page.goto("/direct");
+  await expect.poll(() => posted.length).toBeGreaterThan(0);
+
+  const response = await request.post("/api/v1/events", { data: { event: "wallet_connect" } });
+  expect(response.status()).toBe(204);
+
+  const invalid = await request.post("/api/v1/events", { data: { event: "not-an-event" } });
+  expect(invalid.status()).toBe(400);
+
+  await expect
+    .poll(async () => {
+      const funnel = await request.get("/api/v1/admin/funnel?window=24h", {
+        headers: { "X-Admin-Token": E2E_ADMIN_TOKEN },
+      });
+      if (funnel.status() !== 200) return false;
+      const body = (await funnel.json()) as {
+        stages?: Array<{ stage: string; wallet: number; direct: number }>;
+      };
+      const intent = body.stages?.find((stage) => stage.stage === "intent");
+      return Boolean(intent && intent.direct >= 1 && intent.wallet >= 1);
+    })
+    .toBe(true);
 });

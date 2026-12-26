@@ -104,6 +104,30 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+export type ClientEventName = "wallet_connect" | "direct_open";
+
+// recordClientEvent reports execution intent for the funnel. It is best effort:
+// failures are swallowed so analytics can never interrupt a swap.
+export function recordClientEvent(event: ClientEventName): void {
+  if (typeof window === "undefined") return;
+  const url = `${API_BASE}/v1/events`;
+  const body = JSON.stringify({ event });
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      const blob = new Blob([body], { type: "application/json" });
+      if (navigator.sendBeacon(url, blob)) return;
+    }
+    void fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // ignore: intent reporting is optional
+  }
+}
+
 export async function getChains(signal?: AbortSignal): Promise<Chain[]> {
   const data = await request<{ chains: Chain[] }>("/v1/chains", { signal });
   return data.chains ?? [];

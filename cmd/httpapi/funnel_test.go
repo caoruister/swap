@@ -117,11 +117,12 @@ func TestBuildFunnelResponseSummarizesStagesAndOutcomes(t *testing.T) {
 	if resp.Window != "24h" || resp.Since == nil {
 		t.Fatalf("resp window = %q since=%v", resp.Window, resp.Since)
 	}
-	if len(resp.Stages) != 4 {
+	if len(resp.Stages) != 5 {
 		t.Fatalf("stages = %+v", resp.Stages)
 	}
 	wantStages := []funnelStage{
 		{Stage: "quotes", Wallet: 2, Direct: 1, Total: 3},
+		{Stage: "intent", Wallet: 0, Direct: 0, Total: 0, ConversionPercent: "0.00"},
 		{Stage: "selected", Wallet: 2, Direct: 6, Total: 8, ConversionPercent: "266.67"},
 		{Stage: "submitted", Wallet: 2, Direct: 4, Total: 6, ConversionPercent: "75.00"},
 		{Stage: "settled", Wallet: 1, Direct: 1, Total: 2, ConversionPercent: "33.33"},
@@ -192,7 +193,7 @@ func TestFunnelHandlerAuthAndWindowValidation(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if resp.Window != "24h" || len(resp.Stages) != 4 {
+	if resp.Window != "24h" || len(resp.Stages) != 5 {
 		t.Fatalf("resp = %+v", resp)
 	}
 }

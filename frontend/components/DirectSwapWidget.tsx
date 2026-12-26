@@ -7,6 +7,7 @@ import {
   createDirectOrder,
   getDirectOrder,
   getDirectQuotes,
+  recordClientEvent,
 } from "@/lib/api";
 import {
   DIRECT_ORDER_TERMINAL_STATUSES,
@@ -113,6 +114,10 @@ export default function DirectSwapWidget() {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const presetAppliedRef = useRef(false);
   const orderIdempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
+
+  useEffect(() => {
+    recordClientEvent("direct_open");
+  }, []);
 
   useEffect(() => {
     if (presetAppliedRef.current || chains.length === 0) return;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useWallet } from "@/components/WalletProvider";
 import { WalletIcon } from "@/components/icons";
+import { recordClientEvent } from "@/lib/api";
 import { shortAddress } from "@/lib/format";
 import BrandMark from "@/components/BrandMark";
 import { DEFAULT_BRAND_LOGO, DEFAULT_BRAND_NAME } from "@/lib/brand";
@@ -76,6 +77,7 @@ export default function SiteHeader() {
       setMenuOpen((current) => !current);
       return;
     }
+    recordClientEvent("wallet_connect");
     clearError();
     const hasEvm = Boolean(getEthereumProvider());
     const hasSolana = Boolean(getSolanaProvider());

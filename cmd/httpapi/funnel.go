@@ -139,8 +139,12 @@ func buildFunnelResponse(now time.Time, label string, since time.Time) funnelRes
 	}
 
 	walletBuilds := 0
+	walletIntents := 0
+	directIntents := 0
 	if funnelStore != nil {
 		walletBuilds = funnelStore.Count(funnel.StageBuild, funnel.SourceWallet, since)
+		walletIntents = funnelStore.Count(funnel.StageIntent, funnel.SourceWallet, since)
+		directIntents = funnelStore.Count(funnel.StageIntent, funnel.SourceDirect, since)
 	}
 
 	walletOutcomes := funnelWalletOutcomes{}
@@ -190,15 +194,28 @@ func buildFunnelResponse(now time.Time, label string, since time.Time) funnelRes
 
 	stages := []funnelStage{
 		{Stage: "quotes", Label: "Quote responses", Wallet: walletQuotes, Direct: directQuotes},
+		{Stage: "intent", Label: "Wallet connect clicked / direct flow opened", Wallet: walletIntents, Direct: directIntents},
 		{Stage: "selected", Label: "Route selected / order created", Wallet: walletBuilds, Direct: directOutcomes.Orders},
 		{Stage: "submitted", Label: "Signed or deposit seen", Wallet: walletOutcomes.Tracked, Direct: directDepositsSeen},
 		{Stage: "settled", Label: "Settled", Wallet: walletOutcomes.Done, Direct: directOutcomes.Completed},
 	}
+	// Conversion is measured against the previous stage, falling back to the
+	// nearest earlier stage with data so a stage without events yet (for
+	// example client intent before any event is recorded) does not blank out
+	// the stages after it.
 	previous := 0
+	lastNonZero := 0
 	for i := range stages {
 		stages[i].Total = stages[i].Wallet + stages[i].Direct
 		if i > 0 {
-			stages[i].ConversionPercent = conversionPercent(stages[i].Total, previous)
+			base := previous
+			if base == 0 {
+				base = lastNonZero
+			}
+			stages[i].ConversionPercent = conversionPercent(stages[i].Total, base)
+		}
+		if stages[i].Total > 0 {
+			lastNonZero = stages[i].Total
 		}
 		previous = stages[i].Total
 	}

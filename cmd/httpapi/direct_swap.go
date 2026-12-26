@@ -546,6 +546,17 @@ func directQuotesHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		warnings = append(warnings, quoteWarnings...)
 	}
+	for i := range quotes {
+		if strings.TrimSpace(quotes[i].AmountOutUSD) == "" {
+			quotes[i].AmountOutUSD = estimateAmountOutUSD(
+				resolved.FromChain.ID,
+				resolved.ToChain.ID,
+				resolved.FromToken.Symbol,
+				resolved.ToToken.Symbol,
+				quotes[i].AmountOut,
+			)
+		}
+	}
 	recordDirectQuoteSnapshot(reqID, resolved, quotes, time.Now().UTC())
 	bestProvider := ""
 	if best := directswap.BestQuote(quotes); best != nil {
@@ -704,6 +715,15 @@ func directOrderCreateHandler(w http.ResponseWriter, r *http.Request, ctx contex
 		return
 	}
 	order.IdempotencyKey = idempotencyKey
+	if strings.TrimSpace(order.AmountOutUSD) == "" {
+		order.AmountOutUSD = estimateAmountOutUSD(
+			order.FromChainID,
+			order.ToChainID,
+			order.FromToken.Symbol,
+			order.ToToken.Symbol,
+			order.AmountOut,
+		)
+	}
 	if directOrderStore == nil {
 		writeJSONError(w, http.StatusServiceUnavailable, "direct order store is not configured")
 		return

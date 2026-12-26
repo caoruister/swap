@@ -239,13 +239,25 @@ func buildRevenueResponse(now time.Time, label string, since time.Time) revenueR
 			case directswap.StatusCompleted:
 				row.Completed++
 				totals.DirectCompletedOrders++
+				usd := strings.TrimSpace(order.AmountOutUSD)
+				if usd == "" {
+					// Direct providers report no USD value; value the order with
+					// the recorded route price for the same pair.
+					usd = estimateAmountOutUSD(
+						order.FromChainID,
+						order.ToChainID,
+						order.FromToken.Symbol,
+						order.ToToken.Symbol,
+						order.AmountOut,
+					)
+				}
 				sum, ok := directProviderVolume[provider]
 				if !ok {
 					sum = new(big.Rat)
 					directProviderVolume[provider] = sum
 				}
-				if addDecimal(sum, order.AmountOutUSD) {
-					addDecimal(directVolume, order.AmountOutUSD)
+				if addDecimal(sum, usd) {
+					addDecimal(directVolume, usd)
 				}
 			case directswap.StatusExpired:
 				row.ExpiredUnpaid++
