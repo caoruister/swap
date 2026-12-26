@@ -173,6 +173,35 @@ export const PROVIDER_PROFILES: ReadonlyArray<ProviderProfile> = [
     relatedBridge: ["bitcoin-to-ethereum", "ethereum-to-solana", "bitcoin-to-litecoin"],
   },
   {
+    slug: "okx",
+    name: "OKX DEX",
+    kind: "same_chain",
+    source: "wallet",
+    category: "DEX aggregator",
+    tagline: "OKX Wallet's DEX aggregation engine for same-chain EVM swaps.",
+    description:
+      "OKX DEX aggregates EVM DEX liquidity and returns router calldata for your wallet to sign. SwapMesh compares OKX DEX quotes with LI.FI same-chain routes and indicative DEX aggregators, and builds the optional ERC20 approval and swap transactions server-side for supported EVM chains.",
+    chains: [
+      "Ethereum",
+      "Arbitrum",
+      "Base",
+      "Optimism",
+      "Polygon",
+      "BSC",
+      "Avalanche",
+    ],
+    features: [
+      "Same-chain EVM swaps signed from your own wallet",
+      "Split routes across multiple DEX protocols",
+      "Server-side ERC20 approval and swap calldata",
+    ],
+    settlement:
+      "Non-custodial wallet flow: SwapMesh never holds funds; your wallet signs the optional token approval and the OKX router swap transaction. Review slippage, minimum received and quote expiry before signing.",
+    websiteUrl: "https://www.okx.com/web3/dex-swap",
+    relatedSwap: ["eth-to-usdc", "usdc-to-eth", "usdc-to-usdt"],
+    relatedBridge: ["ethereum-to-arbitrum", "ethereum-to-base", "ethereum-to-solana"],
+  },
+  {
     slug: "jupiter",
     name: "Jupiter",
     kind: "same_chain",

@@ -264,3 +264,60 @@ func TestCrossChainAggregatorObserver(t *testing.T) {
 		t.Fatal("timed out waiting for observer event")
 	}
 }
+
+type fakeSameChainOnlyProvider struct {
+	fakeCrossChainProvider
+}
+
+func (f fakeSameChainOnlyProvider) QuotesSameChain() bool { return true }
+func (f fakeSameChainOnlyProvider) SameChainOnly() bool   { return true }
+
+func TestCrossChainAggregatorSkipsSameChainOnlyProviderForCrossChain(t *testing.T) {
+	sameOnlyCalls := 0
+	sameOnly := fakeSameChainOnlyProvider{fakeCrossChainProvider{
+		name: "okx",
+		fn: func(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+			sameOnlyCalls++
+			return []models.Quote{{Provider: "okx", AmountOut: "2"}}, nil, nil
+		},
+	}}
+	lifi := fakeCrossChainProvider{
+		name: "lifi",
+		fn: func(context.Context, models.QuoteRequest, chains.Chain, chains.Chain, tokens.Token, tokens.Token) ([]models.Quote, []string, error) {
+			return []models.Quote{{Provider: "lifi", AmountOut: "1"}}, nil, nil
+		},
+	}
+	a := NewCrossChainAggregator(
+		NamedProvider{Name: "lifi", Provider: lifi},
+		NamedProvider{Name: "okx", Provider: sameOnly},
+	)
+
+	if got := a.CrossChainProviders(); len(got) != 1 || got[0] != "lifi" {
+		t.Fatalf("CrossChainProviders() = %v", got)
+	}
+	if got := a.SameChainOnlyProviders(); len(got) != 1 || got[0] != "okx" {
+		t.Fatalf("SameChainOnlyProviders() = %v", got)
+	}
+	if got := a.SameChainProviders(); len(got) != 1 || got[0] != "okx" {
+		t.Fatalf("SameChainProviders() = %v", got)
+	}
+	if !a.HasProvider("okx") || a.HasProvider("missing") {
+		t.Fatal("HasProvider mismatch")
+	}
+
+	quotes, _, err := a.GetQuotes(context.Background(), models.QuoteRequest{}, chains.Chain{}, chains.Chain{}, tokens.Token{}, tokens.Token{})
+	if err != nil || len(quotes) != 1 || quotes[0].Provider != "lifi" {
+		t.Fatalf("cross-chain GetQuotes = (%+v, %v)", quotes, err)
+	}
+	if sameOnlyCalls != 0 {
+		t.Fatalf("same-chain-only provider called %d times for cross-chain request", sameOnlyCalls)
+	}
+
+	quotes, _, err = a.GetSameChainQuotes(context.Background(), models.QuoteRequest{}, chains.Chain{}, tokens.Token{}, tokens.Token{})
+	if err != nil || len(quotes) != 1 || quotes[0].Provider != "okx" {
+		t.Fatalf("GetSameChainQuotes = (%+v, %v)", quotes, err)
+	}
+	if sameOnlyCalls != 1 {
+		t.Fatalf("same-chain-only provider calls = %d, want 1", sameOnlyCalls)
+	}
+}

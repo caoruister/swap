@@ -6,7 +6,7 @@ function compactWhitespace(value: string): string {
 
 function stripProviderPrefix(value: string): string {
   return value.replace(
-    /^(lifi|rango|bungee|relay|jupiter|0x|1inch|paraswap|openocean|odos):\s*/i,
+    /^(lifi|rango|bungee|relay|jupiter|okx|0x|1inch|paraswap|openocean|odos):\s*/i,
     "",
   );
 }

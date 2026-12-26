@@ -205,8 +205,9 @@ paths:
 
         Cross-chain requests use configured providers (LI.FI, Rango, Bungee,
         Relay) and same-chain EVM requests use configured DEX aggregators.
-        Solana same-chain requests use Jupiter. Amounts are decimal strings in
-        human-readable token units.
+        Solana same-chain requests use Jupiter; same-chain EVM swaps can also
+        use the OKX DEX aggregator when configured. Amounts are decimal strings
+        in human-readable token units.
 
         When no configured provider can route the pair (unsupported chains or
         assets, no route, or amount outside route limits) the response is `200`
@@ -954,7 +955,7 @@ paths:
             type: string
         - name: provider
           in: query
-          description: Provider name (`lifi`, `rango`, `bungee`, `relay`, `jupiter`).
+          description: Provider name (`lifi`, `rango`, `bungee`, `relay`, `jupiter`, `okx`).
           schema:
             type: string
         - name: tx_hash
@@ -2827,7 +2828,7 @@ components:
               description: Required source wallet address.
             recipient:
               type: string
-              description: Required destination recipient address (Jupiter defaults to sender when omitted).
+              description: Required destination recipient address (Jupiter defaults to sender when omitted; OKX DEX same-chain swaps require recipient to match sender).
             side:
               type: string
               enum: [exact_in]

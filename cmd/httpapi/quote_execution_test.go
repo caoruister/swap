@@ -78,6 +78,9 @@ func TestClassifyQuoteExecution(t *testing.T) {
 		{name: "solana cross-chain rango is indicative", provider: "rango", from: solana, to: arbitrum, executable: true, wantExec: false, wantMode: models.ExecutionModeIndicative, wantWarning: true},
 		{name: "solana same-chain jupiter", provider: "jupiter", from: solana, to: solana, executable: true, wantExec: true, wantMode: models.ExecutionModeWallet},
 		{name: "solana same-chain lifi is indicative", provider: "lifi", from: solana, to: solana, executable: true, wantExec: false, wantMode: models.ExecutionModeIndicative, wantWarning: true},
+		{name: "evm same-chain okx", provider: "okx", from: ethereum, to: ethereum, executable: true, wantExec: true, wantMode: models.ExecutionModeWallet},
+		{name: "evm cross-chain okx is indicative", provider: "okx", from: ethereum, to: arbitrum, executable: true, wantExec: false, wantMode: models.ExecutionModeIndicative, wantWarning: true},
+		{name: "solana same-chain okx is indicative", provider: "okx", from: solana, to: solana, executable: true, wantExec: false, wantMode: models.ExecutionModeIndicative, wantWarning: true},
 		{name: "quote-only provider stays indicative without warning", provider: "thorchain", from: bitcoin, to: ethereum, executable: false, wantExec: false, wantMode: models.ExecutionModeIndicative},
 	}
 	for _, tc := range cases {

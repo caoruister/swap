@@ -49,10 +49,14 @@ func newJupiterProviderFromEnv() *jupiter.Provider {
 }
 
 func sameChainProviders() []string {
-	if jupiterProvider == nil {
-		return []string{}
+	names := []string{}
+	if jupiterProvider != nil {
+		names = append(names, jupiterProvider.Name())
 	}
-	return []string{jupiterProvider.Name()}
+	if crossChainAggregator != nil {
+		names = append(names, crossChainAggregator.SameChainOnlyProviders()...)
+	}
+	return names
 }
 
 type combinedStatusFetcher struct {

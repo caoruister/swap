@@ -79,6 +79,7 @@ export function providerLabel(provider: string): string {
     openocean: "OpenOcean",
     odos: "Odos",
     jupiter: "Jupiter",
+    okx: "OKX DEX",
     bungee: "Bungee",
     relay: "Relay",
     thorchain: "THORChain",

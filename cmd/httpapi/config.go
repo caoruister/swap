@@ -40,7 +40,7 @@ func configHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	providers := []string{}
 	if crossChainAggregator != nil {
-		providers = append(providers, crossChainAggregator.Providers()...)
+		providers = append(providers, crossChainAggregator.CrossChainProviders()...)
 	}
 	feePercent, err := strconv.ParseFloat(strings.TrimSpace(os.Getenv("SWAP_LIFI_FEE_PERCENT")), 64)
 	if err != nil || feePercent < 0 {

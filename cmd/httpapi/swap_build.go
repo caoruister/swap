@@ -129,6 +129,16 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("wallet execution is not available for provider %q", req.Provider))
 		return
 	}
+	if providerName == "okx" {
+		if toChain.ID != fromChain.ID {
+			writeJSONError(w, http.StatusBadRequest, "OKX swaps support EVM same-chain routes only")
+			return
+		}
+		if crossChainAggregator == nil || !crossChainAggregator.HasProvider("okx") {
+			writeJSONError(w, http.StatusBadRequest, "provider \"okx\" is not configured")
+			return
+		}
+	}
 
 	recipient := strings.TrimSpace(req.Recipient)
 	if useJupiter && recipient == "" {
@@ -271,7 +281,7 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 // transactions; Jupiter handles Solana same-chain swaps).
 func isWalletExecutionProvider(name string) bool {
 	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "lifi", "rango", "bungee", "relay":
+	case "lifi", "rango", "bungee", "relay", "okx":
 		return true
 	default:
 		return false

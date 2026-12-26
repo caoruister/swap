@@ -31,7 +31,7 @@ func providerHealthV2Handler(w http.ResponseWriter, r *http.Request) {
 	}
 	crossChain := []string{}
 	if crossChainAggregator != nil {
-		crossChain = append(crossChain, crossChainAggregator.Providers()...)
+		crossChain = append(crossChain, crossChainAggregator.CrossChainProviders()...)
 	}
 	sameChain := sameChainProviders()
 	direct := []string{}

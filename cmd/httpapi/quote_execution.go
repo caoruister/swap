@@ -12,7 +12,7 @@ import (
 // wallet-signed build path for any source chain.
 func walletExecutionProvider(provider string) bool {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
-	case "lifi", "rango", "bungee", "relay", "jupiter":
+	case "lifi", "rango", "bungee", "relay", "jupiter", "okx":
 		return true
 	default:
 		return false
@@ -29,6 +29,8 @@ func walletExecutionSupported(provider string, fromChain, toChain chains.Chain) 
 		switch name {
 		case "lifi", "rango", "bungee", "relay":
 			return true
+		case "okx":
+			return fromChain.ID == toChain.ID
 		}
 	case chains.FamilySolana:
 		if fromChain.ID == toChain.ID {

@@ -41,12 +41,26 @@ type SameChainQuoter interface {
 	QuotesSameChain() bool
 }
 
+// SameChainOnlyQuoter is implemented by providers that only serve same-chain
+// swaps (for example OKX's DEX aggregator). Cross-chain fan-out skips them.
+type SameChainOnlyQuoter interface {
+	SameChainOnly() bool
+}
+
 func providerQuotesSameChain(np NamedProvider) bool {
 	if np.Provider == nil {
 		return false
 	}
 	q, ok := np.Provider.(SameChainQuoter)
 	return ok && q.QuotesSameChain()
+}
+
+func providerSameChainOnly(np NamedProvider) bool {
+	if np.Provider == nil {
+		return false
+	}
+	q, ok := np.Provider.(SameChainOnlyQuoter)
+	return ok && q.SameChainOnly()
 }
 
 // NamedProvider binds a provider to a stable name used in warnings and logs.
@@ -217,6 +231,56 @@ func (a *CrossChainAggregator) HasSameChainProviders() bool {
 	return len(a.SameChainProviders()) > 0
 }
 
+// CrossChainProviders returns the configured providers that can quote
+// cross-chain routes (same-chain-only providers are excluded).
+func (a *CrossChainAggregator) CrossChainProviders() []string {
+	if a == nil {
+		return nil
+	}
+	var out []string
+	for _, np := range a.providers {
+		if providerSameChainOnly(np) {
+			continue
+		}
+		name := np.Name
+		if name == "" && np.Provider != nil {
+			name = np.Provider.Name()
+		}
+		if name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// SameChainOnlyProviders returns the configured providers that only serve
+// same-chain swaps.
+func (a *CrossChainAggregator) SameChainOnlyProviders() []string {
+	if a == nil {
+		return nil
+	}
+	var out []string
+	for _, np := range a.providers {
+		if !providerSameChainOnly(np) {
+			continue
+		}
+		name := np.Name
+		if name == "" && np.Provider != nil {
+			name = np.Provider.Name()
+		}
+		if name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// HasProvider reports whether a provider with the given name is configured.
+func (a *CrossChainAggregator) HasProvider(name string) bool {
+	_, err := a.providerByName(name)
+	return err == nil
+}
+
 // GetQuotes queries every provider concurrently.
 func (a *CrossChainAggregator) GetQuotes(ctx context.Context, req models.QuoteRequest, fromChain chains.Chain, toChain chains.Chain, fromToken tokens.Token, toToken tokens.Token) ([]models.Quote, []string, error) {
 	return a.getQuotes(ctx, req, fromChain, toChain, fromToken, toToken, nil)
@@ -234,6 +298,9 @@ func (a *CrossChainAggregator) getQuotes(ctx context.Context, req models.QuoteRe
 	providers := make([]NamedProvider, 0, len(a.providers))
 	for _, np := range a.providers {
 		if np.Provider == nil {
+			continue
+		}
+		if include == nil && providerSameChainOnly(np) {
 			continue
 		}
 		if include != nil && !include(np) {

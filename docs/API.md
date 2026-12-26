@@ -113,9 +113,9 @@ risk assessment and a stable `id`. Each quote carries `executable` and
 
 - `execution_mode: "wallet"` (`executable: true`) — SwapMesh can build and
   submit the route through `/v1/swap/build`: EVM source chains via LI.FI, Rango,
-  Bungee or Relay (cross-chain and LI.FI same-chain DEX routes), Solana source
-  cross-chain routes via LI.FI or Bungee, and Solana same-chain swaps via
-  Jupiter.
+  Bungee or Relay (cross-chain and LI.FI same-chain DEX routes), OKX DEX
+  same-chain EVM swaps, Solana source cross-chain routes via LI.FI or Bungee,
+  and Solana same-chain swaps via Jupiter.
 - `execution_mode: "indicative"` (`executable: false`) — comparison-only quote.
   This includes THORChain quote-only routes, mock quotes and legacy same-chain
   DEX aggregators (0x/1inch/ParaSwap/OpenOcean/Odos) that have no wallet build
@@ -668,7 +668,9 @@ rate limits return `429`.
 
 Wallet execution currently supports EVM and Solana source chains; Bitcoin
 signing is planned for a later milestone. Solana same-chain swaps use `jupiter`;
-Solana-source cross-chain builds support `lifi` and `bungee`.
+EVM same-chain swaps can use `okx` (OKX DEX aggregator; ERC20 approvals are
+built server-side via `/approve-transaction`); Solana-source cross-chain builds
+support `lifi` and `bungee`.
 
 ### Track, status and history
 
@@ -803,6 +805,7 @@ retention is unaffected.
 | Relay | Cross-chain | Requires `SWAP_RELAY_API_KEY`; tracking needs `provider_request_id` |
 | THORChain | Cross-chain | Opt-in via `SWAP_CROSSCHAIN_PROVIDERS=thorchain`; public THORNode gateway; comparison-only quotes (`executable: false`) until native inbound execution is implemented |
 | Jupiter | Solana same-chain | Enabled by default on the lite API; optional API key, RPC and platform fee |
+| OKX DEX | EVM same-chain | Requires `OKX_API_KEY`, `OKX_SECRET_KEY` and `OKX_PASSPHRASE` (or list `okx` in `SWAP_CROSSCHAIN_PROVIDERS`); wallet-executable quotes/builds for Ethereum, Arbitrum, Base, Optimism, Polygon, BSC and Avalanche; skipped for cross-chain requests |
 | 0x / 1inch / ParaSwap / OpenOcean / Odos | EVM same-chain DEX | Configured via `SWAP_QUOTE_PROVIDER` and provider credentials; quotes are comparison-only (`executable: false`, `execution_mode: "indicative"`) because the wallet flow has no build path |
 
 `GET /v1/config` returns the active cross-chain/same-chain provider names and

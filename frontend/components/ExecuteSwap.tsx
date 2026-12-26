@@ -98,6 +98,7 @@ export default function ExecuteSwap({
   const [swapHash, setSwapHash] = useState("");
 
   const isJupiterSwap = quote.provider === "jupiter";
+  const isOKXSwap = quote.provider === "okx";
   const isSolanaSource = fromChain.family === "solana";
   const sameChain = fromChain.id === toChain.id;
   const providerSupported =
@@ -105,12 +106,15 @@ export default function ExecuteSwap({
     quote.provider === "rango" ||
     quote.provider === "bungee" ||
     quote.provider === "relay" ||
-    isJupiterSwap;
+    isJupiterSwap ||
+    isOKXSwap;
   const sourceSupported = isJupiterSwap
     ? isSolanaSource && toChain.family === "solana" && sameChain
-    : isSolanaSource
-      ? quote.provider === "lifi" || quote.provider === "bungee"
-      : fromChain.family === "evm";
+    : isOKXSwap
+      ? fromChain.family === "evm" && toChain.family === "evm" && sameChain
+      : isSolanaSource
+        ? quote.provider === "lifi" || quote.provider === "bungee"
+        : fromChain.family === "evm";
   const sourceAddress = isSolanaSource ? wallet.solanaAddress : wallet.address;
   const walletConnecting = isSolanaSource
     ? wallet.solanaConnecting
@@ -160,7 +164,7 @@ export default function ExecuteSwap({
       return;
     }
     const trimmedRecipient =
-      recipient.trim() || (isJupiterSwap ? sourceAddress : "");
+      recipient.trim() || (isJupiterSwap || isOKXSwap ? sourceAddress : "");
     if (!trimmedRecipient) {
       setError(
         `Enter a ${toChain.family === "evm" ? "recipient" : toChain.name} address before executing`,
@@ -170,6 +174,15 @@ export default function ExecuteSwap({
     if (isJupiterSwap && trimmedRecipient !== sourceAddress) {
       setError(
         "Jupiter same-chain swaps send the output to the connected Solana wallet. Use that address as the recipient.",
+      );
+      return;
+    }
+    if (
+      isOKXSwap &&
+      trimmedRecipient.toLowerCase() !== sourceAddress.toLowerCase()
+    ) {
+      setError(
+        "OKX same-chain swaps send the output to the connected EVM wallet. Use that address as the recipient.",
       );
       return;
     }

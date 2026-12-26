@@ -403,3 +403,43 @@ func TestSwapBuildHandlerBungeeSolanaInstructions(t *testing.T) {
 		t.Fatalf("resp = %+v", resp)
 	}
 }
+
+func TestSwapBuildHandlerOKXValidation(t *testing.T) {
+	withCrossChainAggregator(t, aggregator.NamedProvider{
+		Name:     "lifi",
+		Provider: &stubSwapProvider{name: "lifi"},
+	})
+	crossChain := `{"from_chain_id":"eip155:1","to_chain_id":"eip155:42161","from_token":"ETH","to_token":"USDC","amount":"0.1","provider":"okx","sender":"` + validEvmSender + `","recipient":"` + validEvmSender + `"}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(crossChain))
+	w := httptest.NewRecorder()
+	swapBuildHandler(w, req)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "OKX swaps support EVM same-chain routes only") {
+		t.Fatalf("cross-chain status=%d body=%s", w.Code, w.Body.String())
+	}
+
+	sameChain := `{"from_chain_id":"eip155:1","to_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"1","provider":"okx","sender":"` + validEvmSender + `","recipient":"` + validEvmSender + `"}`
+	req = httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(sameChain))
+	w = httptest.NewRecorder()
+	swapBuildHandler(w, req)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "is not configured") || !strings.Contains(w.Body.String(), "okx") {
+		t.Fatalf("unconfigured status=%d body=%s", w.Code, w.Body.String())
+	}
+
+	withCrossChainAggregator(t,
+		aggregator.NamedProvider{Name: "lifi", Provider: &stubSwapProvider{name: "lifi"}},
+		aggregator.NamedProvider{Name: "okx", Provider: &stubSwapProvider{name: "okx"}},
+	)
+	req = httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(sameChain))
+	w = httptest.NewRecorder()
+	swapBuildHandler(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("configured status=%d body=%s", w.Code, w.Body.String())
+	}
+	var resp models.SwapBuildResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if resp.Provider != "okx" || resp.Transaction.Type != "evm" {
+		t.Fatalf("resp = %+v", resp)
+	}
+}

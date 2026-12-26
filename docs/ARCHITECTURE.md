@@ -70,6 +70,7 @@ internal/
   providers/crosschain/relay/  Relay v3 quote, step-building and status adapter
   providers/crosschain/thorchain/ THORChain quote-only native cross-chain adapter
   providers/dex/jupiter/       Jupiter Solana quote, swap and status adapter
+  providers/dex/okx/           OKX DEX same-chain EVM quote, approval/swap and status adapter
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
   app/                       page, /swap, /bridge, /direct, /providers, /providers/[provider], /rates, /compare, /developers routes, /embed, /admin, layout, global styles, robots/sitemap
@@ -92,7 +93,10 @@ configured, and Relay when `SWAP_RELAY_API_KEY` is configured (or providers can
 be listed explicitly in `SWAP_CROSSCHAIN_PROVIDERS`). THORChain is an explicit
 opt-in quote-only provider (`SWAP_CROSSCHAIN_PROVIDERS=...,thorchain`) backed by
 the public THORNode gateway; its quotes are marked non-executable and skipped for
-halted pools or unsupported assets.
+halted pools or unsupported assets. OKX DEX (`SWAP_CROSSCHAIN_PROVIDERS=...,okx`
+or auto-enabled with `OKX_API_KEY`/`OKX_SECRET_KEY`/`OKX_PASSPHRASE`) implements
+`SameChainQuoter` + `SameChainOnlyQuoter`: it serves wallet-executable EVM
+same-chain quotes/builds and is skipped for cross-chain fan-out.
 `SWAP_CROSSCHAIN_PROVIDERS=none` disables all cross-chain providers.
 
 Same-chain Solana support is registered by `cmd/httpapi/dex_hub.go`. Jupiter is
@@ -189,7 +193,7 @@ rejected during build. Relay's `requestId` is preserved as
 3. Same-chain EVM requests merge two sources: the legacy `QuoteProvider`
    DEX aggregator adapter (0x/1inch/ParaSwap/OpenOcean/Odos) and same-chain
    quotes from `CrossChainAggregator.GetSameChainQuotes`, which queries only
-   providers implementing `SameChainQuoter` (LI.FI). Solana same-chain requests
+   providers implementing `SameChainQuoter` (LI.FI and OKX DEX). Solana same-chain requests
    go to Jupiter (`/swap/v1/quote`), mapping native SOL to wrapped SOL and
    converting `priceImpactPct` and `routePlan` into the unified quote model.
    Provider amounts are normalized into both decimal strings and base units
@@ -220,6 +224,8 @@ rejected during build. Relay's `requestId` is preserved as
    The handler validates the request (source chain family, destination address
    family, amount/slippage). EVM cross-chain routes call the selected aggregator
    provider and return an unsigned EVM transaction plus optional ERC20 approval;
+   EVM same-chain OKX DEX swaps call `/api/v6/dex/aggregator/swap` (and
+   `/approve-transaction` for ERC20 sources) and return the router transaction;
    Solana same-chain routes call Jupiter `/swap/v1/swap` and return a base64
    serialized `VersionedTransaction` with `last_valid_block_height`;
    Solana-source cross-chain routes through LI.FI return its base64

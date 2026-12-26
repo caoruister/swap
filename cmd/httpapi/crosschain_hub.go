@@ -12,6 +12,7 @@ import (
 	"github.com/lfaoro/swap/internal/providers/crosschain/rango"
 	"github.com/lfaoro/swap/internal/providers/crosschain/relay"
 	"github.com/lfaoro/swap/internal/providers/crosschain/thorchain"
+	"github.com/lfaoro/swap/internal/providers/dex/okx"
 )
 
 const (
@@ -67,10 +68,11 @@ func providerRateLimitCooldownFromEnv() time.Duration {
 }
 
 // newCrossChainAggregatorFromEnv builds the configured cross-chain provider set.
-// LI.FI is enabled by default; Rango, Bungee and Relay are added automatically
-// when their credentials are configured. Set SWAP_CROSSCHAIN_PROVIDERS=none to
-// disable all providers or provide a comma-separated list
-// (supported: lifi, rango, bungee, relay, thorchain).
+// LI.FI is enabled by default; Rango, Bungee, Relay and OKX (same-chain EVM DEX)
+// are added automatically when their credentials are configured. Set
+// SWAP_CROSSCHAIN_PROVIDERS=none to disable all providers or provide a
+// comma-separated list
+// (supported: lifi, rango, bungee, relay, thorchain, okx).
 func newCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 	agg := buildCrossChainAggregatorFromEnv()
 	if ttl := crossChainQuoteCacheTTLFromEnv(); ttl > 0 {
@@ -104,6 +106,9 @@ func buildCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 		}
 		if strings.TrimSpace(os.Getenv("SWAP_RELAY_API_KEY")) != "" {
 			names = append(names, "relay")
+		}
+		if okxCfg := okx.ConfigFromEnv(); okxCfg.APIKey != "" && okxCfg.SecretKey != "" && okxCfg.Passphrase != "" {
+			names = append(names, "okx")
 		}
 	}
 	providers := make([]aggregator.NamedProvider, 0, len(names))
@@ -142,6 +147,16 @@ func buildCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 			providers = append(providers, aggregator.NamedProvider{
 				Name:     "thorchain",
 				Provider: thorchain.New(thorchain.ConfigFromEnv()),
+			})
+		case "okx":
+			cfg := okx.ConfigFromEnv()
+			if cfg.APIKey == "" || cfg.SecretKey == "" || cfg.Passphrase == "" {
+				log.Printf("okx requires OKX_API_KEY, OKX_SECRET_KEY and OKX_PASSPHRASE; skipping")
+				continue
+			}
+			providers = append(providers, aggregator.NamedProvider{
+				Name:     "okx",
+				Provider: okx.New(cfg),
 			})
 		default:
 			log.Printf("unknown cross-chain provider %q; skipping", name)
