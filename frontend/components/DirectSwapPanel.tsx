@@ -55,7 +55,12 @@ export default function DirectSwapPanel({
             ) : null}
           </h2>
           <p className="mt-1 text-xs text-slate-500">
-            {fromSymbol} on {fromChainName} → {toSymbol} on {toChainName}
+            {tr("direct.pairLine", {
+              from: fromSymbol,
+              fromChain: fromChainName,
+              to: toSymbol,
+              toChain: toChainName,
+            })}
           </p>
         </div>
         <span className="whitespace-nowrap text-[11px] text-slate-500">

@@ -498,6 +498,7 @@ const en = {
   "spi.missing.link": "main swap widget",
   "spi.missing.suffix": " to pick any supported chain and token.",
 
+  "direct.pairLine": "{from} on {fromChain} → {to} on {toChain}",
   // Shared chips
   "coins.browse": "Browse by coin",
 
@@ -987,6 +988,7 @@ const zh: Record<MessageKey, string> = {
   "spi.missing.link": "主兑换面板",
   "spi.missing.suffix": "选择任意受支持的链与币种。",
 
+  "direct.pairLine": "{fromChain} 上的 {from} → {toChain} 上的 {to}",
   "coins.browse": "按币种浏览",
 
   "ev.aria": "已记录的路线数据",
