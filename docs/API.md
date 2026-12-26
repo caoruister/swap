@@ -113,13 +113,13 @@ risk assessment and a stable `id`. Each quote carries `executable` and
 
 - `execution_mode: "wallet"` (`executable: true`) — SwapMesh can build and
   submit the route through `/v1/swap/build`: EVM source chains via LI.FI, Rango,
-  Bungee or Relay (cross-chain and LI.FI same-chain DEX routes), OKX DEX
-  same-chain EVM swaps, Solana source cross-chain routes via LI.FI or Bungee,
-  and Solana same-chain swaps via Jupiter.
+  Bungee or Relay (cross-chain and LI.FI same-chain DEX routes), OKX DEX or
+  ParaSwap same-chain EVM swaps, Solana source cross-chain routes via LI.FI or
+  Bungee, and Solana same-chain swaps via Jupiter.
 - `execution_mode: "indicative"` (`executable: false`) — comparison-only quote.
   This includes THORChain quote-only routes, mock quotes and legacy same-chain
-  DEX aggregators (0x/1inch/ParaSwap/OpenOcean/Odos) that have no wallet build
-  path. Indicative routes are flagged with `not_executable` risk, never chosen as
+  DEX aggregators (0x/1inch/ParaSwap without the ParaSwap wallet provider
+  enabled/OpenOcean/Odos) that have no wallet build path. Indicative routes are flagged with `not_executable` risk, never chosen as
   `best_quote_id`, and add a warning explaining the downgrade when a provider
   originally reported them as executable.
 
@@ -664,14 +664,15 @@ returns `409`. When a fresh re-quote drifts only slightly (its minimum is below
 the displayed quote) but its expected output still meets the displayed minimum,
 the build succeeds and includes a `quote drifted during build` warning in
 `warnings`. Providers that cannot execute in the wallet flow (for example
-same-chain DEX aggregators such as ParaSwap/0x/1inch) return `400`, and provider
-rate limits return `429`.
+same-chain DEX aggregators such as 0x/1inch, or `paraswap`/`okx` when the
+provider is not configured) return `400`, and provider rate limits return `429`.
 
 Wallet execution currently supports EVM and Solana source chains; Bitcoin
 signing is planned for a later milestone. Solana same-chain swaps use `jupiter`;
 EVM same-chain swaps can use `okx` (OKX DEX aggregator; ERC20 approvals are
-built server-side via `/approve-transaction`); Solana-source cross-chain builds
-support `lifi` and `bungee`.
+built server-side via `/approve-transaction`) or `paraswap` (Velora Market API;
+ERC20 approvals target the Augustus v6.2 router and `recipient` must match
+`sender`); Solana-source cross-chain builds support `lifi` and `bungee`.
 
 ### Track, status and history
 
@@ -807,7 +808,8 @@ retention is unaffected.
 | THORChain | Cross-chain | Opt-in via `SWAP_CROSSCHAIN_PROVIDERS=thorchain`; public THORNode gateway; comparison-only quotes (`executable: false`) until native inbound execution is implemented |
 | Jupiter | Solana same-chain | Enabled by default on the lite API; optional API key, RPC and platform fee |
 | OKX DEX | EVM same-chain | Requires `OKX_API_KEY`, `OKX_SECRET_KEY` and `OKX_PASSPHRASE` (or list `okx` in `SWAP_CROSSCHAIN_PROVIDERS`); wallet-executable quotes/builds for Ethereum, Arbitrum, Base, Optimism, Polygon, BSC and Avalanche; skipped for cross-chain requests. Optional `SWAP_OKX_FEE_PERCENT` (max 3) + `SWAP_OKX_REFERRER_ADDRESS` collects an OKX partner fee on-chain (`fees.integrator_fee_usd`), with `SWAP_OKX_FEE_SIDE=from|to`; requires OKX Start-up tier or above (OKX retains 20% of collected fees) |
-| 0x / 1inch / ParaSwap / OpenOcean / Odos | EVM same-chain DEX | Configured via `SWAP_QUOTE_PROVIDER` and provider credentials; quotes are comparison-only (`executable: false`, `execution_mode: "indicative"`) because the wallet flow has no build path |
+| ParaSwap (Velora) | EVM same-chain | Enabled when `SWAP_PARASWAP_PARTNER` is set (or list `paraswap` in `SWAP_CROSSCHAIN_PROVIDERS`); wallet-executable quotes/builds through Velora's Market API for Ethereum, Arbitrum, Base, Optimism, Polygon, BSC and Avalanche; skipped for cross-chain requests; legacy `paraswap` comparison quotes are dropped while enabled. Optional `SWAP_PARASWAP_PARTNER_FEE_BPS` (max 500) + `SWAP_PARASWAP_PARTNER_ADDRESS` collects a partner fee (`fees.integrator_fee_usd`); status uses EVM JSON-RPC receipts (`SWAP_PARASWAP_RPC_URLS` overrides the default public endpoints) |
+| 0x / 1inch / ParaSwap legacy / OpenOcean / Odos | EVM same-chain DEX | Configured via `SWAP_QUOTE_PROVIDER` and provider credentials; quotes are comparison-only (`executable: false`, `execution_mode: "indicative"`) because the wallet flow has no build path (legacy ParaSwap quotes are omitted when the ParaSwap wallet provider is enabled) |
 
 `GET /v1/config` returns the active cross-chain/same-chain provider names and
 non-secret fee/limit flags. `GET /v1/providers/health` returns observed

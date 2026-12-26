@@ -12,10 +12,23 @@ import (
 // wallet-signed build path for any source chain.
 func walletExecutionProvider(provider string) bool {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
-	case "lifi", "rango", "bungee", "relay", "jupiter", "okx":
+	case "lifi", "rango", "bungee", "relay", "jupiter", "okx", "paraswap":
 		return true
 	default:
 		return false
+	}
+}
+
+// walletExecutionConfigured reports whether a same-chain-only DEX provider is
+// configured for swap building. Legacy comparison quotes can carry the same
+// provider name without a build path, so they must stay indicative until the
+// aggregator can actually build the route.
+func walletExecutionConfigured(provider string) bool {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "okx", "paraswap":
+		return crossChainAggregator != nil && crossChainAggregator.HasProvider(provider)
+	default:
+		return true
 	}
 }
 
@@ -29,8 +42,8 @@ func walletExecutionSupported(provider string, fromChain, toChain chains.Chain) 
 		switch name {
 		case "lifi", "rango", "bungee", "relay":
 			return true
-		case "okx":
-			return fromChain.ID == toChain.ID
+		case "okx", "paraswap":
+			return fromChain.ID == toChain.ID && walletExecutionConfigured(name)
 		}
 	case chains.FamilySolana:
 		if fromChain.ID == toChain.ID {
@@ -53,7 +66,7 @@ func classifyQuoteExecution(quotes []models.Quote, fromChain, toChain chains.Cha
 			provider := strings.ToLower(strings.TrimSpace(q.Provider))
 			q.Executable = false
 			warning := fmt.Sprintf("%s: indicative quote only; wallet-signed execution is not available for this route", provider)
-			if !walletExecutionProvider(provider) {
+			if !walletExecutionProvider(provider) || !walletExecutionConfigured(provider) {
 				warning = fmt.Sprintf("%s: indicative quote only; wallet-signed execution is not available for this provider", provider)
 			} else if fromChain.Family != chains.FamilyEVM && fromChain.Family != chains.FamilySolana {
 				warning = fmt.Sprintf("%s: indicative quote only; wallet-signed execution does not support %s source chains", provider, fromChain.Name)

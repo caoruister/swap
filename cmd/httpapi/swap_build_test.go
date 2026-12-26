@@ -220,6 +220,26 @@ func TestSwapBuildHandlerProviderErrors(t *testing.T) {
 		}
 	})
 
+	t.Run("provider insufficient balance maps to 400", func(t *testing.T) {
+		withCrossChainAggregator(t, aggregator.NamedProvider{
+			Name: "paraswap",
+			Provider: &stubSwapProvider{
+				name: "paraswap",
+				err:  errors.New("paraswap: HTTP 400: Not enough 0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee balance"),
+			},
+		})
+		body := `{"from_chain_id":"eip155:1","to_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"0.1","provider":"paraswap","sender":"` + validEvmSender + `","recipient":"` + validEvmSender + `"}`
+		req := httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(body))
+		w := httptest.NewRecorder()
+		swapBuildHandler(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("status=%d want 400 body=%s", w.Code, w.Body.String())
+		}
+		if !strings.Contains(w.Body.String(), "does not have enough balance") {
+			t.Fatalf("body = %s", w.Body.String())
+		}
+	})
+
 	t.Run("provider build error", func(t *testing.T) {
 		withCrossChainAggregator(t, aggregator.NamedProvider{
 			Name: "lifi",
@@ -255,14 +275,14 @@ func TestSwapBuildHandlerRejectsNonExecutionProviders(t *testing.T) {
 		Name:     "lifi",
 		Provider: &stubSwapProvider{name: "lifi"},
 	})
-	body := `{"from_chain_id":"eip155:1","to_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"0.1","provider":"paraswap","sender":"` + validEvmSender + `","recipient":"` + validEvmSender + `"}`
+	body := `{"from_chain_id":"eip155:1","to_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"0.1","provider":"1inch","sender":"` + validEvmSender + `","recipient":"` + validEvmSender + `"}`
 	req := httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(body))
 	w := httptest.NewRecorder()
 	swapBuildHandler(w, req)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d want 400 body=%s", w.Code, w.Body.String())
 	}
-	if body := w.Body.String(); !strings.Contains(body, "wallet execution is not available for provider") || !strings.Contains(body, "paraswap") {
+	if body := w.Body.String(); !strings.Contains(body, "wallet execution is not available for provider") || !strings.Contains(body, "1inch") {
 		t.Fatalf("body = %s", body)
 	}
 }
@@ -440,6 +460,46 @@ func TestSwapBuildHandlerOKXValidation(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 	if resp.Provider != "okx" || resp.Transaction.Type != "evm" {
+		t.Fatalf("resp = %+v", resp)
+	}
+}
+
+func TestSwapBuildHandlerParaswapValidation(t *testing.T) {
+	withCrossChainAggregator(t, aggregator.NamedProvider{
+		Name:     "lifi",
+		Provider: &stubSwapProvider{name: "lifi"},
+	})
+	crossChain := `{"from_chain_id":"eip155:1","to_chain_id":"eip155:42161","from_token":"ETH","to_token":"USDC","amount":"0.1","provider":"paraswap","sender":"` + validEvmSender + `","recipient":"` + validEvmSender + `"}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(crossChain))
+	w := httptest.NewRecorder()
+	swapBuildHandler(w, req)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "ParaSwap swaps support EVM same-chain routes only") {
+		t.Fatalf("cross-chain status=%d body=%s", w.Code, w.Body.String())
+	}
+
+	sameChain := `{"from_chain_id":"eip155:1","to_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"1","provider":"paraswap","sender":"` + validEvmSender + `","recipient":"` + validEvmSender + `"}`
+	req = httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(sameChain))
+	w = httptest.NewRecorder()
+	swapBuildHandler(w, req)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "is not configured") || !strings.Contains(w.Body.String(), "paraswap") {
+		t.Fatalf("unconfigured status=%d body=%s", w.Code, w.Body.String())
+	}
+
+	withCrossChainAggregator(t,
+		aggregator.NamedProvider{Name: "lifi", Provider: &stubSwapProvider{name: "lifi"}},
+		aggregator.NamedProvider{Name: "paraswap", Provider: &stubSwapProvider{name: "paraswap"}},
+	)
+	req = httptest.NewRequest(http.MethodPost, "/v1/swap/build", strings.NewReader(sameChain))
+	w = httptest.NewRecorder()
+	swapBuildHandler(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("configured status=%d body=%s", w.Code, w.Body.String())
+	}
+	var resp models.SwapBuildResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if resp.Provider != "paraswap" || resp.Transaction.Type != "evm" {
 		t.Fatalf("resp = %+v", resp)
 	}
 }

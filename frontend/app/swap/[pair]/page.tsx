@@ -78,7 +78,7 @@ function buildFaq(pair: SwapPair) {
     {
       question: "Which providers are compared?",
       answer:
-        "The deployment queries every configured cross-chain and same-chain provider (for example LI.FI, Rango, Bungee, Relay, Jupiter and OKX DEX where enabled) plus configured direct transfer providers such as ChangeNOW and SideShift, and displays each executable quote alongside warnings and risk flags.",
+        "The deployment queries every configured cross-chain and same-chain provider (for example LI.FI, Rango, Bungee, Relay, Jupiter, OKX DEX and ParaSwap where enabled) plus configured direct transfer providers such as ChangeNOW and SideShift, and displays each executable quote alongside warnings and risk flags.",
     },
     {
       question: `Can I swap ${pair.fromLabel} to ${pair.toLabel} without connecting a wallet?`,

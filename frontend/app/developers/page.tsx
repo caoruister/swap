@@ -70,7 +70,7 @@ const ENDPOINTS: Endpoint[] = [
   {
     method: "GET",
     path: "/v1/swap/status",
-    summary: "Normalized status across LI.FI, Rango, Bungee, Relay, Jupiter and OKX DEX.",
+    summary: "Normalized status across LI.FI, Rango, Bungee, Relay, Jupiter, OKX DEX and ParaSwap.",
   },
   {
     method: "GET",

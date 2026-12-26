@@ -71,6 +71,7 @@ internal/
   providers/crosschain/thorchain/ THORChain quote-only native cross-chain adapter
   providers/dex/jupiter/       Jupiter Solana quote, swap and status adapter
   providers/dex/okx/           OKX DEX same-chain EVM quote, approval/swap and status adapter
+  providers/dex/paraswap/      ParaSwap (Velora Market API) same-chain EVM quote, approval/swap and receipt status adapter
 
 frontend/                    Next.js 16 Web UI (App Router, TypeScript, Tailwind v4)
   app/                       page, /swap, /bridge, /direct, /providers, /providers/[provider], /rates, /compare, /developers routes, /embed, /admin, layout, global styles, robots/sitemap
@@ -94,9 +95,11 @@ be listed explicitly in `SWAP_CROSSCHAIN_PROVIDERS`). THORChain is an explicit
 opt-in quote-only provider (`SWAP_CROSSCHAIN_PROVIDERS=...,thorchain`) backed by
 the public THORNode gateway; its quotes are marked non-executable and skipped for
 halted pools or unsupported assets. OKX DEX (`SWAP_CROSSCHAIN_PROVIDERS=...,okx`
-or auto-enabled with `OKX_API_KEY`/`OKX_SECRET_KEY`/`OKX_PASSPHRASE`) implements
-`SameChainQuoter` + `SameChainOnlyQuoter`: it serves wallet-executable EVM
-same-chain quotes/builds and is skipped for cross-chain fan-out.
+or auto-enabled with `OKX_API_KEY`/`OKX_SECRET_KEY`/`OKX_PASSPHRASE`) and
+ParaSwap (`SWAP_CROSSCHAIN_PROVIDERS=...,paraswap` or auto-enabled when
+`SWAP_PARASWAP_PARTNER` is set) implement `SameChainQuoter` +
+`SameChainOnlyQuoter`: they serve wallet-executable EVM same-chain
+quotes/builds and are skipped for cross-chain fan-out.
 `SWAP_CROSSCHAIN_PROVIDERS=none` disables all cross-chain providers.
 
 Same-chain Solana support is registered by `cmd/httpapi/dex_hub.go`. Jupiter is
@@ -193,7 +196,10 @@ rejected during build. Relay's `requestId` is preserved as
 3. Same-chain EVM requests merge two sources: the legacy `QuoteProvider`
    DEX aggregator adapter (0x/1inch/ParaSwap/OpenOcean/Odos) and same-chain
    quotes from `CrossChainAggregator.GetSameChainQuotes`, which queries only
-   providers implementing `SameChainQuoter` (LI.FI and OKX DEX). Solana same-chain requests
+   providers implementing `SameChainQuoter` (LI.FI, OKX DEX and ParaSwap).
+   Legacy quotes for a provider the aggregator already builds (for example the
+   legacy ParaSwap adapter while `paraswap` is enabled) are dropped so the
+   wallet-executable quote is the only one returned. Solana same-chain requests
    go to Jupiter (`/swap/v1/quote`), mapping native SOL to wrapped SOL and
    converting `priceImpactPct` and `routePlan` into the unified quote model.
    Provider amounts are normalized into both decimal strings and base units
@@ -226,6 +232,9 @@ rejected during build. Relay's `requestId` is preserved as
    provider and return an unsigned EVM transaction plus optional ERC20 approval;
    EVM same-chain OKX DEX swaps call `/api/v6/dex/aggregator/swap` (and
    `/approve-transaction` for ERC20 sources) and return the router transaction;
+   EVM same-chain ParaSwap swaps re-quote and post the fresh priceRoute to
+   Velora `POST /transactions/:chainId` and return the Augustus router
+   transaction (with an ERC20 `approve` for non-native sources);
    Solana same-chain routes call Jupiter `/swap/v1/swap` and return a base64
    serialized `VersionedTransaction` with `last_valid_block_height`;
    Solana-source cross-chain routes through LI.FI return its base64

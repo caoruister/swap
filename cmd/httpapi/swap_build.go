@@ -139,6 +139,16 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if providerName == "paraswap" {
+		if toChain.ID != fromChain.ID {
+			writeJSONError(w, http.StatusBadRequest, "ParaSwap swaps support EVM same-chain routes only")
+			return
+		}
+		if crossChainAggregator == nil || !crossChainAggregator.HasProvider("paraswap") {
+			writeJSONError(w, http.StatusBadRequest, "provider \"paraswap\" is not configured")
+			return
+		}
+	}
 
 	recipient := strings.TrimSpace(req.Recipient)
 	if useJupiter && recipient == "" {
@@ -204,6 +214,10 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		if isProviderRateLimited(err) {
 			writeJSONError(w, http.StatusTooManyRequests, fmt.Sprintf("provider rate limited the build request; try again shortly: %v", err))
+			return
+		}
+		if isProviderInsufficientBalance(err) {
+			writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("source wallet does not have enough balance for this swap: %v", err))
 			return
 		}
 		writeJSON(w, http.StatusBadGateway, models.ErrorResponse{
@@ -281,7 +295,7 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 // transactions; Jupiter handles Solana same-chain swaps).
 func isWalletExecutionProvider(name string) bool {
 	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "lifi", "rango", "bungee", "relay", "okx":
+	case "lifi", "rango", "bungee", "relay", "okx", "paraswap":
 		return true
 	default:
 		return false
@@ -297,6 +311,20 @@ func isProviderRateLimited(err error) bool {
 	}
 	message := strings.ToLower(err.Error())
 	return strings.Contains(message, "rate limited") || strings.Contains(message, "too many requests")
+}
+
+// isProviderInsufficientBalance reports provider build rejections caused by a
+// source wallet balance that cannot cover the swap (client error, not a
+// provider outage).
+func isProviderInsufficientBalance(err error) bool {
+	if err == nil {
+		return false
+	}
+	message := strings.ToLower(err.Error())
+	if strings.Contains(message, "insufficient balance") || strings.Contains(message, "insufficient funds") {
+		return true
+	}
+	return strings.Contains(message, "not enough") && strings.Contains(message, "balance")
 }
 
 func validAddressForFamily(family chains.Family, address string) bool {

@@ -13,6 +13,7 @@ import (
 	"github.com/lfaoro/swap/internal/providers/crosschain/relay"
 	"github.com/lfaoro/swap/internal/providers/crosschain/thorchain"
 	"github.com/lfaoro/swap/internal/providers/dex/okx"
+	"github.com/lfaoro/swap/internal/providers/dex/paraswap"
 )
 
 const (
@@ -68,11 +69,12 @@ func providerRateLimitCooldownFromEnv() time.Duration {
 }
 
 // newCrossChainAggregatorFromEnv builds the configured cross-chain provider set.
-// LI.FI is enabled by default; Rango, Bungee, Relay and OKX (same-chain EVM DEX)
-// are added automatically when their credentials are configured. Set
+// LI.FI is enabled by default; Rango, Bungee, Relay, OKX (same-chain EVM DEX)
+// and ParaSwap (same-chain EVM DEX, auto-enabled once SWAP_PARASWAP_PARTNER is
+// set) are added automatically when they are configured. Set
 // SWAP_CROSSCHAIN_PROVIDERS=none to disable all providers or provide a
 // comma-separated list
-// (supported: lifi, rango, bungee, relay, thorchain, okx).
+// (supported: lifi, rango, bungee, relay, thorchain, okx, paraswap).
 func newCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 	agg := buildCrossChainAggregatorFromEnv()
 	if ttl := crossChainQuoteCacheTTLFromEnv(); ttl > 0 {
@@ -109,6 +111,9 @@ func buildCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 		}
 		if okxCfg := okx.ConfigFromEnv(); okxCfg.APIKey != "" && okxCfg.SecretKey != "" && okxCfg.Passphrase != "" {
 			names = append(names, "okx")
+		}
+		if paraswapCfg := paraswap.ConfigFromEnv(); paraswapCfg.Partner != "" {
+			names = append(names, "paraswap")
 		}
 	}
 	providers := make([]aggregator.NamedProvider, 0, len(names))
@@ -157,6 +162,11 @@ func buildCrossChainAggregatorFromEnv() *aggregator.CrossChainAggregator {
 			providers = append(providers, aggregator.NamedProvider{
 				Name:     "okx",
 				Provider: okx.New(cfg),
+			})
+		case "paraswap":
+			providers = append(providers, aggregator.NamedProvider{
+				Name:     "paraswap",
+				Provider: paraswap.New(paraswap.ConfigFromEnv()),
 			})
 		default:
 			log.Printf("unknown cross-chain provider %q; skipping", name)

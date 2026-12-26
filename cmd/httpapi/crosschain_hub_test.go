@@ -12,6 +12,7 @@ func TestNewCrossChainAggregatorFromEnv(t *testing.T) {
 		t.Setenv("SWAP_BUNGEE_API_KEY", "")
 		t.Setenv("SWAP_BUNGEE_AFFILIATE", "")
 		t.Setenv("SWAP_RELAY_API_KEY", "")
+		t.Setenv("SWAP_PARASWAP_PARTNER", "")
 		a := newCrossChainAggregatorFromEnv()
 		names := a.Providers()
 		if len(names) != 1 || names[0] != "lifi" {
@@ -25,6 +26,7 @@ func TestNewCrossChainAggregatorFromEnv(t *testing.T) {
 		t.Setenv("SWAP_BUNGEE_API_KEY", "")
 		t.Setenv("SWAP_BUNGEE_AFFILIATE", "")
 		t.Setenv("SWAP_RELAY_API_KEY", "")
+		t.Setenv("SWAP_PARASWAP_PARTNER", "")
 		a := newCrossChainAggregatorFromEnv()
 		names := a.Providers()
 		if len(names) != 2 || names[0] != "lifi" || names[1] != "rango" {
@@ -37,6 +39,7 @@ func TestNewCrossChainAggregatorFromEnv(t *testing.T) {
 		t.Setenv("SWAP_RANGO_API_KEY", "")
 		t.Setenv("SWAP_BUNGEE_AFFILIATE", "swap-test")
 		t.Setenv("SWAP_RELAY_API_KEY", "relay-key")
+		t.Setenv("SWAP_PARASWAP_PARTNER", "")
 		a := newCrossChainAggregatorFromEnv()
 		names := a.Providers()
 		if len(names) != 3 || names[0] != "lifi" || names[1] != "bungee" || names[2] != "relay" {
@@ -79,6 +82,36 @@ func TestNewCrossChainAggregatorFromEnv(t *testing.T) {
 		names := a.Providers()
 		if len(names) != 2 || names[0] != "lifi" || names[1] != "thorchain" {
 			t.Fatalf("providers = %v, want [lifi thorchain]", names)
+		}
+	})
+
+	t.Run("paraswap auto-enabled when partner set", func(t *testing.T) {
+		t.Setenv("SWAP_CROSSCHAIN_PROVIDERS", "")
+		t.Setenv("SWAP_RANGO_API_KEY", "")
+		t.Setenv("SWAP_BUNGEE_API_KEY", "")
+		t.Setenv("SWAP_BUNGEE_AFFILIATE", "")
+		t.Setenv("SWAP_RELAY_API_KEY", "")
+		t.Setenv("SWAP_PARASWAP_PARTNER", "swapmesh")
+		a := newCrossChainAggregatorFromEnv()
+		names := a.Providers()
+		if len(names) != 2 || names[0] != "lifi" || names[1] != "paraswap" {
+			t.Fatalf("providers = %v, want [lifi paraswap]", names)
+		}
+		if sameChain := a.SameChainProviders(); len(sameChain) != 2 || sameChain[0] != "lifi" || sameChain[1] != "paraswap" {
+			t.Fatalf("same-chain providers = %v, want [lifi paraswap]", sameChain)
+		}
+		if crossChain := a.CrossChainProviders(); len(crossChain) != 1 || crossChain[0] != "lifi" {
+			t.Fatalf("cross-chain providers = %v, want [lifi]", crossChain)
+		}
+	})
+
+	t.Run("explicit paraswap provider", func(t *testing.T) {
+		t.Setenv("SWAP_CROSSCHAIN_PROVIDERS", "lifi,paraswap")
+		t.Setenv("SWAP_PARASWAP_PARTNER", "")
+		a := newCrossChainAggregatorFromEnv()
+		names := a.Providers()
+		if len(names) != 2 || names[0] != "lifi" || names[1] != "paraswap" {
+			t.Fatalf("providers = %v, want [lifi paraswap]", names)
 		}
 	})
 

@@ -202,6 +202,35 @@ export const PROVIDER_PROFILES: ReadonlyArray<ProviderProfile> = [
     relatedBridge: ["ethereum-to-arbitrum", "ethereum-to-base", "ethereum-to-solana"],
   },
   {
+    slug: "paraswap",
+    name: "ParaSwap",
+    kind: "same_chain",
+    source: "wallet",
+    category: "DEX aggregator",
+    tagline: "ParaSwap (Velora) Market API aggregates same-chain EVM DEX liquidity for wallet-signed swaps.",
+    description:
+      "ParaSwap, now Velora, aggregates EVM DEX liquidity and returns router calldata for your wallet to sign. SwapMesh compares ParaSwap quotes with LI.FI, OKX DEX and other same-chain routes, and builds the optional ERC20 approval and swap transactions server-side for supported EVM chains.",
+    chains: [
+      "Ethereum",
+      "Arbitrum",
+      "Base",
+      "Optimism",
+      "Polygon",
+      "BSC",
+      "Avalanche",
+    ],
+    features: [
+      "Same-chain EVM swaps signed from your own wallet",
+      "Multi-hop routes across DEX venues",
+      "Server-side ERC20 approval and swap calldata",
+    ],
+    settlement:
+      "Non-custodial wallet flow: SwapMesh never holds funds; your wallet signs the optional token approval and the ParaSwap Augustus router swap transaction. Review slippage, minimum received and quote expiry before signing.",
+    websiteUrl: "https://www.paraswap.io",
+    relatedSwap: ["eth-to-usdc", "usdc-to-eth", "usdc-to-usdt"],
+    relatedBridge: ["ethereum-to-arbitrum", "ethereum-to-base", "ethereum-to-solana"],
+  },
+  {
     slug: "jupiter",
     name: "Jupiter",
     kind: "same_chain",

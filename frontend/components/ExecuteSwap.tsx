@@ -98,7 +98,10 @@ export default function ExecuteSwap({
   const [swapHash, setSwapHash] = useState("");
 
   const isJupiterSwap = quote.provider === "jupiter";
-  const isOKXSwap = quote.provider === "okx";
+  const isSameChainDexSwap =
+    quote.provider === "okx" || quote.provider === "paraswap";
+  const sameChainDexLabel =
+    quote.provider === "okx" ? "OKX" : "ParaSwap";
   const isSolanaSource = fromChain.family === "solana";
   const sameChain = fromChain.id === toChain.id;
   const providerSupported =
@@ -107,10 +110,10 @@ export default function ExecuteSwap({
     quote.provider === "bungee" ||
     quote.provider === "relay" ||
     isJupiterSwap ||
-    isOKXSwap;
+    isSameChainDexSwap;
   const sourceSupported = isJupiterSwap
     ? isSolanaSource && toChain.family === "solana" && sameChain
-    : isOKXSwap
+    : isSameChainDexSwap
       ? fromChain.family === "evm" && toChain.family === "evm" && sameChain
       : isSolanaSource
         ? quote.provider === "lifi" || quote.provider === "bungee"
@@ -164,7 +167,8 @@ export default function ExecuteSwap({
       return;
     }
     const trimmedRecipient =
-      recipient.trim() || (isJupiterSwap || isOKXSwap ? sourceAddress : "");
+      recipient.trim() ||
+      (isJupiterSwap || isSameChainDexSwap ? sourceAddress : "");
     if (!trimmedRecipient) {
       setError(
         `Enter a ${toChain.family === "evm" ? "recipient" : toChain.name} address before executing`,
@@ -178,11 +182,11 @@ export default function ExecuteSwap({
       return;
     }
     if (
-      isOKXSwap &&
+      isSameChainDexSwap &&
       trimmedRecipient.toLowerCase() !== sourceAddress.toLowerCase()
     ) {
       setError(
-        "OKX same-chain swaps send the output to the connected EVM wallet. Use that address as the recipient.",
+        `${sameChainDexLabel} same-chain swaps send the output to the connected EVM wallet. Use that address as the recipient.`,
       );
       return;
     }
