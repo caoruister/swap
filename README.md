@@ -591,11 +591,13 @@ Trust Wallet or Phantom) with its own best wallet-signed and direct-transfer
 routes for the same pair, amount and time. This validates whether aggregating
 multiple liquidity levels actually improves the amount a user receives.
 
-- `scripts/wallet-benchmark.sh` runs the P0 route matrix (BTC→USDT TRON,
-  USDT→BTC, ETH→BTC, USDT TRON→USDC Solana, BTC→TON, BTC→LTC) and prints the
-  best SwapMesh wallet and direct-transfer quotes. In capture mode it records
-  one or more wallet quotes (`WALLET_QUOTES='okx=9842.5,metamask=9800'`) and
-  optionally submits them with `SUBMIT=1 ADMIN_TOKEN=...`.
+- `scripts/wallet-benchmark.sh` runs the benchmark route matrix (BTC→USDT TRON,
+  USDT→BTC, ETH→BTC, USDT TRON→USDC Solana, BTC→TON, BTC→LTC, ETH→USDC) and
+  prints the best SwapMesh wallet and direct-transfer quotes. `WORKSHEET_FILE`
+  writes a full capture grid (route × amount tier × wallet, 112 rows by
+  default), `BATCH_FILE` imports the filled rows with `SUBMIT=1 ADMIN_TOKEN=...`,
+  `WALLET_QUOTES='okx=9842.5,metamask=9800'` captures a single route and
+  `SUMMARY=1` prints progress toward the 100-sample goal.
 - `POST /v1/admin/benchmark/samples` stores an anonymized sample; if
   SwapMesh amounts are omitted the API fetches current best executable wallet
   and direct quotes. `POST /v1/benchmark/compare` returns the same live

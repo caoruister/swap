@@ -6,6 +6,9 @@ package directswap
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net/http"
 	"net/netip"
 	"strings"
 	"sync"
@@ -140,6 +143,45 @@ func publicEndUserIP(raw string) string {
 		}
 	}
 	return addr.String()
+}
+
+// businessError marks a request-level rejection (unsupported asset, amount
+// outside provider limits, missing parameter) that says nothing about provider
+// availability.
+type businessError struct{ err error }
+
+func (e *businessError) Error() string { return e.err.Error() }
+
+func (e *businessError) Unwrap() error { return e.err }
+
+func (e *businessError) Business() bool { return true }
+
+func businessErrorf(format string, args ...any) error {
+	return &businessError{err: fmt.Errorf(format, args...)}
+}
+
+// businessMarker is implemented by provider errors that classify themselves.
+type businessMarker interface{ Business() bool }
+
+// isBusinessStatusCode reports whether a provider HTTP response rejects the
+// request parameters (bad request / unprocessable entity) rather than failing
+// availability. Auth, rate-limit, timeouts and 5xx stay availability errors.
+func isBusinessStatusCode(status int) bool {
+	return status == http.StatusBadRequest || status == http.StatusUnprocessableEntity
+}
+
+// IsBusinessError reports whether err is a request-level rejection from a
+// direct provider (amount below the minimum, unsupported pair, invalid
+// request). Availability metrics exclude these from error rates.
+func IsBusinessError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var marker businessMarker
+	if errors.As(err, &marker) {
+		return marker.Business()
+	}
+	return false
 }
 
 // Provider is a direct-transfer exchange provider with a deposit address flow.

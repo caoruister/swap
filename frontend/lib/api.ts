@@ -7,6 +7,7 @@ import type {
   ProviderScoreResponse,
   AlertCheckResponse,
   AlertListResponse,
+  AdminDirectOrdersResponse,
   CreatePriceAlertRequest,
   PriceAlert,
   QuoteStatsResponse,
@@ -20,6 +21,7 @@ import type {
   DirectSwapOrderResponse,
   DirectProvidersResponse,
   Chain,
+  FunnelResponse,
   BenchmarkCompareResponse,
   BenchmarkSummaryResponse,
   CreateAPIKeyRequest,
@@ -456,6 +458,35 @@ export async function createBenchmarkSample(
       body: JSON.stringify(input),
       signal,
     },
+  );
+}
+
+export async function getFunnel(
+  token: string,
+  window = "7d",
+  signal?: AbortSignal,
+): Promise<FunnelResponse> {
+  const params = new URLSearchParams({ window });
+  return adminRequest<FunnelResponse>(`/v1/admin/funnel?${params.toString()}`, token, {
+    signal,
+  });
+}
+
+export async function getAdminDirectOrders(
+  token: string,
+  options: { window?: string; status?: string; provider?: string; limit?: number } = {},
+  signal?: AbortSignal,
+): Promise<AdminDirectOrdersResponse> {
+  const params = new URLSearchParams();
+  if (options.window) params.set("window", options.window);
+  if (options.status) params.set("status", options.status);
+  if (options.provider) params.set("provider", options.provider);
+  if (options.limit) params.set("limit", String(options.limit));
+  const query = params.toString();
+  return adminRequest<AdminDirectOrdersResponse>(
+    `/v1/admin/direct/orders${query ? `?${query}` : ""}`,
+    token,
+    { signal },
   );
 }
 

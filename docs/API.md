@@ -551,8 +551,24 @@ quote are excluded from averages. Samples persist to `SWAP_BENCHMARK_FILE`
 The Web `/benchmark` page includes a `Compare your wallet quote` tool that
 compares an observed wallet quote with live SwapMesh routes, can copy a
 shareable comparison URL and can contribute an anonymous sample; the summary
-tables refresh after submission. `scripts/wallet-benchmark.sh` runs the P0
-route matrix and can capture/submit wallet quotes.
+tables refresh after submission.
+
+`scripts/wallet-benchmark.sh` drives bulk capture against the same admin API:
+
+- default discovery mode prints SwapMesh best wallet/direct quotes for the
+  benchmark route matrix (BTC→USDT TRON, USDT TRON→BTC, ETH→BTC, USDT TRON→USDC
+  Solana, BTC→TON, BTC→LTC, ETH→USDC);
+- `WORKSHEET_FILE=bench.tsv` writes a pipe-delimited grid
+  (`wallet|from_chain|from_token|to_chain|to_token|amount|wallet_amount_out`)
+  covering every route × amount tier (`WORK_MULTIPLIERS`, default
+  `0.25,0.5,1,2`) × wallet (`WORK_WALLETS`, default
+  `okx,metamask,trust,phantom`) — 112 rows by default, enough to pass the
+  100-sample goal with a partially filled sheet;
+- `BATCH_FILE=bench.tsv ADMIN_TOKEN=... SUBMIT=1` submits every row with a
+  `wallet_amount_out` (empty rows are skipped, invalid rows are reported and
+  make the command exit non-zero);
+- `SUMMARY=1` prints stored totals, per-wallet coverage and progress toward
+  `BENCHMARK_TARGET` (default `100`).
 
 ### Provider credit rating
 
@@ -719,6 +735,34 @@ opens the wallet does not increment it. Quote counts are bounded by the
 "selected" wallet counts are bounded by `SWAP_FUNNEL_MAX` /
 `SWAP_FUNNEL_TTL_HOURS` (default 30 days).
 
+### Direct transfer orders (admin)
+
+```bash
+# Review orders in a window (no wallet addresses are returned)
+curl -sS "$API/v1/admin/direct/orders?window=24h&status=expired&limit=25" \
+  -H "X-Admin-Token: $SWAP_ADMIN_TOKEN"
+
+# Remove expired orders (for example unpaid test orders) — dry run first
+curl -sS -X POST "$API/v1/admin/direct/orders/purge" \
+  -H "X-Admin-Token: $SWAP_ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"statuses":["expired"],"provider":"changenow","older_than_hours":24,"dry_run":true}'
+```
+
+`GET /v1/admin/direct/orders` accepts `window=24h|7d|30d|all` (default `7d`),
+optional `status` and `provider` filters and `limit` (1–200, default 50). It
+returns `total` (orders in window), `matched` (after filters), `counts` by
+status (window + provider), and `orders[]` with `id`, `provider`,
+`provider_order_id`, `status`, chain/token ids, amounts, timestamps and
+provider error fields. Recipient, refund and deposit addresses are omitted.
+
+`POST /v1/admin/direct/orders/purge` deletes stored orders matching `statuses`
+(required; terminal statuses only: `expired`, `failed`, `refunded`,
+`completed`), optional `provider`, and optional `older_than_hours` (0 means any
+age). It returns `matched`, `removed`, the sorted `ids` and
+`remaining_by_status`. With `"dry_run": true` nothing is deleted. Purged orders
+are removed from the funnel counts, provider order outcomes and quotes history
+retention is unaffected.
+
 ## Provider support
 
 | Provider | Type | Notes |
@@ -737,18 +781,24 @@ operation counters and latency summaries without making external probes:
 
 - `providers[]` — `name`, `kind` (`crosschain`, `same_chain` or `direct`), `configured`
   and `operations{quote|build|status|order}` with `requests`, `errors`,
-  `duration_sum_seconds`, `duration_count`, `duration_p50_seconds` and
-  `duration_p95_seconds` (percentiles over the latest 512 latency samples per
-  operation).
+  `business_errors`, `duration_sum_seconds`, `duration_count`,
+  `duration_p50_seconds` and `duration_p95_seconds` (percentiles over the latest
+  512 latency samples per operation).
 - `cross_chain_providers`, `same_chain_providers`, `direct_providers` — configured
   provider names by kind.
 - `observed_since` — RFC 3339 timestamp when the in-memory counters started;
   counters reset when the API restarts.
 
 Routing gaps (unsupported chains/assets or no available route) are not counted as
-provider errors. The public `/providers` and `/providers/[provider]` pages render
-these counters as availability, average latency and P50/P95, and show
-"no live samples" when a provider has no observations yet.
+provider errors. Request-level rejections from a direct provider — HTTP `400` /
+`422` responses such as an amount below the provider minimum or an unsupported
+pair, plus local request validation errors — are counted in `requests` and
+`business_errors` but not in `errors`, so availability reflects provider health.
+Auth failures, rate limits (`429`), timeouts and `5xx` responses stay errors. The
+public `/providers` and `/providers/[provider]` pages render these counters as
+availability, average latency and P50/P95, show excluded request-limit responses
+next to the error counts, and show "no live samples" when a provider has no
+observations yet.
 
 ## Embed widget
 

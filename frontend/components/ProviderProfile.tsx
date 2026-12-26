@@ -368,6 +368,11 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
               <span className="text-[11px] text-slate-500">
                 {healthSummary.requests} observed API calls · {healthSummary.errors}{" "}
                 {healthSummary.errors === 1 ? "error" : "errors"}
+                {healthSummary.businessErrors > 0
+                  ? ` · ${healthSummary.businessErrors} request-limit ${
+                      healthSummary.businessErrors === 1 ? "response" : "responses"
+                    } excluded`
+                  : ""}
               </span>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -438,8 +443,10 @@ export default function ProviderProfile({ slug, source }: ProviderProfileProps) 
               {observedSince
                 ? `Counters observed since ${observedSince}. `
                 : ""}
-              Counters reset when the API restarts; P50/P95 use the most recent latency
-              samples per operation.
+              Request-limit responses (for example amounts below a provider minimum) are
+              counted as calls but excluded from errors and availability. Counters reset
+              when the API restarts; P50/P95 use the most recent latency samples per
+              operation.
             </p>
           </div>
         )}

@@ -10,6 +10,7 @@ export interface ProviderOperationSummary {
   operation: string;
   requests: number;
   errors: number;
+  businessErrors: number;
   successRatePercent: number | null;
   averageLatencyMs: number | null;
   p50LatencyMs: number | null;
@@ -23,6 +24,7 @@ export interface ProviderHealthSummary {
   kind: string;
   requests: number;
   errors: number;
+  businessErrors: number;
   successRatePercent: number | null;
   averageLatencyMs: number | null;
   status: ProviderHealthStatus;
@@ -50,6 +52,7 @@ function summarizeOperation(
     operation,
     requests: stats.requests,
     errors: stats.errors,
+    businessErrors: stats.business_errors ?? 0,
     successRatePercent: successRate(stats.requests, stats.errors),
     averageLatencyMs:
       stats.duration_count > 0
@@ -69,11 +72,13 @@ export function summarizeProviderHealthItem(
     .sort((a, b) => b.requests - a.requests || a.operation.localeCompare(b.operation));
   let requests = 0;
   let errors = 0;
+  let businessErrors = 0;
   let durationSum = 0;
   let durationCount = 0;
   for (const [, stats] of entries) {
     requests += stats.requests;
     errors += stats.errors;
+    businessErrors += stats.business_errors ?? 0;
     durationSum += stats.duration_sum_seconds;
     durationCount += stats.duration_count;
   }
@@ -87,6 +92,7 @@ export function summarizeProviderHealthItem(
     kind: item.kind,
     requests,
     errors,
+    businessErrors,
     successRatePercent: rate,
     averageLatencyMs: durationCount > 0 ? secondsToMs(durationSum / durationCount) : null,
     status,

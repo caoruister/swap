@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/lfaoro/swap/internal/directswap"
+	"github.com/lfaoro/swap/internal/metrics"
 	"github.com/lfaoro/swap/internal/models"
 	"github.com/lfaoro/swap/internal/pricing"
 	"github.com/lfaoro/swap/internal/quotehistory"
@@ -436,17 +437,28 @@ type observedDirectProvider struct {
 func (p observedDirectProvider) Quote(ctx context.Context, req directswap.QuoteRequest) (directswap.ProviderQuote, error) {
 	start := time.Now()
 	quote, err := p.Provider.Quote(ctx, req)
-	if appMetrics != nil {
-		appMetrics.ObserveProvider(p.Name(), "quote", time.Since(start), err)
-	}
+	observeDirectProviderCall(p.Name(), "quote", start, err)
 	return quote, err
+}
+
+// directProviderOutcome separates request-level rejections (amount limits,
+// unsupported pairs) from availability errors in provider health metrics.
+func directProviderOutcome(err error) string {
+	switch {
+	case err == nil:
+		return metrics.ProviderOutcomeOK
+	case directswap.IsBusinessError(err):
+		return metrics.ProviderOutcomeBusiness
+	default:
+		return metrics.ProviderOutcomeError
+	}
 }
 
 func observeDirectProviderCall(provider, operation string, start time.Time, err error) {
 	if appMetrics == nil {
 		return
 	}
-	appMetrics.ObserveProvider(provider, operation, time.Since(start), err)
+	appMetrics.ObserveProviderOutcome(provider, operation, time.Since(start), directProviderOutcome(err))
 }
 
 func observedDirectProviders(providers []directswap.Provider) []directswap.Provider {

@@ -165,7 +165,7 @@ func changeNOWAssetFor(chainID, address, symbol string) (changeNOWAsset, error) 
 		if label == "" {
 			label = strings.TrimSpace(address)
 		}
-		return changeNOWAsset{}, fmt.Errorf("changenow does not support %s on %s", label, chainID)
+		return changeNOWAsset{}, businessErrorf("changenow does not support %s on %s", label, chainID)
 	}
 	return asset, nil
 }
@@ -270,7 +270,7 @@ func (p *ChangeNOWProvider) Quote(ctx context.Context, req QuoteRequest) (Provid
 		return ProviderQuote{}, err
 	}
 	if strings.TrimSpace(req.Amount) == "" {
-		return ProviderQuote{}, fmt.Errorf("changenow: amount is required")
+		return ProviderQuote{}, businessErrorf("changenow: amount is required")
 	}
 	if p.apiKey == "" {
 		return p.quoteV1(ctx, req, from, to)
@@ -419,7 +419,7 @@ func (p *ChangeNOWProvider) CreateOrder(ctx context.Context, req ProviderOrderRe
 	}
 	recipient := strings.TrimSpace(req.Recipient)
 	if recipient == "" {
-		return ProviderOrder{}, fmt.Errorf("changenow: payout address is required")
+		return ProviderOrder{}, businessErrorf("changenow: payout address is required")
 	}
 	from, err := changeNOWAssetFor(req.FromChainID, req.FromToken, req.FromSymbol)
 	if err != nil {
@@ -584,6 +584,12 @@ type changeNOWAPIError struct {
 	StatusCode int
 	Code       string
 	Message    string
+}
+
+// Business reports whether ChangeNOW rejected the request parameters (for
+// example an amount outside the pair limits) instead of failing availability.
+func (e *changeNOWAPIError) Business() bool {
+	return e != nil && isBusinessStatusCode(e.StatusCode)
 }
 
 func (e *changeNOWAPIError) Error() string {

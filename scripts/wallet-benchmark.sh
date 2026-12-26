@@ -3,8 +3,18 @@
 # time. Samples contain no wallet addresses or user identifiers.
 #
 # Discovery mode (default): prints SwapMesh best wallet/direct outputs for the
-# P0 route matrix.
+# benchmark route matrix.
 #   BASE_URL=https://swapmesh.best/api ./scripts/wallet-benchmark.sh
+#
+# Worksheet mode: writes a pipe-delimited capture template (one row per route,
+# amount tier and wallet). A tester fills wallet_amount_out with the output
+# their wallet displays, then imports the file with BATCH_FILE.
+#   WORKSHEET_FILE=wallet-benchmark.tsv ./scripts/wallet-benchmark.sh
+#
+# Batch import mode: submits every filled worksheet row. Rows with an empty
+# wallet_amount_out column are skipped, so partially filled worksheets work.
+#   BASE_URL=https://swapmesh.best/api BATCH_FILE=wallet-benchmark.tsv \
+#   ADMIN_TOKEN=... SUBMIT=1 ./scripts/wallet-benchmark.sh
 #
 # Capture mode: records one or more wallet quotes for one route, fetches the
 # current SwapMesh best wallet/direct quotes, and optionally submits each
@@ -14,16 +24,28 @@
 #   WALLET_QUOTES='okx=9842.5,metamask=9800' \
 #   ADMIN_TOKEN=... SUBMIT=1 ./scripts/wallet-benchmark.sh
 #
+# Summary mode: prints stored sample totals and progress toward BENCHMARK_TARGET.
+#   BASE_URL=https://swapmesh.best/api SUMMARY=1 ./scripts/wallet-benchmark.sh
+#
 # Options (environment variables):
-#   ROUTES          Semicolon-separated routes for discovery mode:
-#                   from_chain_id|from_token|to_chain_id|to_token|amount
-#   WALLET_ROUTE    Single route for capture mode (same format as ROUTES entries).
-#   WALLET_QUOTES   Comma-separated wallet=amount_out quotes for WALLET_ROUTE.
-#   WALLET          Optional alternative with WALLET_AMOUNT_OUT for one sample.
-#   ADMIN_TOKEN     Admin token used when SUBMIT=1.
-#   SUBMIT          1 posts capture-mode samples to /v1/admin/benchmark/samples.
-#   OUTPUT          Append capture-mode sample JSON lines to this file.
-#   TIMEOUT_SECONDS curl timeout per request (default 45).
+#   ROUTES            Semicolon-separated routes for discovery/worksheet modes:
+#                     from_chain_id|from_token|to_chain_id|to_token|amount
+#   WALLET_ROUTE      Single route for capture mode (same format as ROUTES entries).
+#   WALLET_QUOTES     Comma-separated wallet=amount_out quotes for WALLET_ROUTE.
+#   WALLET            Optional alternative with WALLET_AMOUNT_OUT for one sample.
+#   WORKSHEET_FILE    Write a capture worksheet TSV to this path.
+#   WORK_WALLETS      Comma-separated wallet labels for WORKSHEET_FILE (default:
+#                     okx,metamask,trust,phantom).
+#   WORK_MULTIPLIERS  Comma-separated amount multipliers for WORKSHEET_FILE
+#                     (default: 0.25,0.5,1,2).
+#   OVERWRITE         1 allows WORKSHEET_FILE to replace an existing file.
+#   BATCH_FILE        Import filled worksheet rows from this TSV path.
+#   SUMMARY           1 prints stored benchmark totals and progress.
+#   BENCHMARK_TARGET  Sample goal used by SUMMARY (default 100).
+#   ADMIN_TOKEN       Admin token used when SUBMIT=1.
+#   SUBMIT            1 posts captured samples to /v1/admin/benchmark/samples.
+#   OUTPUT            Append captured sample JSON lines to this file.
+#   TIMEOUT_SECONDS   curl timeout per request (default 45).
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-${1:-http://127.0.0.1:8081}}"
@@ -54,6 +76,7 @@ DEFAULT_ROUTES=(
   "tron|USDT|solana|USDC|100"
   "bitcoin|BTC|ton|TON|0.1"
   "bitcoin|BTC|litecoin|LTC|0.1"
+  "eip155:1|ETH|eip155:1|USDC|1"
 )
 
 if [[ -n "${ROUTES:-}" ]]; then
@@ -179,6 +202,264 @@ if best is not None:
 PY
 }
 
+# capture_sample <wallet> <route> <wallet_amount_out> [method]
+# Fetches SwapMesh best quotes for the route, builds one benchmark sample and
+# either appends it to OUTPUT and/or posts it to the admin benchmark API.
+capture_sample() {
+  local wallet_label="$1" route="$2" wallet_amount_out="$3" method="${4:-script}"
+  local from_chain from_token to_chain to_token amount
+  IFS='|' read -r from_chain from_token to_chain to_token amount <<< "$route"
+  if [[ -z "${amount:-}" ]]; then
+    echo "wallet-benchmark: malformed route: $route" >&2
+    return 1
+  fi
+  if [[ -z "$wallet_label" || -z "$wallet_amount_out" ]]; then
+    echo "wallet-benchmark: wallet and wallet_amount_out are required" >&2
+    return 1
+  fi
+  local work_dir wallet_best direct_best sample_file
+  work_dir="$(mktemp -d "$TMP_DIR/capture.XXXXXX")"
+  wallet_best="$work_dir/wallet-best.json"
+  direct_best="$work_dir/direct-best.json"
+  sample_file="$work_dir/sample.json"
+  fetch_best wallet "$route" "$wallet_best"
+  fetch_best direct "$route" "$direct_best"
+  if ! python3 - "$sample_file" "$wallet_label" "$route" "$wallet_amount_out" "$wallet_best" "$direct_best" "$method" <<'PY'
+import json, sys
+from decimal import Decimal, InvalidOperation
+
+sample_path, wallet, route, wallet_amount, wallet_best_path, direct_best_path, method = sys.argv[1:8]
+from_chain, from_token, to_chain, to_token, amount = route.split("|")
+with open(wallet_best_path, encoding="utf-8") as handle:
+    wallet_best = json.load(handle)
+with open(direct_best_path, encoding="utf-8") as handle:
+    direct_best = json.load(handle)
+
+try:
+    if Decimal(str(wallet_amount)) <= 0:
+        raise InvalidOperation
+except (InvalidOperation, ValueError):
+    raise SystemExit(f"invalid wallet amount_out: {wallet_amount}")
+
+payload = {
+    "wallet": wallet,
+    "from_chain_id": from_chain,
+    "from_token": from_token,
+    "to_chain_id": to_chain,
+    "to_token": to_token,
+    "amount": amount,
+    "wallet_amount_out": str(wallet_amount),
+    "method": method or "script",
+}
+if wallet_best.get("amount_out"):
+    payload["swapmesh_wallet_amount_out"] = str(wallet_best["amount_out"])
+    payload["swapmesh_wallet_provider"] = str(wallet_best.get("provider", ""))
+if direct_best.get("amount_out"):
+    payload["swapmesh_direct_amount_out"] = str(direct_best["amount_out"])
+    payload["swapmesh_direct_provider"] = str(direct_best.get("provider", ""))
+with open(sample_path, "w", encoding="utf-8") as handle:
+    json.dump(payload, handle)
+PY
+  then
+    echo "wallet-benchmark: failed to build sample for $wallet_label $route" >&2
+    return 1
+  fi
+  if [[ -z "$sample_file" || ! -f "$sample_file" ]]; then
+    echo "wallet-benchmark: failed to build sample for $wallet_label $route" >&2
+    return 1
+  fi
+  if [[ -n "$OUTPUT" ]]; then
+    cat "$sample_file" >> "$OUTPUT"
+    printf '\n' >> "$OUTPUT"
+  fi
+  if [[ "$SUBMIT" == "1" ]]; then
+    local resp status stored
+    resp="$work_dir/submit.json"
+    status="$(curl -sS --max-time "$TIMEOUT_SECONDS" -o "$resp" -w '%{http_code}' \
+      -H "X-Admin-Token: $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+      -X POST --data-binary @"$sample_file" \
+      "$BASE_URL/v1/admin/benchmark/samples" || echo "000")"
+    if [[ "$status" != "201" ]]; then
+      echo "wallet-benchmark: submit failed HTTP $status for $wallet_label $route: $(cat "$resp" 2>/dev/null || true)" >&2
+      return 1
+    fi
+    stored="$(python3 - "$resp" <<'PY'
+import json, sys
+try:
+    data = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    data = {}
+sample = data.get("sample") or {}
+print(sample.get("id", ""))
+PY
+)"
+    echo "  stored sample ${stored:-?}: $wallet_label $route wallet_out=$wallet_amount_out"
+  else
+    echo "  captured sample: $(cat "$sample_file")"
+  fi
+  return 0
+}
+
+if [[ "${SUMMARY:-0}" == "1" ]]; then
+  RESP="$TMP_DIR/summary.json"
+  STATUS="$(curl -sS --max-time "$TIMEOUT_SECONDS" -o "$RESP" -w '%{http_code}' \
+    "$BASE_URL/v1/benchmark/summary?limit=1" || echo "000")"
+  if [[ "$STATUS" != "200" ]]; then
+    echo "wallet-benchmark: summary failed HTTP $STATUS: $(cat "$RESP" 2>/dev/null || true)" >&2
+    exit 1
+  fi
+  python3 - "$RESP" "${BENCHMARK_TARGET:-100}" <<'PY'
+import json, sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+target = max(1, int(sys.argv[2]))
+totals = data.get("totals") or {}
+samples = int(totals.get("samples") or 0)
+percent = min(100.0, samples / target * 100)
+print(f"Benchmark samples: {samples} / {target} target ({percent:.1f}%)")
+print(
+    f"Wallets: {totals.get('wallets', 0)} · pairs: {totals.get('pairs', 0)} · "
+    f"SwapMesh better: {totals.get('swapmesh_better', 0)} ({totals.get('swapmesh_better_percent', '—')}%) · "
+    f"avg best diff: {totals.get('average_best_diff_percent', '—')}%"
+)
+wallets = data.get("wallets") or []
+if wallets:
+    print("By wallet:")
+    for item in wallets:
+        print(
+            f"  {str(item.get('wallet', '?')):<10} samples={item.get('samples', 0):<4} "
+            f"swapmesh_better={item.get('swapmesh_better', 0):<3} ({item.get('swapmesh_better_percent', '—')}%) "
+            f"avg_best_diff={item.get('average_best_diff_percent', '—')}%"
+        )
+pairs = data.get("pairs") or []
+print(f"Pairs covered: {len(pairs)}")
+PY
+  exit 0
+fi
+
+if [[ -n "${WORKSHEET_FILE:-}" ]]; then
+  if [[ -e "$WORKSHEET_FILE" && "${OVERWRITE:-0}" != "1" ]]; then
+    echo "wallet-benchmark: $WORKSHEET_FILE already exists; set OVERWRITE=1 to replace it" >&2
+    exit 2
+  fi
+  WORK_WALLETS="${WORK_WALLETS:-okx,metamask,trust,phantom}"
+  WORK_MULTIPLIERS="${WORK_MULTIPLIERS:-0.25,0.5,1,2}"
+  python3 - "$WORKSHEET_FILE" "$WORK_WALLETS" "$WORK_MULTIPLIERS" "${ROUTES_ARR[@]}" <<'PY'
+import pathlib, sys
+from decimal import Decimal, InvalidOperation
+
+path, wallets_raw, multipliers_raw = sys.argv[1:4]
+routes = sys.argv[4:]
+wallets = [w.strip() for w in wallets_raw.split(",") if w.strip()]
+multipliers = [m.strip() for m in multipliers_raw.split(",") if m.strip()]
+if not wallets:
+    raise SystemExit("wallet-benchmark: WORK_WALLETS is empty")
+if not multipliers:
+    raise SystemExit("wallet-benchmark: WORK_MULTIPLIERS is empty")
+rows = []
+for route in routes:
+    parts = route.split("|")
+    if len(parts) != 5:
+        raise SystemExit(f"wallet-benchmark: malformed route: {route}")
+    from_chain, from_token, to_chain, to_token, amount = [part.strip() for part in parts]
+    try:
+        base = Decimal(amount)
+    except InvalidOperation:
+        raise SystemExit(f"wallet-benchmark: invalid route amount: {route}")
+    seen = set()
+    for multiplier in multipliers:
+        try:
+            value = base * Decimal(multiplier)
+        except InvalidOperation:
+            raise SystemExit(f"wallet-benchmark: invalid multiplier: {multiplier}")
+        if value <= 0:
+            continue
+        text = format(value.normalize(), "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        if text in seen:
+            continue
+        seen.add(text)
+        for wallet in wallets:
+            rows.append(f"{wallet}|{from_chain}|{from_token}|{to_chain}|{to_token}|{text}|")
+lines = [
+    "# SwapMesh wallet benchmark worksheet",
+    "# Fill wallet_amount_out with the output your wallet displays for the same route, amount and time.",
+    "# Import with: BASE_URL=https://swapmesh.best/api BATCH_FILE=<this file> ADMIN_TOKEN=... SUBMIT=1 ./scripts/wallet-benchmark.sh",
+    "# wallet|from_chain|from_token|to_chain|to_token|amount|wallet_amount_out",
+    *rows,
+]
+out_path = pathlib.Path(path)
+out_path.parent.mkdir(parents=True, exist_ok=True)
+out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+print(f"Wrote {len(rows)} worksheet rows to {path}")
+print("Fill wallet_amount_out for captured quotes, then import with BATCH_FILE=<file> SUBMIT=1.")
+PY
+  exit 0
+fi
+
+if [[ -n "${BATCH_FILE:-}" ]]; then
+  if [[ ! -f "$BATCH_FILE" ]]; then
+    echo "wallet-benchmark: BATCH_FILE not found: $BATCH_FILE" >&2
+    exit 2
+  fi
+  CLEAN_ROWS="$TMP_DIR/batch.tsv"
+  SKIP_FILE="$TMP_DIR/batch-skip.txt"
+  python3 - "$BATCH_FILE" "$CLEAN_ROWS" "$SKIP_FILE" <<'PY'
+import sys
+
+source, destination, skip_path = sys.argv[1:4]
+rows, skipped = [], 0
+with open(source, encoding="utf-8") as handle:
+    for raw in handle:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [part.strip() for part in line.split("|")]
+        if len(parts) < 7:
+            raise SystemExit(f"wallet-benchmark: expected 7 pipe-delimited columns, got: {line}")
+        wallet, from_chain, from_token, to_chain, to_token, amount, wallet_amount_out = parts[:7]
+        method = parts[7] if len(parts) > 7 and parts[7] else "script"
+        if not wallet or not from_chain or not from_token or not to_chain or not to_token or not amount:
+            raise SystemExit(f"wallet-benchmark: missing route fields: {line}")
+        if not wallet_amount_out:
+            skipped += 1
+            continue
+        route = "|".join([from_chain, from_token, to_chain, to_token, amount])
+        rows.append("\t".join([wallet, route, wallet_amount_out, method]))
+with open(destination, "w", encoding="utf-8") as handle:
+    handle.write("\n".join(rows) + ("\n" if rows else ""))
+with open(skip_path, "w", encoding="utf-8") as handle:
+    handle.write(str(skipped))
+PY
+  SKIPPED="$(cat "$SKIP_FILE")"
+  TOTAL_ROWS=0
+  if [[ -s "$CLEAN_ROWS" ]]; then
+    TOTAL_ROWS="$(wc -l < "$CLEAN_ROWS" | tr -d ' ')"
+  fi
+  echo "Wallet benchmark batch import: $TOTAL_ROWS filled rows ($SKIPPED rows without wallet_amount_out skipped)"
+  SUCCEEDED=0
+  FAILED=0
+  while IFS=$'\t' read -r WALLET_LABEL ROUTE WALLET_AMOUNT_OUT METHOD; do
+    if [[ -z "${WALLET_LABEL:-}" ]]; then
+      continue
+    fi
+    if capture_sample "$WALLET_LABEL" "$ROUTE" "$WALLET_AMOUNT_OUT" "${METHOD:-script}"; then
+      SUCCEEDED=$((SUCCEEDED + 1))
+    else
+      FAILED=$((FAILED + 1))
+    fi
+  done < "$CLEAN_ROWS"
+  echo "Batch import finished: $SUCCEEDED succeeded, $FAILED failed."
+  if [[ "$SUBMIT" != "1" ]]; then
+    echo "Set SUBMIT=1 ADMIN_TOKEN=... to store samples in SwapMesh."
+  fi
+  if [[ "$FAILED" -gt 0 ]]; then
+    exit 1
+  fi
+  exit 0
+fi
+
 if [[ -n "${WALLET_QUOTES:-}" || -n "${WALLET:-}" ]]; then
   if [[ -z "${WALLET_QUOTES:-}" ]]; then
     if [[ -z "${WALLET_AMOUNT_OUT:-}" ]]; then
@@ -223,64 +504,11 @@ for part in raw.split(","):
     print(f"{label.strip()}\t{amount.strip()}")
 PY
   while IFS=$'\t' read -r WALLET_LABEL WALLET_AMOUNT_OUT; do
-    SAMPLE_FILE="$TMP_DIR/sample.json"
-    python3 - "$SAMPLE_FILE" "$ROUTE" "$WALLET_LABEL" "$WALLET_AMOUNT_OUT" "$WALLET_BEST" "$DIRECT_BEST" <<'PY'
-import json, sys
-from decimal import Decimal, InvalidOperation
-
-sample_path, route, wallet, wallet_amount, wallet_best_path, direct_best_path = sys.argv[1:7]
-from_chain, from_token, to_chain, to_token, amount = route.split("|")
-with open(wallet_best_path, encoding="utf-8") as handle:
-    wallet_best = json.load(handle)
-with open(direct_best_path, encoding="utf-8") as handle:
-    direct_best = json.load(handle)
-
-try:
-    if Decimal(str(wallet_amount)) <= 0:
-        raise InvalidOperation
-except (InvalidOperation, ValueError):
-    raise SystemExit(f"invalid wallet amount_out: {wallet_amount}")
-
-payload = {
-    "wallet": wallet,
-    "from_chain_id": from_chain,
-    "from_token": from_token,
-    "to_chain_id": to_chain,
-    "to_token": to_token,
-    "amount": amount,
-    "wallet_amount_out": str(wallet_amount),
-    "method": "script",
-}
-if wallet_best.get("amount_out"):
-    payload["swapmesh_wallet_amount_out"] = str(wallet_best["amount_out"])
-    payload["swapmesh_wallet_provider"] = str(wallet_best.get("provider", ""))
-if direct_best.get("amount_out"):
-    payload["swapmesh_direct_amount_out"] = str(direct_best["amount_out"])
-    payload["swapmesh_direct_provider"] = str(direct_best.get("provider", ""))
-with open(sample_path, "w", encoding="utf-8") as handle:
-    json.dump(payload, handle)
-PY
-    if [[ -z "${SAMPLE_FILE:-}" || ! -f "$SAMPLE_FILE" ]]; then
-      echo "wallet-benchmark: failed to build sample" >&2
+    if [[ -z "${WALLET_LABEL:-}" ]]; then
+      continue
+    fi
+    if ! capture_sample "$WALLET_LABEL" "$ROUTE" "$WALLET_AMOUNT_OUT" "script"; then
       exit 1
-    fi
-    if [[ -n "$OUTPUT" ]]; then
-      cat "$SAMPLE_FILE" >> "$OUTPUT"
-      printf '\n' >> "$OUTPUT"
-    fi
-    if [[ "$SUBMIT" == "1" ]]; then
-      RESP="$TMP_DIR/submit.json"
-      STATUS="$(curl -sS --max-time "$TIMEOUT_SECONDS" -o "$RESP" -w '%{http_code}' \
-        -H "X-Admin-Token: $ADMIN_TOKEN" -H 'Content-Type: application/json' \
-        -X POST --data-binary @"$SAMPLE_FILE" \
-        "$BASE_URL/v1/admin/benchmark/samples" || echo "000")"
-      if [[ "$STATUS" != "201" ]]; then
-        echo "wallet-benchmark: submit failed HTTP $STATUS: $(cat "$RESP")" >&2
-        exit 1
-      fi
-      echo "  stored sample: $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("sample",{}).get("id",""))' "$RESP")"
-    else
-      echo "  captured sample: $(cat "$SAMPLE_FILE")"
     fi
   done < "$QUOTES_FILE"
   if [[ "$SUBMIT" != "1" ]]; then

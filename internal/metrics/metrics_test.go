@@ -20,6 +20,7 @@ func TestRegistryRender(t *testing.T) {
 	r.IncRateLimited()
 	r.ObserveProvider("lifi", "quote", 200*time.Millisecond, nil)
 	r.ObserveProvider("lifi", "quote", time.Second, errors.New("boom"))
+	r.ObserveProviderOutcome("lifi", "quote", 100*time.Millisecond, ProviderOutcomeBusiness)
 	r.ObserveProvider("jupiter", "build", 50*time.Millisecond, nil)
 
 	out := r.Render(3, []string{"rango", "lifi"})
@@ -36,9 +37,10 @@ func TestRegistryRender(t *testing.T) {
 		`swap_crosschain_provider_info{provider="rango"} 1`,
 		`swap_provider_requests_total{provider="lifi",operation="quote",outcome="ok"} 1`,
 		`swap_provider_requests_total{provider="lifi",operation="quote",outcome="error"} 1`,
+		`swap_provider_requests_total{provider="lifi",operation="quote",outcome="business"} 1`,
 		`swap_provider_requests_total{provider="jupiter",operation="build",outcome="ok"} 1`,
-		`swap_provider_request_duration_seconds_sum{provider="lifi",operation="quote"} 1.200000`,
-		`swap_provider_request_duration_seconds_count{provider="lifi",operation="quote"} 2`,
+		`swap_provider_request_duration_seconds_sum{provider="lifi",operation="quote"} 1.300000`,
+		`swap_provider_request_duration_seconds_count{provider="lifi",operation="quote"} 3`,
 	}
 	for _, want := range checks {
 		if !strings.Contains(out, want) {
@@ -52,7 +54,7 @@ func TestRegistryRender(t *testing.T) {
 		t.Error("expected render output")
 	}
 	stats := r.ProviderStats()
-	if stats["lifi"]["quote"].Requests != 2 || stats["lifi"]["quote"].Errors != 1 {
+	if stats["lifi"]["quote"].Requests != 3 || stats["lifi"]["quote"].Errors != 1 || stats["lifi"]["quote"].BusinessErrors != 1 {
 		t.Fatalf("provider stats = %+v", stats)
 	}
 	var nilRegistry *Registry

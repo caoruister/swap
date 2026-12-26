@@ -32,10 +32,21 @@ type providerOpKey struct {
 	operation string
 }
 
+// Provider operation outcomes recorded by ObserveProviderOutcome.
+const (
+	ProviderOutcomeOK       = "ok"
+	ProviderOutcomeError    = "error"
+	ProviderOutcomeBusiness = "business"
+)
+
 // ProviderStats summarizes observed provider calls for one operation.
+// BusinessErrors counts request-level rejections (amount limits, unsupported
+// pairs) that are part of normal provider operation: they stay in Requests but
+// not in Errors, so availability reflects provider health.
 type ProviderStats struct {
 	Requests           uint64  `json:"requests"`
 	Errors             uint64  `json:"errors"`
+	BusinessErrors     uint64  `json:"business_errors,omitempty"`
 	DurationSum        float64 `json:"duration_sum_seconds"`
 	DurationCount      uint64  `json:"duration_count"`
 	DurationP50Seconds float64 `json:"duration_p50_seconds,omitempty"`
@@ -112,17 +123,34 @@ func (r *Registry) IncRateLimited() {
 
 // ObserveProvider records one completed provider operation.
 func (r *Registry) ObserveProvider(provider, operation string, duration time.Duration, err error) {
+	outcome := ProviderOutcomeOK
+	if err != nil {
+		outcome = ProviderOutcomeError
+	}
+	r.ObserveProviderOutcome(provider, operation, duration, outcome)
+}
+
+// ObserveProviderOutcome records one completed provider operation with an
+// explicit outcome (ok, error or business). Unknown outcomes are treated as
+// errors so unexpected failures are never hidden.
+func (r *Registry) ObserveProviderOutcome(provider, operation string, duration time.Duration, outcome string) {
 	if r == nil {
 		return
 	}
 	provider = strings.TrimSpace(provider)
 	operation = strings.TrimSpace(operation)
+	outcome = strings.TrimSpace(outcome)
 	if provider == "" || operation == "" {
 		return
 	}
-	outcome := "ok"
-	if err != nil {
-		outcome = "error"
+	switch outcome {
+	case ProviderOutcomeOK, ProviderOutcomeError, ProviderOutcomeBusiness:
+	default:
+		if outcome == "" {
+			outcome = ProviderOutcomeOK
+		} else {
+			outcome = ProviderOutcomeError
+		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -159,8 +187,11 @@ func (r *Registry) ProviderStats() map[string]map[string]ProviderStats {
 	for key, count := range r.providerRequests {
 		stats := get(key.provider, key.operation)
 		stats.Requests += count
-		if key.outcome == "error" {
+		switch key.outcome {
+		case ProviderOutcomeError:
 			stats.Errors += count
+		case ProviderOutcomeBusiness:
+			stats.BusinessErrors += count
 		}
 	}
 	for key, sum := range r.providerDurationSum {

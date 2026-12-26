@@ -221,7 +221,8 @@ export default function DirectOrderTracker({ orderId }: { orderId: string }) {
             ) : null}
             {order.expires_at ? (
               <p className="mt-2 text-[11px] text-slate-500">
-                Complete the transfer before {new Date(order.expires_at).toLocaleString()}.
+                Complete the transfer before {new Date(order.expires_at).toLocaleString()}. Expired
+                orders can&apos;t be resumed; create a new order for a fresh quote.
               </p>
             ) : null}
             <p className="mt-2 text-[11px] leading-relaxed text-slate-500">

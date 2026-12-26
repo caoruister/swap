@@ -205,6 +205,35 @@ func (s *Store) Update(order Order) error {
 	return s.saveLocked()
 }
 
+// DeleteMatching removes every stored order for which match returns true and
+// persists the store once afterwards. It returns the removed order ids sorted
+// ascending.
+func (s *Store) DeleteMatching(match func(Order) bool) ([]string, error) {
+	if s == nil {
+		return nil, fmt.Errorf("direct order store is not configured")
+	}
+	if match == nil {
+		return nil, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	removed := make([]string, 0)
+	for id, order := range s.orders {
+		if match(order) {
+			removed = append(removed, id)
+			delete(s.orders, id)
+		}
+	}
+	if len(removed) == 0 {
+		return removed, nil
+	}
+	sort.Strings(removed)
+	if err := s.saveLocked(); err != nil {
+		return nil, err
+	}
+	return removed, nil
+}
+
 // All returns copies of stored orders ordered by creation time then id.
 func (s *Store) All() []Order {
 	if s == nil {

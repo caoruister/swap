@@ -339,6 +339,7 @@ export interface APIUsageResponse {
 export interface ProviderOperationStats {
   requests: number;
   errors: number;
+  business_errors?: number;
   duration_sum_seconds: number;
   duration_count: number;
   duration_p50_seconds?: number;
@@ -872,4 +873,75 @@ export interface QuoteTrendResponse {
   first_recorded_at?: string;
   last_recorded_at?: string;
   points: QuoteTrendPoint[];
+}
+
+export interface FunnelStage {
+  stage: string;
+  label: string;
+  wallet: number;
+  direct: number;
+  total: number;
+  conversion_percent?: string;
+}
+
+export interface FunnelWalletOutcomes {
+  tracked: number;
+  pending: number;
+  done: number;
+  failed: number;
+}
+
+export interface FunnelDirectOutcomes {
+  orders: number;
+  awaiting_deposit: number;
+  expired_unpaid: number;
+  paid_in_progress: number;
+  completed: number;
+  failed: number;
+  refunded: number;
+}
+
+export interface FunnelResponse {
+  generated_at: string;
+  window: string;
+  since?: string;
+  stages: FunnelStage[];
+  wallet: FunnelWalletOutcomes;
+  direct: FunnelDirectOutcomes;
+  warnings?: string[];
+}
+
+export interface AdminDirectOrder {
+  id: string;
+  provider: string;
+  provider_order_id?: string;
+  status: string;
+  from_chain_id: string;
+  to_chain_id: string;
+  from_token: string;
+  to_token: string;
+  amount_in: string;
+  amount_out: string;
+  quoted_amount_out?: string;
+  created_at: string;
+  updated_at: string;
+  expires_at?: string;
+  last_checked_at?: string;
+  payout_tx_hash?: string;
+  refund_tx_hash?: string;
+  failure_reason?: string;
+  last_error?: string;
+}
+
+export interface AdminDirectOrdersResponse {
+  generated_at: string;
+  window: string;
+  since?: string;
+  status?: string;
+  provider?: string;
+  limit: number;
+  total: number;
+  matched: number;
+  counts: Record<string, number>;
+  orders: AdminDirectOrder[];
 }

@@ -167,19 +167,21 @@ export default function BenchmarkPage() {
             <h2 className="text-base font-semibold text-white">How to capture a sample</h2>
             <p className="mt-2 text-xs leading-relaxed text-slate-500">
               Use the comparator above for a quick check, or run the benchmark script against
-              the SwapMesh API for batch captures. Discovery mode prints the current best
-              quotes; capture mode records one sample per wallet quote.
+              the SwapMesh API. Worksheet mode writes a grid for every benchmark route, amount
+              tier and wallet; fill in the wallet outputs and batch import mode submits them all.
             </p>
             <pre className="mt-3 overflow-x-auto rounded-xl border border-white/[0.07] bg-black/30 p-3 font-mono text-[11px] leading-relaxed text-slate-300">
-{`# inspect current SwapMesh quotes for P0 routes
+{`# 1. write a capture worksheet (routes x amounts x wallets)
+WORKSHEET_FILE=wallet-benchmark.tsv ./scripts/wallet-benchmark.sh
+
+# 2. fill wallet_amount_out from your wallet, then submit every row
 BASE_URL=https://swapmesh.best/api \\
+  BATCH_FILE=wallet-benchmark.tsv \\
+  ADMIN_TOKEN=... SUBMIT=1 \\
   ./scripts/wallet-benchmark.sh
 
-# capture one wallet quote and submit it
-BASE_URL=https://swapmesh.best/api \\
-  WALLET_ROUTE='bitcoin|BTC|tron|USDT|0.1' \\
-  WALLET_QUOTES='okx=9842.5,metamask=9800' \\
-  ADMIN_TOKEN=... SUBMIT=1 \\
+# progress toward the 100-sample goal
+BASE_URL=https://swapmesh.best/api SUMMARY=1 \\
   ./scripts/wallet-benchmark.sh`}
             </pre>
             <div className="mt-3 flex flex-wrap gap-3 text-xs">

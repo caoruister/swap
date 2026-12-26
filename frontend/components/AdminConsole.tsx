@@ -7,14 +7,18 @@ import {
   createBenchmarkSample,
   deleteAdminAPIKey,
   getAdminAPIKeys,
+  getAdminDirectOrders,
   getAdminUsage,
+  getFunnel,
   getProviderHealth,
   getProviderScores,
 } from "@/lib/api";
 import type {
   APIKeyInfo,
   APIUsage,
+  AdminDirectOrdersResponse,
   CreateAPIKeyResponse,
+  FunnelResponse,
   ProviderHealthResponse,
   ProviderScoreItem,
   ProviderScoreResponse,
@@ -133,6 +137,15 @@ export default function AdminConsole() {
   const [benchmarkToChain, setBenchmarkToChain] = useState("tron");
   const [benchmarkToToken, setBenchmarkToToken] = useState("USDT");
   const [benchmarkAmount, setBenchmarkAmount] = useState("0.1");
+  const [funnel, setFunnel] = useState<FunnelResponse | null>(null);
+  const [funnelWindow, setFunnelWindow] = useState("24h");
+  const [funnelLoading, setFunnelLoading] = useState(false);
+  const [funnelError, setFunnelError] = useState<string | null>(null);
+  const [directOrders, setDirectOrders] = useState<AdminDirectOrdersResponse | null>(null);
+  const [directOrdersWindow, setDirectOrdersWindow] = useState("7d");
+  const [directOrdersStatus, setDirectOrdersStatus] = useState("expired");
+  const [directOrdersLoading, setDirectOrdersLoading] = useState(false);
+  const [directOrdersError, setDirectOrdersError] = useState<string | null>(null);
   const [benchmarkWalletAmount, setBenchmarkWalletAmount] = useState("");
   const [benchmarkSaving, setBenchmarkSaving] = useState(false);
   const [benchmarkError, setBenchmarkError] = useState<string | null>(null);
@@ -204,6 +217,40 @@ export default function AdminConsole() {
     }
   };
 
+  const refreshFunnel = async (activeToken: string, window: string) => {
+    setFunnelLoading(true);
+    setFunnelError(null);
+    try {
+      setFunnel(await getFunnel(activeToken, window));
+    } catch (error) {
+      setFunnelError(adminErrorMessage(error));
+    } finally {
+      setFunnelLoading(false);
+    }
+  };
+
+  const refreshDirectOrders = async (
+    activeToken: string,
+    window: string,
+    status: string,
+  ) => {
+    setDirectOrdersLoading(true);
+    setDirectOrdersError(null);
+    try {
+      setDirectOrders(
+        await getAdminDirectOrders(activeToken, {
+          window,
+          status: status.trim() || undefined,
+          limit: 25,
+        }),
+      );
+    } catch (error) {
+      setDirectOrdersError(adminErrorMessage(error));
+    } finally {
+      setDirectOrdersLoading(false);
+    }
+  };
+
   const handleUnlock = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const candidate = tokenInput.trim();
@@ -219,7 +266,12 @@ export default function AdminConsole() {
       setToken(candidate);
       setKeys(loadedKeys);
       setMonthInput("");
-      await Promise.all([refreshUsage(candidate, ""), refreshProviders()]);
+      await Promise.all([
+        refreshUsage(candidate, ""),
+        refreshProviders(),
+        refreshFunnel(candidate, funnelWindow),
+        refreshDirectOrders(candidate, directOrdersWindow, directOrdersStatus),
+      ]);
     } catch (error) {
       setAuthError(adminErrorMessage(error));
     } finally {
@@ -241,6 +293,10 @@ export default function AdminConsole() {
     setBenchmarkWalletAmount("");
     setBenchmarkError(null);
     setBenchmarkNotice(null);
+    setFunnel(null);
+    setFunnelError(null);
+    setDirectOrders(null);
+    setDirectOrdersError(null);
     setCreatedKey(null);
     setCopied(false);
     setCreateError(null);
@@ -860,6 +916,254 @@ export default function AdminConsole() {
             ) : scoresLoading ? (
               <p className="mt-4 text-center text-xs text-slate-500">
                 Loading provider scores…
+              </p>
+            ) : null}
+          </section>
+
+          <section className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Swap funnel</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Quote → route selected → signed or deposit seen → settled, plus wallet and
+                  direct-transfer order outcomes for the selected window.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {["24h", "7d", "30d", "all"].map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => {
+                      setFunnelWindow(option);
+                      if (token) void refreshFunnel(token, option);
+                    }}
+                    className={option === funnelWindow ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+                  >
+                    {option}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (token) void refreshFunnel(token, funnelWindow);
+                  }}
+                  disabled={funnelLoading}
+                  className={SECONDARY_BUTTON}
+                >
+                  {funnelLoading ? "Refreshing…" : "Refresh"}
+                </button>
+              </div>
+            </div>
+
+            {funnelError ? (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+              >
+                {funnelError}
+              </p>
+            ) : null}
+
+            {funnel ? (
+              <>
+                <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-400">
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
+                    Window {funnel.window}
+                  </span>
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
+                    Generated {formatTimestamp(funnel.generated_at)}
+                  </span>
+                </div>
+                {(funnel.warnings ?? []).length > 0 ? (
+                  <p className="mt-2 text-[11px] text-amber-300">
+                    {(funnel.warnings ?? []).join(" · ")}
+                  </p>
+                ) : null}
+                <div className="mt-4 overflow-x-auto rounded-xl border border-white/[0.06]">
+                  <table className="w-full min-w-[28rem] text-left text-xs">
+                    <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2 font-medium">Stage</th>
+                        <th className="px-3 py-2 font-medium">Wallet</th>
+                        <th className="px-3 py-2 font-medium">Direct</th>
+                        <th className="px-3 py-2 font-medium">Total</th>
+                        <th className="px-3 py-2 font-medium">Conversion</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.05]">
+                      {funnel.stages.map((stage) => (
+                        <tr key={stage.stage} className="text-slate-300">
+                          <td className="px-3 py-2">
+                            <span className="font-medium text-white">{stage.stage}</span>
+                            <span className="ml-2 text-[10px] text-slate-500">{stage.label}</span>
+                          </td>
+                          <td className="px-3 py-2">{stage.wallet}</td>
+                          <td className="px-3 py-2">{stage.direct}</td>
+                          <td className="px-3 py-2">{stage.total}</td>
+                          <td className="px-3 py-2">
+                            {stage.conversion_percent ? `${stage.conversion_percent}%` : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+                    <span className="font-medium text-slate-200">Wallet outcomes</span> · tracked{" "}
+                    {funnel.wallet.tracked} · pending {funnel.wallet.pending} · done{" "}
+                    {funnel.wallet.done} · failed {funnel.wallet.failed}
+                  </div>
+                  <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+                    <span className="font-medium text-slate-200">Direct outcomes</span> · orders{" "}
+                    {funnel.direct.orders} · awaiting deposit {funnel.direct.awaiting_deposit} ·
+                    expired unpaid {funnel.direct.expired_unpaid} · paid in progress{" "}
+                    {funnel.direct.paid_in_progress} · completed {funnel.direct.completed} · failed{" "}
+                    {funnel.direct.failed} · refunded {funnel.direct.refunded}
+                  </div>
+                </div>
+              </>
+            ) : funnelLoading ? (
+              <p className="mt-4 text-center text-xs text-slate-500">Loading funnel…</p>
+            ) : null}
+          </section>
+
+          <section className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Direct transfer orders</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Deposit-address orders without wallet addresses. Expired test orders can be
+                  removed with POST /v1/admin/direct/orders/purge.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Direct order window"
+                  value={directOrdersWindow}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setDirectOrdersWindow(value);
+                    if (token) void refreshDirectOrders(token, value, directOrdersStatus);
+                  }}
+                  className={`${INPUT_CLASS} w-auto`}
+                >
+                  <option value="24h">Last 24h</option>
+                  <option value="7d">Last 7d</option>
+                  <option value="30d">Last 30d</option>
+                  <option value="all">All</option>
+                </select>
+                <select
+                  aria-label="Direct order status"
+                  value={directOrdersStatus}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setDirectOrdersStatus(value);
+                    if (token) void refreshDirectOrders(token, directOrdersWindow, value);
+                  }}
+                  className={`${INPUT_CLASS} w-auto`}
+                >
+                  <option value="">All statuses</option>
+                  <option value="awaiting_deposit">Awaiting deposit</option>
+                  <option value="expired">Expired</option>
+                  <option value="completed">Completed</option>
+                  <option value="failed">Failed</option>
+                  <option value="refunded">Refunded</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (token) {
+                      void refreshDirectOrders(token, directOrdersWindow, directOrdersStatus);
+                    }
+                  }}
+                  disabled={directOrdersLoading}
+                  className={SECONDARY_BUTTON}
+                >
+                  {directOrdersLoading ? "Refreshing…" : "Refresh"}
+                </button>
+              </div>
+            </div>
+
+            {directOrdersError ? (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+              >
+                {directOrdersError}
+              </p>
+            ) : null}
+
+            {directOrders ? (
+              <>
+                <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-400">
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
+                    {directOrders.matched} matching / {directOrders.total} in {directOrders.window}
+                  </span>
+                  {Object.entries(directOrders.counts)
+                    .sort(([a], [b]) => a.localeCompare(b))
+                    .map(([status, count]) => (
+                      <span
+                        key={status}
+                        className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1"
+                      >
+                        {status}: {count}
+                      </span>
+                    ))}
+                </div>
+                {directOrders.orders.length === 0 ? (
+                  <p className="mt-4 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-4 py-5 text-center text-xs text-slate-500">
+                    No direct transfer orders match these filters.
+                  </p>
+                ) : (
+                  <div className="mt-4 overflow-x-auto rounded-xl border border-white/[0.06]">
+                    <table className="w-full min-w-[40rem] text-left text-xs">
+                      <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">Created</th>
+                          <th className="px-3 py-2 font-medium">Provider</th>
+                          <th className="px-3 py-2 font-medium">Status</th>
+                          <th className="px-3 py-2 font-medium">Route</th>
+                          <th className="px-3 py-2 font-medium">Amounts</th>
+                          <th className="px-3 py-2 font-medium">Expires</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/[0.05]">
+                        {directOrders.orders.map((order) => (
+                          <tr key={order.id} className="text-slate-300">
+                            <td className="px-3 py-2">{formatTimestamp(order.created_at)}</td>
+                            <td className="px-3 py-2">{order.provider}</td>
+                            <td className="px-3 py-2">
+                              {order.status}
+                              {order.last_error ? (
+                                <span
+                                  className="ml-1 text-[10px] text-rose-300"
+                                  title={order.last_error}
+                                >
+                                  ⚠
+                                </span>
+                              ) : null}
+                            </td>
+                            <td className="px-3 py-2">
+                              {order.from_token} → {order.to_token}
+                            </td>
+                            <td className="px-3 py-2 font-mono">
+                              {order.amount_in} → {order.amount_out}
+                            </td>
+                            <td className="px-3 py-2">
+                              {order.expires_at ? formatTimestamp(order.expires_at) : "—"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            ) : directOrdersLoading ? (
+              <p className="mt-4 text-center text-xs text-slate-500">
+                Loading direct orders…
               </p>
             ) : null}
           </section>

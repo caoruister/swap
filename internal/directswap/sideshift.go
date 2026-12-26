@@ -113,7 +113,7 @@ var sideShiftNetworks = map[string]string{
 func sideShiftAsset(chainID, tokenAddress, symbol string) (coin, network string, err error) {
 	network, ok := sideShiftNetworks[strings.ToLower(strings.TrimSpace(chainID))]
 	if !ok {
-		return "", "", fmt.Errorf("sideshift does not support chain %s", chainID)
+		return "", "", businessErrorf("sideshift does not support chain %s", chainID)
 	}
 	address := strings.TrimSpace(tokenAddress)
 	if address != "" && !strings.EqualFold(address, tokens.NativeAddress) {
@@ -122,7 +122,7 @@ func sideShiftAsset(chainID, tokenAddress, symbol string) (coin, network string,
 		coin = strings.ToLower(strings.TrimSpace(symbol))
 	}
 	if coin == "" {
-		return "", "", fmt.Errorf("missing token identifier for chain %s", chainID)
+		return "", "", businessErrorf("missing token identifier for chain %s", chainID)
 	}
 	return coin, network, nil
 }
@@ -262,7 +262,7 @@ func (p *SideShiftProvider) Quote(ctx context.Context, req QuoteRequest) (Provid
 func (p *SideShiftProvider) variableQuote(ctx context.Context, req QuoteRequest, fromCoin, fromNetwork, toCoin, toNetwork string) (ProviderQuote, error) {
 	amount := strings.TrimSpace(req.Amount)
 	if amount == "" {
-		return ProviderQuote{}, fmt.Errorf("sideshift: amount is required")
+		return ProviderQuote{}, businessErrorf("sideshift: amount is required")
 	}
 	path := "/api/v2/pair/" +
 		url.PathEscape(fromCoin+"-"+fromNetwork) + "/" +
@@ -295,7 +295,7 @@ func (p *SideShiftProvider) variableQuote(ctx context.Context, req QuoteRequest,
 func (p *SideShiftProvider) CreateOrder(ctx context.Context, req ProviderOrderRequest) (ProviderOrder, error) {
 	recipient := strings.TrimSpace(req.Recipient)
 	if recipient == "" {
-		return ProviderOrder{}, fmt.Errorf("sideshift: settle address is required")
+		return ProviderOrder{}, businessErrorf("sideshift: settle address is required")
 	}
 	quoteID := strings.TrimSpace(req.QuoteID)
 	if quoteID != "" {
@@ -339,7 +339,7 @@ func (p *SideShiftProvider) CreateOrder(ctx context.Context, req ProviderOrderRe
 func (p *SideShiftProvider) OrderStatus(ctx context.Context, providerOrderID string) (ProviderOrder, error) {
 	id := strings.TrimSpace(providerOrderID)
 	if id == "" {
-		return ProviderOrder{}, fmt.Errorf("sideshift: shift id is required")
+		return ProviderOrder{}, businessErrorf("sideshift: shift id is required")
 	}
 	var resp sideShiftShift
 	if err := p.doJSON(ctx, http.MethodGet, "/api/v2/shifts/"+url.PathEscape(id), nil, &resp); err != nil {
@@ -430,6 +430,12 @@ type sideShiftAPIError struct {
 	StatusCode int
 	Code       string
 	Message    string
+}
+
+// Business reports whether SideShift rejected the request parameters (for
+// example an amount below the minimum) instead of failing availability.
+func (e *sideShiftAPIError) Business() bool {
+	return e != nil && isBusinessStatusCode(e.StatusCode)
 }
 
 func (e *sideShiftAPIError) Error() string {
