@@ -40,6 +40,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "daily",
       priority: 0.8,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/swap`,
+          "zh-Hans": `${siteUrl}/zh/swap`,
+        },
+      },
+    },
+    {
+      url: `${siteUrl}/zh/swap`,
+      lastModified,
+      changeFrequency: "daily",
+      priority: 0.7,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/swap`,
+          "zh-Hans": `${siteUrl}/zh/swap`,
+        },
+      },
     },
     {
       url: `${siteUrl}/direct`,
@@ -65,12 +83,27 @@ export default function sitemap(): MetadataRoute.Sitemap {
         },
       },
     },
-    ...SWAP_PAIRS.map((pair) => ({
-      url: `${siteUrl}${swapPairHref(pair.slug)}`,
-      lastModified,
-      changeFrequency: "hourly" as const,
-      priority: 0.8,
-    })),
+    ...SWAP_PAIRS.flatMap((pair) => {
+      const en = swapPairHref(pair.slug);
+      const zh = `/zh${en}`;
+      const languages = { en: `${siteUrl}${en}`, "zh-Hans": `${siteUrl}${zh}` };
+      return [
+        {
+          url: `${siteUrl}${en}`,
+          lastModified,
+          changeFrequency: "hourly" as const,
+          priority: 0.8,
+          alternates: { languages },
+        },
+        {
+          url: `${siteUrl}${zh}`,
+          lastModified,
+          changeFrequency: "hourly" as const,
+          priority: 0.7,
+          alternates: { languages },
+        },
+      ];
+    }),
     {
       url: `${siteUrl}/bridge`,
       lastModified,

@@ -112,10 +112,59 @@ test("English direct swap page links to the Chinese direct swap page", async ({ 
   await expect(page.getByRole("heading", { name: "Direct swap FAQ" })).toBeVisible();
 });
 
+test("Chinese swap routes index and pair pages are localized with hreflang pairs", async ({
+  page,
+  request,
+}) => {
+  const indexResponse = await page.goto("/zh/swap");
+  expect(indexResponse?.status()).toBe(200);
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+  await expect(page.getByRole("heading", { name: "币种兑换路线", exact: true }).first()).toBeVisible();
+  const pairLink = page.getByRole("link", { name: /BTC 兑换 USDT/ }).first();
+  await expect(pairLink).toHaveAttribute("href", "/zh/swap/btc-to-usdt");
+
+  const pairResponse = await page.goto("/zh/swap/btc-to-usdt");
+  expect(pairResponse?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "将 BTC 兑换为 USDT" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "BTC 兑换 USDT 常见问题" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Switch to English" }).first(),
+  ).toHaveAttribute("href", "/swap/btc-to-usdt");
+  const alternates = await page.locator('link[rel="alternate"][hreflang]').evaluateAll((links) =>
+    links.map((link) => ({
+      hreflang: link.getAttribute("hreflang"),
+      href: link.getAttribute("href"),
+    })),
+  );
+  expect(alternates.find((item) => item.hreflang === "zh-Hans")?.href ?? "").toMatch(
+    /\/zh\/swap\/btc-to-usdt$/,
+  );
+  expect(alternates.find((item) => item.hreflang === "en")?.href ?? "").toMatch(
+    /\/swap\/btc-to-usdt$/,
+  );
+
+  const sitemap = await request.get("/sitemap.xml");
+  expect(await sitemap.text()).toContain("/zh/swap/btc-to-usdt");
+});
+
+test("English swap pair pages keep English copy and link to the Chinese page", async ({
+  page,
+}) => {
+  await page.goto("/swap/btc-to-usdt");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(
+    page.getByRole("heading", { name: "Swap BTC to USDT", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "BTC to USDT FAQ" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Switch to Chinese" }).first(),
+  ).toHaveAttribute("href", "/zh/swap/btc-to-usdt");
+});
+
 test("untranslated English pages fall back to the Chinese home in the switcher", async ({
   page,
 }) => {
-  await page.goto("/swap");
+  await page.goto("/rates");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(
     page.getByRole("link", { name: "Switch to Chinese" }).first(),

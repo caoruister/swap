@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import { getQuoteCompare } from "@/lib/api";
 import { providerLabel } from "@/lib/format";
+import { localizedHref } from "@/lib/i18n";
 import type { QuoteComparePair } from "@/types/api";
 
 export default function PairRouteEvidence({
@@ -19,6 +21,8 @@ export default function PairRouteEvidence({
   toToken: string;
   benchmarkHref?: string;
 }) {
+  const tr = useT();
+  const locale = useLocale();
   const [pairs, setPairs] = useState<QuoteComparePair[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -64,32 +68,31 @@ export default function PairRouteEvidence({
 
   return (
     <section
-      aria-label="Recorded route evidence"
+      aria-label={tr("ev.aria")}
       className="mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-white">
-            Recorded provider comparison for {fromToken} → {toToken}
+            {tr("ev.title", { from: fromToken, to: toToken })}
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            From SwapMesh quote history for {fromChainName} to {toChainName}. See how providers
-            differ before choosing a route or checking your wallet quote.
+            {tr("ev.note", { fromChain: fromChainName, toChain: toChainName })}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
-            href="/compare"
+            href={localizedHref(locale, "/compare")}
             className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
           >
-            Compare board
+            {tr("ev.compareBoard")}
           </Link>
           {benchmarkHref ? (
             <Link
-              href={benchmarkHref}
+              href={localizedHref(locale, benchmarkHref)}
               className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
             >
-              Compare your wallet quote
+              {tr("ev.compareWallet")}
             </Link>
           ) : null}
         </div>
@@ -97,32 +100,32 @@ export default function PairRouteEvidence({
 
       <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
         <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
-          <p className="text-[10px] uppercase tracking-wide text-slate-600">Snapshots</p>
+          <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("ev.snapshots")}</p>
           <p className="mt-1 text-lg font-semibold text-white">{pair.summary.samples}</p>
         </div>
         <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
-          <p className="text-[10px] uppercase tracking-wide text-slate-600">Providers</p>
+          <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("ev.providers")}</p>
           <p className="mt-1 text-lg font-semibold text-white">{pair.providers?.length ?? 0}</p>
         </div>
         <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
-          <p className="text-[10px] uppercase tracking-wide text-slate-600">Top winner</p>
+          <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("ev.topWinner")}</p>
           <p className="mt-1 text-sm font-semibold text-white">
             {topProvider ? providerLabel(topProvider.provider) : "—"}
           </p>
           <p className="mt-0.5 text-[10px] text-slate-600">
             {topProvider
-              ? `${topProvider.wins} wins${
+              ? `${tr("ev.wins", { wins: topProvider.wins })}${
                   topProvider.win_rate ? ` · ${Number(topProvider.win_rate).toFixed(1)}%` : ""
                 }`
-              : "No executable quotes"}
+              : tr("ev.noExecutable")}
           </p>
         </div>
         <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
-          <p className="text-[10px] uppercase tracking-wide text-slate-600">Avg spread</p>
+          <p className="text-[10px] uppercase tracking-wide text-slate-600">{tr("ev.avgSpread")}</p>
           <p className="mt-1 text-lg font-semibold text-white">
             {Number.isFinite(spread) ? `${spread.toFixed(2)}%` : "—"}
           </p>
-          <p className="mt-0.5 text-[10px] text-slate-600">Best vs worst provider</p>
+          <p className="mt-0.5 text-[10px] text-slate-600">{tr("ev.bestVsWorst")}</p>
         </div>
       </div>
     </section>

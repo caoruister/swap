@@ -22,7 +22,15 @@ export function otherLocale(locale: Locale): Locale {
 // Paths that exist under every locale. Anything not listed falls back to the
 // English path so links on a localized page keep working while translations
 // roll out page by page.
-const TRANSLATED_PATHS = new Set<string>(["/", "/direct"]);
+const TRANSLATED_PATHS = new Set<string>(["/", "/direct", "/swap"]);
+// Sections whose detail routes are translated as a whole (e.g. /swap/btc-to-usdt).
+const TRANSLATED_SECTIONS: ReadonlyArray<string> = ["/swap"];
+
+export function isTranslatedPath(pathname: string): boolean {
+  const clean = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (TRANSLATED_PATHS.has(clean)) return true;
+  return TRANSLATED_SECTIONS.some((section) => clean.startsWith(`${section}/`));
+}
 
 export function localizedHref(locale: Locale, path: string): string {
   if (locale === DEFAULT_LOCALE) return path;
@@ -30,7 +38,7 @@ export function localizedHref(locale: Locale, path: string): string {
   const pathname = match?.[1] ?? path;
   const suffix = match?.[2] ?? "";
   const clean = pathname.length > 1 ? pathname.replace(/\/+$/, "") : "/";
-  if (!TRANSLATED_PATHS.has(clean)) return path;
+  if (!isTranslatedPath(clean)) return path;
   return (clean === "/" ? `/${locale}` : `/${locale}${clean}`) + suffix;
 }
 
@@ -39,12 +47,11 @@ export function localizedHref(locale: Locale, path: string): string {
 export function localeSwitchHref(locale: Locale, pathname?: string): string {
   const target = otherLocale(locale);
   const current = pathname ?? "/";
+  const stripped = current.replace(/^\/zh(?=\/|$)/, "") || "/";
   if (target === DEFAULT_LOCALE) {
     // Switching from /zh/... back to English.
-    const suffix = current.replace(/^\/zh(?=\/|$)/, "") || "/";
-    return TRANSLATED_PATHS.has(suffix) ? suffix : "/";
+    return isTranslatedPath(stripped) ? stripped : "/";
   }
-  const stripped = current.replace(/^\/zh(?=\/|$)/, "") || "/";
   const localized = localizedHref(target, stripped);
   return localized === stripped ? `/${target}` : localized;
 }
@@ -454,6 +461,60 @@ const en = {
     "Instant exchange providers may require identity verification for certain amounts, regions or assets. Each quote shows KYC requirements and a rating when the provider supplies them, along with refund terms so you can compare before creating an order.",
   "dp.footer":
     "Direct transfer orders are processed by third-party providers. Always verify the deposit address, asset, network, memo, amount and refund policy before sending funds.",
+
+  // Swap route pages
+  "spa.badge": "Live route comparison",
+  "spa.directBadge": "Direct transfer available",
+  "spa.h1": "Swap {from} to {to}",
+  "spa.directSection.title": "No wallet connection? Swap {from} to {to} by direct transfer",
+  "spa.directSection.body":
+    "Compare custodial direct-transfer providers, create a deposit order and send funds from a hardware wallet or exchange withdrawal — no wallet connection required.",
+  "spa.directSection.cta": "Open direct swap",
+  "spa.directSection.benchmark": "Compare your wallet quote",
+  "spa.networkNotes.title": "{from} to {to} network notes",
+  "spa.routeNotes.title": "How {from} to {to} quotes are compared",
+  "spa.checklist.title": "Route comparison checklist",
+  "spa.checklist.i1": "Compare the actual amount received, not only the headline rate.",
+  "spa.checklist.i2": "Check fees, ETA and price impact together before choosing a route.",
+  "spa.checklist.i3": "Read risk flags and bridge or provider notes for each quote.",
+  "spa.checklist.i4": "Refresh quotes before signing if they have expired.",
+  "spa.faq.title": "{from} to {to} FAQ",
+  "spa.related.title": "Related swap routes",
+  "spa.footer":
+    "Quotes are indicative only and are not an offer or financial advice. Cross-chain transfers involve third-party bridge and DEX risk.",
+  "spa.crumbSwap": "Swap",
+  "spa.notFound": "Swap route not found",
+  "spi.metaTitle": "Crypto Swap Routes",
+  "spi.metaDescription":
+    "Compare crypto swap routes across Bitcoin, Ethereum, Tron, Solana, Base, Litecoin and TON. See live quotes, fees, ETA and risk before you swap.",
+  "spi.ogDescription":
+    "Compare crypto swap routes across Bitcoin, Ethereum, Tron, Solana, Base, Litecoin and TON.",
+  "spi.h1": "Crypto swap routes",
+  "spi.intro":
+    "Choose a pair to compare live quotes from the configured providers. Each page shows normalized output, fees, ETA and risk flags before you connect a wallet.",
+  "spi.pairLabel": "{from} to {to}",
+  "spi.crumb": "Swap",
+  "spi.missing.prefix": "Looking for a pair that is not listed? Use the ",
+  "spi.missing.link": "main swap widget",
+  "spi.missing.suffix": " to pick any supported chain and token.",
+
+  // Shared chips
+  "coins.browse": "Browse by coin",
+
+  // Recorded route evidence panel
+  "ev.aria": "Recorded route evidence",
+  "ev.title": "Recorded provider comparison for {from} → {to}",
+  "ev.note":
+    "From SwapMesh quote history for {fromChain} to {toChain}. See how providers differ before choosing a route or checking your wallet quote.",
+  "ev.compareBoard": "Compare board",
+  "ev.compareWallet": "Compare your wallet quote",
+  "ev.snapshots": "Snapshots",
+  "ev.providers": "Providers",
+  "ev.topWinner": "Top winner",
+  "ev.wins": "{wins} wins",
+  "ev.noExecutable": "No executable quotes",
+  "ev.avgSpread": "Avg spread",
+  "ev.bestVsWorst": "Best vs worst provider",
 
   // Shared labels
   "ptype.crosschain": "Cross-chain",
@@ -890,6 +951,57 @@ const zh: Record<MessageKey, string> = {
     "即时兑换服务商可能对特定金额、地区或币种要求身份验证。每条报价都会展示 KYC 要求与服务商提供的评级，并附退款条款，方便你在创建订单前对比。",
   "dp.footer":
     "直接转账订单由第三方服务商处理。转账前请务必核对收款地址、币种、网络、备注、金额与退款政策。",
+
+  "spa.badge": "实时路线对比",
+  "spa.directBadge": "支持直接转账",
+  "spa.h1": "将 {from} 兑换为 {to}",
+  "spa.directSection.title": "不想连接钱包？通过直接转账把 {from} 兑换为 {to}",
+  "spa.directSection.body":
+    "对比托管式直转服务商，创建收款订单后从硬件钱包或交易所提现地址转账，全程无需连接钱包。",
+  "spa.directSection.cta": "打开直接兑换",
+  "spa.directSection.benchmark": "对比你的钱包报价",
+  "spa.networkNotes.title": "{from} → {to} 网络说明",
+  "spa.routeNotes.title": "{from} → {to} 的报价如何对比",
+  "spa.checklist.title": "路线对比检查清单",
+  "spa.checklist.i1": "对比实际到手金额，而不只是表面汇率。",
+  "spa.checklist.i2": "选择路线前同时看费用、耗时与价格影响。",
+  "spa.checklist.i3": "逐条阅读风险标记与跨链桥、服务商说明。",
+  "spa.checklist.i4": "报价过期后先刷新再签名。",
+  "spa.faq.title": "{from} 兑换 {to} 常见问题",
+  "spa.related.title": "相关兑换路线",
+  "spa.footer":
+    "报价仅供参考，不构成要约或投资建议。跨链转账涉及第三方跨链桥与 DEX 风险。",
+  "spa.crumbSwap": "兑换路线",
+  "spa.notFound": "未找到该兑换路线",
+  "spi.metaTitle": "币种兑换路线",
+  "spi.metaDescription":
+    "对比 Bitcoin、Ethereum、Tron、Solana、Base、Litecoin 与 TON 之间的兑换路线，兑换前查看实时报价、费用、耗时与风险。",
+  "spi.ogDescription":
+    "对比 Bitcoin、Ethereum、Tron、Solana、Base、Litecoin 与 TON 之间的兑换路线。",
+  "spi.h1": "币种兑换路线",
+  "spi.intro":
+    "选择一个币对即可对比各服务商的实时报价。每个页面都会在连接钱包前展示标准化到手金额、费用、耗时与风险标记。",
+  "spi.pairLabel": "{from} 兑换 {to}",
+  "spi.crumb": "兑换路线",
+  "spi.missing.prefix": "找不到想要的币对？可以使用",
+  "spi.missing.link": "主兑换面板",
+  "spi.missing.suffix": "选择任意受支持的链与币种。",
+
+  "coins.browse": "按币种浏览",
+
+  "ev.aria": "已记录的路线数据",
+  "ev.title": "已记录的 {from} → {to} 服务商对比",
+  "ev.note":
+    "数据来自 SwapMesh 报价历史中的 {fromChain} → {toChain} 记录。选择路线或对比钱包报价前，先看看各服务商之间的差异。",
+  "ev.compareBoard": "对比看板",
+  "ev.compareWallet": "对比你的钱包报价",
+  "ev.snapshots": "报价快照",
+  "ev.providers": "服务商",
+  "ev.topWinner": "胜出最多",
+  "ev.wins": "胜出 {wins} 次",
+  "ev.noExecutable": "暂无可用报价",
+  "ev.avgSpread": "平均价差",
+  "ev.bestVsWorst": "最优与最差服务商",
 
   "ptype.crosschain": "跨链",
   "ptype.dex": "DEX",
