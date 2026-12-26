@@ -31,6 +31,7 @@ const TRANSLATED_PATHS = new Set<string>([
   "/coins",
   "/benchmark",
   "/rates",
+  "/compare",
 ]);
 // Sections whose detail routes are translated as a whole (e.g. /swap/btc-to-usdt).
 const TRANSLATED_SECTIONS: ReadonlyArray<string> = [
@@ -1006,6 +1007,70 @@ const en = {
   "rc.footer":
     "{buckets} · {snapshots} recorded snapshots · highest/lowest executable output across providers",
 
+  // Comparison page
+  "cmp.metaTitle": "Crypto Swap Comparison",
+  "cmp.metaDescription":
+    "Compare crypto swap and bridge routes by real output amount, provider win rates, spreads, fees, ETA and risk before you sign.",
+  "cmp.ogDescription":
+    "Compare crypto swap and bridge routes by output, fees, ETA and provider reliability.",
+  "cmp.crumb": "Compare",
+  "cmp.badge": "Crypto swap comparison",
+  "cmp.h1": "Compare. Route. Swap.",
+  "cmp.intro":
+    "{brand} aggregates swap and cross-chain bridge providers, normalizes their quotes and shows the real output, fees, ETA and risk so you can choose a route before connecting a wallet. Recorded multi-provider snapshots turn this page into a live provider comparison across tracked routes.",
+  "cmp.cta.live": "Open live comparison",
+  "cmp.cta.providers": "Provider ratings",
+  "cmp.cta.rates": "Recorded rates",
+  "cmp.recorded.title": "Recorded route comparison",
+  "cmp.recorded.note":
+    "Historical quote snapshots are grouped by route and normalized so you can compare wallet-signable routes and direct-transfer providers by best provider, win rates, average output, spread and executable rates over 24h, 7d or all recorded history.",
+  "cmp.p1.title": "Actual amount matters",
+  "cmp.p1.body":
+    "Routes show the normalized amount you receive after fees, not only a headline exchange rate.",
+  "cmp.p2.title": "Full cost transparency",
+  "cmp.p2.body":
+    "Gas, protocol, bridge and integrator fees are broken out when the provider supplies them.",
+  "cmp.p3.title": "Risk before reward",
+  "cmp.p3.body":
+    "Slippage, price impact, missing minimum output, long ETA and non-executable quotes are flagged before signing.",
+  "cmp.popularSwap": "Popular swap comparisons",
+  "cmp.popularBridge": "Popular bridge comparisons",
+  "cb.source.all": "All routes",
+  "cb.source.wallet": "Wallet routes",
+  "cb.source.direct": "Direct transfers",
+  "cb.summary": "{routes} · {source} · {range} {scope}",
+  "cb.routes.one": "{count} recorded route",
+  "cb.routes.other": "{count} recorded routes",
+  "cb.source.aria": "Route source",
+  "cb.sourceOption.aria": "Route source {label}",
+  "cb.loading": "Loading comparison data",
+  "cb.error": "Unable to load recorded comparison data.",
+  "cb.empty.direct":
+    "No recorded direct transfer quote history yet. Every /v1/direct/quotes request records a sanitized provider comparison snapshot without recipient or refund addresses; snapshots will appear here as they accumulate. ",
+  "cb.empty.wallet":
+    "No recorded quote history yet. The benchmark collector records multi-provider quotes every 30 minutes, and this page will fill in as snapshots accumulate. ",
+  "cb.empty.forLive": "For a live route, open the ",
+  "cb.empty.directLink": "direct swap",
+  "cb.empty.swapLink": "swap comparison",
+  "cb.empty.or": " or the ",
+  "cb.empty.widget": "main swap widget",
+  "cb.empty.suffix": ".",
+  "cb.tile.routes": "Recorded routes",
+  "cb.tile.snapshots": "Snapshots",
+  "cb.tile.avgSpread": "Avg spread",
+  "cb.tile.topProvider": "Top provider",
+  "cb.lastSnapshot": " · last snapshot {time}",
+  "cb.compareLive": "Compare live",
+  "cb.tile.samples": "Samples",
+  "cb.tile.bestProvider": "Best provider",
+  "cb.tile.bestOutput": "Best output",
+  "cb.col.provider": "Provider",
+  "cb.col.wins": "Wins",
+  "cb.col.winRate": "Win rate",
+  "cb.col.avgOutput": "Avg output",
+  "cb.col.executable": "Executable",
+  "cb.col.avgEta": "Avg ETA",
+
   // Shared chips
   "coins.browse": "Browse by coin",
 
@@ -1965,6 +2030,66 @@ const zh: Record<MessageKey, string> = {
   "rc.buckets.one": "{count} 个时间桶",
   "rc.buckets.other": "{count} 个时间桶",
   "rc.footer": "{buckets} · 已记录 {snapshots} 条快照 · 各服务商可执行输出的最高/最低",
+
+  "cmp.metaTitle": "兑换路线对比",
+  "cmp.metaDescription":
+    "按实际到手金额、服务商胜率、价差、费用、耗时与风险对比兑换与跨链路线，签名前先看清楚。",
+  "cmp.ogDescription": "按到手金额、费用、耗时与服务商可靠性对比兑换与跨链路线。",
+  "cmp.crumb": "对比",
+  "cmp.badge": "兑换路线对比",
+  "cmp.h1": "比价。选路。兑换。",
+  "cmp.intro":
+    "{brand} 聚合兑换与跨链桥服务商，把它们的报价标准化，展示真实到手金额、费用、耗时与风险，方便你在连接钱包前选择路线。已记录的多服务商快照让本页成为覆盖全部跟踪路线的实时服务商对比。",
+  "cmp.cta.live": "打开实时对比",
+  "cmp.cta.providers": "服务商评级",
+  "cmp.cta.rates": "已记录报价",
+  "cmp.recorded.title": "已记录的路线对比",
+  "cmp.recorded.note":
+    "历史报价快照会按路线分组并标准化，方便你按最优服务商、胜率、平均输出、价差与可执行率对比钱包签名路线与直转服务商，可选 24 小时、7 天或全部历史。",
+  "cmp.p1.title": "到手金额才是关键",
+  "cmp.p1.body": "路线展示的是扣费后标准化到手金额，而不只是表面汇率。",
+  "cmp.p2.title": "费用完全透明",
+  "cmp.p2.body": "服务商提供数据时，gas、协议费、跨链桥费与集成方费用都会分别列出。",
+  "cmp.p3.title": "先看风险再谈收益",
+  "cmp.p3.body":
+    "滑点、价格影响、缺少最少到账、耗时过长与不可执行报价都会在签名前标记出来。",
+  "cmp.popularSwap": "热门兑换对比",
+  "cmp.popularBridge": "热门跨链对比",
+  "cb.source.all": "全部路线",
+  "cb.source.wallet": "钱包路线",
+  "cb.source.direct": "直接转账",
+  "cb.summary": "{routes} · {source} · {range} {scope}",
+  "cb.routes.one": "{count} 条已记录路线",
+  "cb.routes.other": "{count} 条已记录路线",
+  "cb.source.aria": "路线来源",
+  "cb.sourceOption.aria": "路线来源 {label}",
+  "cb.loading": "正在加载对比数据",
+  "cb.error": "无法加载已记录的对比数据。",
+  "cb.empty.direct":
+    "还没有已记录的直转报价历史。每次 /v1/direct/quotes 请求都会记录一条不含收款地址与退款地址的脱敏服务商对比快照，快照累积后会显示在这里。",
+  "cb.empty.wallet":
+    "还没有已记录的报价历史。基准收集器每 30 分钟记录一次多服务商报价，快照累积后本页就会填充数据。",
+  "cb.empty.forLive": "查看实时路线，请打开",
+  "cb.empty.directLink": "直接兑换",
+  "cb.empty.swapLink": "兑换对比",
+  "cb.empty.or": "或",
+  "cb.empty.widget": "主兑换面板",
+  "cb.empty.suffix": "。",
+  "cb.tile.routes": "已记录路线",
+  "cb.tile.snapshots": "快照",
+  "cb.tile.avgSpread": "平均价差",
+  "cb.tile.topProvider": "胜出最多服务商",
+  "cb.lastSnapshot": " · 最近快照 {time}",
+  "cb.compareLive": "实时对比",
+  "cb.tile.samples": "样本数",
+  "cb.tile.bestProvider": "最优服务商",
+  "cb.tile.bestOutput": "最优输出",
+  "cb.col.provider": "服务商",
+  "cb.col.wins": "胜出",
+  "cb.col.winRate": "胜率",
+  "cb.col.avgOutput": "平均输出",
+  "cb.col.executable": "可执行率",
+  "cb.col.avgEta": "平均耗时",
 
   "coins.browse": "按币种浏览",
 

@@ -232,6 +232,10 @@ fetch "/zh/rates"
 expect_status "Chinese rates page" 200
 expect_body "Chinese rates heading" "兑换报价走势"
 
+fetch "/zh/compare"
+expect_status "Chinese compare page" 200
+expect_body "Chinese compare heading" "比价。选路。兑换。"
+
 fetch "/swap"
 expect_status "Swap routes index" 200
 expect_body "Swap routes index payload" "Crypto swap routes"
@@ -345,6 +349,7 @@ expect_body "sitemap Chinese coin pages" "/zh/coins/btc"
 expect_body "sitemap Chinese benchmark" "/zh/benchmark"
 expect_body "sitemap Chinese provider profiles" "/zh/providers/lifi"
 expect_body "sitemap Chinese rates page" "/zh/rates"
+expect_body "sitemap Chinese compare page" "/zh/compare"
 if [[ -n "${EXPECTED_SITE_URL:-}" ]]; then
   expect_body "sitemap site URL" "${EXPECTED_SITE_URL%/}"
 fi

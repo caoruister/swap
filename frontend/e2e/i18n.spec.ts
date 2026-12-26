@@ -331,10 +331,34 @@ test("English rates page keeps English copy", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "Time range All" })).toBeVisible();
 });
 
+test("Chinese compare page and comparison board are localized", async ({ page, request }) => {
+  const response = await page.goto("/zh/compare");
+  expect(response?.status()).toBe(200);
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+  await expect(page.getByRole("heading", { name: "比价。选路。兑换。" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "已记录的路线对比" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "热门兑换对比" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "路线来源 全部路线" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "时间范围 全部" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Switch to English" }).first(),
+  ).toHaveAttribute("href", "/compare");
+
+  const sitemap = await request.get("/sitemap.xml");
+  expect(await sitemap.text()).toContain("/zh/compare");
+});
+
+test("English compare page keeps English copy", async ({ page }) => {
+  await page.goto("/compare");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { name: "Compare. Route. Swap." })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Route source All routes" })).toBeVisible();
+});
+
 test("untranslated English pages fall back to the Chinese home in the switcher", async ({
   page,
 }) => {
-  await page.goto("/compare");
+  await page.goto("/developers");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(
     page.getByRole("link", { name: "Switch to Chinese" }).first(),

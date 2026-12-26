@@ -199,6 +199,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "weekly",
       priority: 0.7,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/compare`,
+          "zh-Hans": `${siteUrl}/zh/compare`,
+        },
+      },
+    },
+    {
+      url: `${siteUrl}/zh/compare`,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.6,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/compare`,
+          "zh-Hans": `${siteUrl}/zh/compare`,
+        },
+      },
     },
     {
       url: `${siteUrl}/benchmark`,

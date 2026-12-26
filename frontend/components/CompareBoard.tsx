@@ -2,26 +2,28 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import { getQuoteCompare } from "@/lib/api";
 import { formatAmount, formatEta, providerLabel } from "@/lib/format";
+import { localizedHref, t, type MessageKey } from "@/lib/i18n";
 import { SWAP_PAIRS, swapPairHref, type SwapPair } from "@/lib/swapPairs";
 import type { QuoteComparePair, QuoteCompareResponse } from "@/types/api";
 
 const TIME_RANGES = [
   { value: "24h", label: "24h", hours: 24 },
   { value: "7d", label: "7d", hours: 24 * 7 },
-  { value: "all", label: "All", hours: 0 },
+  { value: "all", label: "all", hours: 0 },
 ] as const;
 
 type TimeRange = (typeof TIME_RANGES)[number]["value"];
 
-const SOURCES = [
-  { value: "all", label: "All routes" },
-  { value: "wallet", label: "Wallet routes" },
-  { value: "direct", label: "Direct transfers" },
-] as const;
+type RouteSource = "all" | "wallet" | "direct";
 
-type RouteSource = (typeof SOURCES)[number]["value"];
+const SOURCES: ReadonlyArray<{ value: RouteSource; key: MessageKey }> = [
+  { value: "all", key: "cb.source.all" },
+  { value: "wallet", key: "cb.source.wallet" },
+  { value: "direct", key: "cb.source.direct" },
+];
 
 function rangeSince(range: TimeRange): string | undefined {
   const hours = TIME_RANGES.find((item) => item.value === range)?.hours ?? 0;
@@ -58,6 +60,8 @@ function pairKey(entry: QuoteComparePair): string {
 }
 
 export default function CompareBoard() {
+  const tr = useT();
+  const locale = useLocale();
   const [pairs, setPairs] = useState<QuoteComparePair[]>([]);
   const [range, setRange] = useState<TimeRange>("7d");
   const [source, setSource] = useState<RouteSource>("all");
@@ -79,7 +83,7 @@ export default function CompareBoard() {
       .catch(() => {
         if (cancelled) return;
         setPairs([]);
-        setError("Unable to load recorded comparison data.");
+        setError(t(locale, "cb.error"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -87,7 +91,7 @@ export default function CompareBoard() {
     return () => {
       cancelled = true;
     };
-  }, [range, source]);
+  }, [range, source, locale]);
 
   const handleRangeChange = (next: TimeRange) => {
     if (next === range) return;
@@ -140,14 +144,19 @@ export default function CompareBoard() {
     <div className="mt-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-slate-500">
-          {pairs.length} recorded {pairs.length === 1 ? "route" : "routes"} ·{" "}
-          {activeSource.label} · {activeRange.label}{" "}
-          {range === "all" ? "history" : "window"}
+          {tr("cb.summary", {
+            routes: tr(pairs.length === 1 ? "cb.routes.one" : "cb.routes.other", {
+              count: pairs.length,
+            }),
+            source: tr(activeSource.key),
+            range: activeRange.value === "all" ? tr("rb.range.all") : activeRange.label,
+            scope: tr(range === "all" ? "rb.scope.history" : "rb.scope.window"),
+          })}
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <div
             role="radiogroup"
-            aria-label="Route source"
+            aria-label={tr("cb.source.aria")}
             className="flex flex-wrap gap-1.5"
           >
             {SOURCES.map((option) => {
@@ -158,7 +167,7 @@ export default function CompareBoard() {
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  aria-label={`Route source ${option.label}`}
+                  aria-label={tr("cb.sourceOption.aria", { label: tr(option.key) })}
                   onClick={() => handleSourceChange(option.value)}
                   className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] ${
                     active
@@ -166,14 +175,14 @@ export default function CompareBoard() {
                       : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-white"
                   }`}
                 >
-                  {option.label}
+                  {tr(option.key)}
                 </button>
               );
             })}
           </div>
           <div
             role="radiogroup"
-            aria-label="Time range"
+            aria-label={tr("rb.range.aria")}
             className="flex flex-wrap gap-1.5"
           >
             {TIME_RANGES.map((option) => {
@@ -184,7 +193,9 @@ export default function CompareBoard() {
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  aria-label={`Time range ${option.label}`}
+                  aria-label={tr("rb.rangeOption.aria", {
+                    label: option.value === "all" ? tr("rb.range.all") : option.label,
+                  })}
                   onClick={() => handleRangeChange(option.value)}
                   className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent-border-strong)] ${
                     active
@@ -192,7 +203,7 @@ export default function CompareBoard() {
                       : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/20 hover:text-white"
                   }`}
                 >
-                  {option.label}
+                  {option.value === "all" ? tr("rb.range.all") : option.label}
                 </button>
               );
             })}
@@ -203,7 +214,7 @@ export default function CompareBoard() {
       {loading ? (
         <div
           className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2"
-          aria-label="Loading comparison data"
+          aria-label={tr("cb.loading")}
         >
           {[0, 1, 2, 3].map((item) => (
             <div
@@ -221,34 +232,32 @@ export default function CompareBoard() {
         </p>
       ) : pairs.length === 0 ? (
         <p className="mt-4 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-6 text-center text-xs leading-relaxed text-slate-500">
-          {source === "direct"
-            ? "No recorded direct transfer quote history yet. Every /v1/direct/quotes request records a sanitized provider comparison snapshot without recipient or refund addresses; snapshots will appear here as they accumulate. "
-            : "No recorded quote history yet. The benchmark collector records multi-provider quotes every 30 minutes, and this page will fill in as snapshots accumulate. "}
-          For a live route, open the{" "}
+          {source === "direct" ? tr("cb.empty.direct") : tr("cb.empty.wallet")}
+          {tr("cb.empty.forLive")}
           <Link
-            href={source === "direct" ? "/direct" : "/swap"}
+            href={localizedHref(locale, source === "direct" ? "/direct" : "/swap")}
             className="text-slate-300 underline hover:text-white"
           >
-            {source === "direct" ? "direct swap" : "swap comparison"}
-          </Link>{" "}
-          or the{" "}
-          <Link href="/" className="text-slate-300 underline hover:text-white">
-            main swap widget
+            {source === "direct" ? tr("cb.empty.directLink") : tr("cb.empty.swapLink")}
           </Link>
-          .
+          {tr("cb.empty.or")}
+          <Link href={localizedHref(locale, "/")} className="text-slate-300 underline hover:text-white">
+            {tr("cb.empty.widget")}
+          </Link>
+          {tr("cb.empty.suffix")}
         </p>
       ) : (
         <>
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-4 py-3">
               <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                Recorded routes
+                {tr("cb.tile.routes")}
               </p>
               <p className="mt-1 text-lg font-semibold text-white">{pairs.length}</p>
             </div>
             <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-4 py-3">
               <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                Snapshots
+                {tr("cb.tile.snapshots")}
               </p>
               <p className="mt-1 text-lg font-semibold text-white">
                 {stats.totalSamples}
@@ -256,7 +265,7 @@ export default function CompareBoard() {
             </div>
             <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-4 py-3">
               <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                Avg spread
+                {tr("cb.tile.avgSpread")}
               </p>
               <p className="mt-1 text-lg font-semibold text-white">
                 {stats.averageSpread !== null ? `${stats.averageSpread}%` : "—"}
@@ -264,7 +273,7 @@ export default function CompareBoard() {
             </div>
             <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-4 py-3">
               <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                Top provider
+                {tr("cb.tile.topProvider")}
               </p>
               <p className="mt-1 text-lg font-semibold text-white">
                 {stats.topProvider ? providerLabel(stats.topProvider) : "—"}
@@ -290,16 +299,18 @@ export default function CompareBoard() {
                         {entry.from_token} → {entry.to_token}
                       </h2>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        {fromChainName} to {toChainName}
-                        {recordedAt ? ` · last snapshot ${recordedAt}` : ""}
+                        {tr("bm.chainTo", { from: fromChainName, to: toChainName })}
+                        {recordedAt
+                          ? tr("cb.lastSnapshot", { time: recordedAt })
+                          : ""}
                       </p>
                     </div>
                     {swapPair ? (
                       <Link
-                        href={swapPairHref(swapPair.slug)}
+                        href={localizedHref(locale, swapPairHref(swapPair.slug))}
                         className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
                       >
-                        Compare live
+                        {tr("cb.compareLive")}
                       </Link>
                     ) : null}
                   </div>
@@ -307,7 +318,7 @@ export default function CompareBoard() {
                   <div className="mt-4 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                     <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
                       <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                        Samples
+                        {tr("cb.tile.samples")}
                       </p>
                       <p className="mt-0.5 font-medium text-slate-200">
                         {summary.samples}
@@ -315,7 +326,7 @@ export default function CompareBoard() {
                     </div>
                     <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
                       <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                        Best provider
+                        {tr("cb.tile.bestProvider")}
                       </p>
                       <p className="mt-0.5 font-medium text-slate-200">
                         {summary.best_provider
@@ -325,7 +336,7 @@ export default function CompareBoard() {
                     </div>
                     <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
                       <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                        Best output
+                        {tr("cb.tile.bestOutput")}
                       </p>
                       <p className="mt-0.5 font-medium text-slate-200">
                         {summary.best_amount_out
@@ -335,7 +346,7 @@ export default function CompareBoard() {
                     </div>
                     <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-3 py-2">
                       <p className="text-[10px] uppercase tracking-wide text-slate-600">
-                        Avg spread
+                        {tr("cb.tile.avgSpread")}
                       </p>
                       <p className="mt-0.5 font-medium text-slate-200">
                         {summary.average_spread_percent
@@ -350,12 +361,12 @@ export default function CompareBoard() {
                       <table className="w-full min-w-[26rem] text-left text-xs">
                         <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
                           <tr>
-                            <th className="px-3 py-2 font-medium">Provider</th>
-                            <th className="px-3 py-2 font-medium">Wins</th>
-                            <th className="px-3 py-2 font-medium">Win rate</th>
-                            <th className="px-3 py-2 font-medium">Avg output</th>
-                            <th className="px-3 py-2 font-medium">Executable</th>
-                            <th className="px-3 py-2 font-medium">Avg ETA</th>
+                            <th className="px-3 py-2 font-medium">{tr("cb.col.provider")}</th>
+                            <th className="px-3 py-2 font-medium">{tr("cb.col.wins")}</th>
+                            <th className="px-3 py-2 font-medium">{tr("cb.col.winRate")}</th>
+                            <th className="px-3 py-2 font-medium">{tr("cb.col.avgOutput")}</th>
+                            <th className="px-3 py-2 font-medium">{tr("cb.col.executable")}</th>
+                            <th className="px-3 py-2 font-medium">{tr("cb.col.avgEta")}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/[0.05]">
@@ -378,7 +389,7 @@ export default function CompareBoard() {
                               </td>
                               <td className="px-3 py-2 text-slate-400">
                                 {provider.average_eta_seconds
-                                  ? formatEta(provider.average_eta_seconds)
+                                  ? formatEta(provider.average_eta_seconds, locale)
                                   : "—"}
                               </td>
                             </tr>
