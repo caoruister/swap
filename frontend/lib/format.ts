@@ -45,20 +45,29 @@ export function formatCountdown(seconds: number): string {
   return rest > 0 ? `${minutes}m ${rest}s` : `${minutes}m`;
 }
 
-export function formatEta(seconds: number | null | undefined): string {
+export function formatEta(
+  seconds: number | null | undefined,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   if (!seconds || seconds <= 0) {
     return "—";
   }
+  const units =
+    locale === "zh"
+      ? { second: "秒", minute: "分钟", hour: "小时", restMinute: "分" }
+      : { second: "s", minute: " min", hour: "h", restMinute: "m" };
   if (seconds < 60) {
-    return `${seconds}s`;
+    return `${seconds}${units.second}`;
   }
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) {
-    return `${minutes} min`;
+    return `${minutes}${units.minute}`;
   }
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return rest > 0 ? `${hours}h ${rest}m` : `${hours}h`;
+  return rest > 0
+    ? `${hours}${units.hour} ${rest}${units.restMinute}`
+    : `${hours}${units.hour}`;
 }
 
 export function shortAddress(address: string | null | undefined): string {

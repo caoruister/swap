@@ -1,3 +1,4 @@
+import { DEFAULT_LOCALE, t, type Locale, type MessageKey } from "@/lib/i18n";
 import type { DirectSwapOrder } from "@/types/api";
 
 export const DIRECT_ORDER_TERMINAL_STATUSES = new Set([
@@ -7,19 +8,26 @@ export const DIRECT_ORDER_TERMINAL_STATUSES = new Set([
   "refunded",
 ]);
 
-const DIRECT_ORDER_STATUS_LABELS: Record<string, string> = {
-  awaiting_deposit: "Awaiting deposit",
-  confirming: "Confirming deposit",
-  processing: "Processing exchange",
-  sending: "Sending to recipient",
-  completed: "Completed",
-  failed: "Failed",
-  expired: "Expired",
-  refunded: "Refunded",
+const DIRECT_ORDER_STATUS_KEYS: Record<string, MessageKey> = {
+  awaiting_deposit: "directStatus.awaiting_deposit",
+  confirming: "directStatus.confirming",
+  processing: "directStatus.processing",
+  sending: "directStatus.sending",
+  completed: "directStatus.completed",
+  failed: "directStatus.failed",
+  expired: "directStatus.expired",
+  refunded: "directStatus.refunded",
 };
 
-export function directOrderStatusLabel(status: string): string {
-  return DIRECT_ORDER_STATUS_LABELS[status] ?? status.replaceAll("_", " ");
+export function directOrderStatusLabel(
+  status: string,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const key = DIRECT_ORDER_STATUS_KEYS[status];
+  if (!key) {
+    return status.replaceAll("_", " ");
+  }
+  return t(locale, key);
 }
 
 export function directOrderStatusClass(status: string): string {

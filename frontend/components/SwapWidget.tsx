@@ -21,6 +21,7 @@ import { useWallet } from "@/components/WalletProvider";
 import BrandMark from "@/components/BrandMark";
 import { DEFAULT_BRAND_NAME } from "@/lib/brand";
 import { directSwapHref } from "@/lib/directSwap";
+import { localizedHref } from "@/lib/i18n";
 import { normalizeStrategy, routingStrategies, type RoutingStrategy } from "@/lib/routing";
 import { ChevronDownIcon, SwapVerticalIcon } from "@/components/icons";
 
@@ -281,16 +282,19 @@ export default function SwapWidget({
     : null;
   const directHref = useMemo(
     () =>
-      fromChainId && toChainId && fromSymbol && toSymbol
-        ? directSwapHref({
-            fromChain: fromChainId,
-            toChain: toChainId,
-            fromToken: fromSymbol,
-            toToken: toSymbol,
-            amount: amount.trim() || undefined,
-          })
-        : "/direct",
-    [fromChainId, toChainId, fromSymbol, toSymbol, amount],
+      localizedHref(
+        locale,
+        fromChainId && toChainId && fromSymbol && toSymbol
+          ? directSwapHref({
+              fromChain: fromChainId,
+              toChain: toChainId,
+              fromToken: fromSymbol,
+              toToken: toSymbol,
+              amount: amount.trim() || undefined,
+            })
+          : "/direct",
+      ),
+    [fromChainId, toChainId, fromSymbol, toSymbol, amount, locale],
   );
   const directPanel = showDirectComparison ? (
     <DirectSwapPanel

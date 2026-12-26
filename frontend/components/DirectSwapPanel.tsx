@@ -149,7 +149,9 @@ function DirectQuoteRow({
                   to: toSymbol,
                 })
               : tr("direct.rateFallback")}
-            {quote.eta_seconds ? ` · ETA ${formatEta(quote.eta_seconds)}` : ""}
+            {quote.eta_seconds
+            ? ` · ${tr("dt.quotes.eta", { eta: formatEta(quote.eta_seconds, locale) })}`
+            : ""}
           </p>
         </div>
         <div className="shrink-0 text-right">

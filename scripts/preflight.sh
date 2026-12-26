@@ -185,6 +185,11 @@ expect_body "Chinese home lang" 'lang="zh-Hans"'
 expect_body "Chinese home positioning" "热门兑换路线"
 expect_body "Chinese home hreflang" 'hrefLang="zh-Hans"'
 
+fetch "/zh/direct"
+expect_status "Chinese direct swap page" 200
+expect_body "Chinese direct swap heading" "无需钱包的直接兑换"
+expect_body "Chinese direct swap hreflang" 'hrefLang="zh-Hans"'
+
 fetch "/swap"
 expect_status "Swap routes index" 200
 expect_body "Swap routes index payload" "Crypto swap routes"
@@ -291,6 +296,7 @@ expect_body "sitemap coin pages" "/coins/btc"
 expect_body "sitemap long-tail swap routes" "/swap/sol-to-btc"
 expect_body "sitemap EVM chain bridges" "/bridge/ethereum-to-bsc"
 expect_body "sitemap benchmark" "/benchmark"
+expect_body "sitemap Chinese pages" "/zh/direct"
 if [[ -n "${EXPECTED_SITE_URL:-}" ]]; then
   expect_body "sitemap site URL" "${EXPECTED_SITE_URL%/}"
 fi

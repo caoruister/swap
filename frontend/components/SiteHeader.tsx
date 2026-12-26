@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import LocaleSwitch from "@/components/LocaleSwitch";
 import { useLocale, useT } from "@/components/LocaleProvider";
 import { useWallet } from "@/components/WalletProvider";
 import { WalletIcon } from "@/components/icons";
@@ -25,9 +26,7 @@ const MOBILE_NAV_LINKS: ReadonlyArray<{ href: string; label: MessageKey }> = [
 export default function SiteHeader() {
   const tr = useT();
   const locale = useLocale();
-  // Only the home page is translated so far, so the switcher always points at
-  // the other locale's landing page.
-  const switchHref = locale === "zh" ? "/" : "/zh";
+  const switchFallbackHref = locale === "zh" ? "/" : "/zh";
   const {
     address,
     chainId,
@@ -142,13 +141,19 @@ export default function SiteHeader() {
         >
           {tr("nav.benchmark")}
         </Link>
-        <Link
-          href={switchHref}
-          aria-label={tr("lang.switchAria")}
-          className="hidden rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:text-white sm:inline-flex"
+        <Suspense
+          fallback={
+            <Link
+              href={switchFallbackHref}
+              aria-label={tr("lang.switchAria")}
+              className="hidden rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:text-white sm:inline-flex"
+            >
+              {tr("lang.switch")}
+            </Link>
+          }
         >
-          {tr("lang.switch")}
-        </Link>
+          <LocaleSwitch className="hidden rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:text-white sm:inline-flex" />
+        </Suspense>
         <div ref={menuRef} className="relative">
         <button
           type="button"
@@ -390,13 +395,19 @@ export default function SiteHeader() {
             {tr(item.label)}
           </Link>
         ))}
-        <Link
-          href={switchHref}
-          aria-label={tr("lang.switchAria")}
-          className="shrink-0 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
+        <Suspense
+          fallback={
+            <Link
+              href={switchFallbackHref}
+              aria-label={tr("lang.switchAria")}
+              className="shrink-0 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
+            >
+              {tr("lang.switch")}
+            </Link>
+          }
         >
-          {tr("lang.switch")}
-        </Link>
+          <LocaleSwitch className="shrink-0 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:text-white" />
+        </Suspense>
       </nav>
     </header>
   );

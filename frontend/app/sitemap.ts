@@ -46,6 +46,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "daily",
       priority: 0.8,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/direct`,
+          "zh-Hans": `${siteUrl}/zh/direct`,
+        },
+      },
+    },
+    {
+      url: `${siteUrl}/zh/direct`,
+      lastModified,
+      changeFrequency: "daily",
+      priority: 0.7,
+      alternates: {
+        languages: {
+          en: `${siteUrl}/direct`,
+          "zh-Hans": `${siteUrl}/zh/direct`,
+        },
+      },
     },
     ...SWAP_PAIRS.map((pair) => ({
       url: `${siteUrl}${swapPairHref(pair.slug)}`,

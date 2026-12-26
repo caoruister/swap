@@ -22,7 +22,7 @@ export function otherLocale(locale: Locale): Locale {
 // Paths that exist under every locale. Anything not listed falls back to the
 // English path so links on a localized page keep working while translations
 // roll out page by page.
-const TRANSLATED_PATHS = new Set<string>(["/"]);
+const TRANSLATED_PATHS = new Set<string>(["/", "/direct"]);
 
 export function localizedHref(locale: Locale, path: string): string {
   if (locale === DEFAULT_LOCALE) return path;
@@ -312,6 +312,145 @@ const en = {
   "direct.cta": "Open direct transfer",
   "direct.disclaimer":
     "Direct transfer providers may hold funds temporarily and require KYC. Review the provider's terms, refund rules, and disclaimer before sending funds.",
+
+  // Direct transfer widget
+  "dt.heading": "Direct swap",
+  "dt.subheading": "Direct transfer · No wallet connection",
+  "dt.thirdPartyBadge": "Third-party deposit",
+  "dt.between": "send from any wallet or exchange",
+  "dt.recipient": "Recipient address",
+  "dt.recipientHint": "{chain} address",
+  "dt.destination": "Destination address",
+  "dt.refund": "Refund address (optional)",
+  "dt.source": "Source address",
+  "dt.refundPlaceholder": "bc1… refund address",
+  "dt.getQuotes": "Get transfer quotes",
+  "dt.getQuotes.loading": "Finding direct transfer quotes…",
+  "dt.createOrder": "Create transfer order",
+  "dt.createOrder.loading": "Creating transfer order…",
+  "dt.quoteOnlyHint":
+    "This provider is quote-only right now. Select an executable provider to create an order.",
+  "dt.orderNote":
+    "Direct transfer orders send funds to a third-party provider's temporary deposit address. They are custodial while in progress and are not atomic.",
+  "dt.order.title": "Transfer order",
+  "dt.deposit.prefix": "Send exactly ",
+  "dt.deposit.suffix": " on {network} to the deposit address:",
+  "dt.copy": "Copy",
+  "dt.copied": "Copied",
+  "dt.memo": "Memo / tag",
+  "dt.memo.required":
+    "A memo/tag is required for this deposit. Omitting it can result in lost funds.",
+  "dt.expires":
+    "Complete the transfer before {time}. Expired orders can't be resumed; create a new order for a fresh quote.",
+  "dt.custodyNote":
+    "This address is controlled by {provider} until the swap completes. Send only the asset and network shown above.",
+  "dt.field.recipient": "Recipient",
+  "dt.field.provider": "Provider",
+  "dt.field.refund": "Refund address",
+  "dt.field.eta": "Estimated time",
+  "dt.payoutTx": "Payout transaction:",
+  "dt.refundTx": "Refund transaction:",
+  "dt.refundPolicy": "Refund policy: {policy}",
+  "dt.lastError": "Last status check failed: {detail}",
+  "dt.refresh": "Refresh status",
+  "dt.refreshing": "Checking…",
+  "dt.openTracking": "Open tracking page",
+  "dt.copyTracking": "Copy tracking link",
+  "dt.copyTracking.done": "Tracking link copied",
+  "dt.newOrder": "Start a new order",
+  "dt.providerTerms": "Provider terms",
+  "dt.history.title": "Recent direct orders",
+  "dt.history.note":
+    "Saved only in this browser. Open a tracker link to refresh status on any device.",
+  "dt.history.clear": "Clear",
+  "dt.history.track": "Track",
+  "dt.quotes.title": "Direct transfer quotes",
+  "dt.quotes.count.one": "{count} provider compared",
+  "dt.quotes.count.other": "{count} providers compared",
+  "dt.quotes.none": "No quotes yet",
+  "dt.quotes.intro":
+    "Compare providers by output amount, fee limits, KYC requirements and refund policy before creating a deposit order.",
+  "dt.quotes.empty.loaded":
+    "No direct transfer quotes are available for this pair right now.",
+  "dt.quotes.empty.initial":
+    "Enter an amount and recipient address, then get transfer quotes to compare providers.",
+  "dt.quotes.aria": "Direct transfer providers",
+  "dt.quotes.selected": "Selected",
+  "dt.quotes.eta": "ETA {eta}",
+  "dt.quotes.etaNone": "ETA —",
+  "dt.quotes.min": "Min {amount} {symbol}",
+  "dt.quotes.max": "Max {amount} {symbol}",
+  "dt.quotes.custody": "Third-party custody",
+  "dt.quotes.kycRequired": "KYC required",
+  "dt.quotes.kycRating": "KYC: {rating}",
+  "dt.quotes.refundPolicy": "Refund policy: {policy}",
+  "dt.disclosures.title": "Direct transfer disclosures",
+  "dt.error.request": "Request failed",
+  "dt.ph.bitcoin": "Bitcoin address",
+  "dt.ph.litecoin": "L… or ltc1… Litecoin address",
+  "dt.ph.tron": "T… TRON address",
+  "dt.ph.solana": "Solana address",
+  "dt.ph.ton": "UQ… or EQ… TON address",
+  "dt.ph.evm": "0x… recipient address",
+
+  // Direct order status
+  "directStatus.awaiting_deposit": "Awaiting deposit",
+  "directStatus.confirming": "Confirming deposit",
+  "directStatus.processing": "Processing exchange",
+  "directStatus.sending": "Sending to recipient",
+  "directStatus.completed": "Completed",
+  "directStatus.failed": "Failed",
+  "directStatus.expired": "Expired",
+  "directStatus.refunded": "Refunded",
+
+  // Direct swap landing page
+  "dp.metaTitle": "Direct Crypto Swap Without a Wallet",
+  "dp.metaDescription":
+    "Compare direct transfer crypto swap providers, create a deposit order and track settlement without connecting a wallet. Built for hardware wallets and exchange withdrawals.",
+  "dp.ogDescription":
+    "Compare direct transfer providers and swap from a hardware wallet or exchange withdrawal without connecting a wallet.",
+  "dp.crumbHome": "Home",
+  "dp.crumbCurrent": "Direct swap",
+  "dp.badge": "No wallet connection",
+  "dp.h1": "Direct swap without a wallet",
+  "dp.intro":
+    "{brand} compares direct transfer providers that accept funds at a temporary deposit address and deliver the output to your recipient address. Useful for hardware wallets, exchange withdrawals and cross-ecosystem routes where wallet signing is not practical.",
+  "dp.nav.wallet": "Wallet swap",
+  "dp.nav.providers": "Provider ratings",
+  "dp.nav.api": "Direct transfer API",
+  "dp.step1.title": "1. Compare transfer quotes",
+  "dp.step1.body":
+    "Enter the pair, amount and recipient address. Compare direct transfer providers by output amount, limits, KYC requirements and refund policy — no wallet connection required.",
+  "dp.step2.title": "2. Create an order and send funds",
+  "dp.step2.body":
+    "Create a deposit order to get a provider deposit address, optional memo/tag, exact amount and expiry. Send funds from a hardware wallet, exchange withdrawal or any other wallet.",
+  "dp.step3.title": "3. Track settlement to the recipient",
+  "dp.step3.body":
+    "The provider detects the deposit, converts the asset and sends the output to the recipient address. Refresh the order to follow status, payout transaction hash or refund details.",
+  "dp.disclosures.title": "What to know before you send",
+  "dp.disclosures.custody":
+    "Direct transfer orders are custodial while in progress: funds are sent to a third-party provider's temporary deposit address and released to the recipient after the provider completes the swap.",
+  "dp.disclosures.terms":
+    "Refund rules, KYC requirements, supported regions and limits vary by provider. Review the provider terms before sending funds.",
+  "dp.disclosures.exact":
+    "Send only the exact asset, network and amount shown in the deposit instructions. Sending a different asset or network can result in permanent loss.",
+  "dp.disclosures.nonAtomic":
+    "Direct transfer orders are not atomic: the deposit, conversion and payout are separate steps handled by the provider.",
+  "dp.faq.title": "Direct swap FAQ",
+  "dp.faq.q1": "What is a direct transfer swap?",
+  "dp.faq.a1":
+    "A direct transfer swap does not ask you to connect a wallet or sign a transaction. Instead, you create an order and send funds to a temporary third-party provider deposit address; the provider converts the asset and sends the output to your recipient address.",
+  "dp.faq.q2": "When should I use direct transfer instead of a wallet swap?",
+  "dp.faq.a2":
+    "Direct transfer is useful when you cannot or do not want to connect a wallet, for example when sending from a hardware wallet, an exchange withdrawal or a separate device. Wallet swaps remain available for same-chain DEX and cross-chain bridge routes that require wallet signatures.",
+  "dp.faq.q3": "Are direct transfer orders non-custodial?",
+  "dp.faq.a3":
+    "No. Direct transfer orders are custodial while the provider processes them: the deposit address belongs to the provider and the funds are held there until the swap completes. SwapMesh does not take custody of funds itself, but the third-party provider does.",
+  "dp.faq.q4": "Why do some direct transfer providers require KYC?",
+  "dp.faq.a4":
+    "Instant exchange providers may require identity verification for certain amounts, regions or assets. Each quote shows KYC requirements and a rating when the provider supplies them, along with refund terms so you can compare before creating an order.",
+  "dp.footer":
+    "Direct transfer orders are processed by third-party providers. Always verify the deposit address, asset, network, memo, amount and refund policy before sending funds.",
 
   // Shared labels
   "ptype.crosschain": "Cross-chain",
@@ -618,6 +757,136 @@ const zh: Record<MessageKey, string> = {
   "direct.cta": "打开直接转账",
   "direct.disclaimer":
     "直转服务商可能临时托管资金并要求 KYC。发送前请查看服务商条款、退款规则与免责声明。",
+
+  "dt.heading": "直接兑换",
+  "dt.subheading": "直接转账 · 无需连接钱包",
+  "dt.thirdPartyBadge": "第三方收款地址",
+  "dt.between": "可从任意钱包或交易所转账",
+  "dt.recipient": "收款地址",
+  "dt.recipientHint": "{chain} 地址",
+  "dt.destination": "目标地址",
+  "dt.refund": "退款地址（可选）",
+  "dt.source": "来源地址",
+  "dt.refundPlaceholder": "bc1… 退款地址",
+  "dt.getQuotes": "获取转账报价",
+  "dt.getQuotes.loading": "正在查找直接转账报价…",
+  "dt.createOrder": "创建转账订单",
+  "dt.createOrder.loading": "正在创建转账订单…",
+  "dt.quoteOnlyHint": "该服务商当前仅提供报价，请选择可执行的服务商来创建订单。",
+  "dt.orderNote":
+    "直接转账订单会把资金发送到第三方服务商的临时收款地址。订单进行中由第三方托管，且不是原子执行。",
+  "dt.order.title": "转账订单",
+  "dt.deposit.prefix": "请准确发送 ",
+  "dt.deposit.suffix": "（{network}）到以下收款地址：",
+  "dt.copy": "复制",
+  "dt.copied": "已复制",
+  "dt.memo": "备注 / 标签",
+  "dt.memo.required": "该笔转账必须填写备注/标签，遗漏可能导致资金丢失。",
+  "dt.expires": "请在 {time} 前完成转账。过期订单无法恢复，请重新创建订单获取新报价。",
+  "dt.custodyNote":
+    "该地址在兑换完成前由 {provider} 控制。请只发送上方显示的币种与网络。",
+  "dt.field.recipient": "收款地址",
+  "dt.field.provider": "服务商",
+  "dt.field.refund": "退款地址",
+  "dt.field.eta": "预计时间",
+  "dt.payoutTx": "付款交易：",
+  "dt.refundTx": "退款交易：",
+  "dt.refundPolicy": "退款政策：{policy}",
+  "dt.lastError": "最近一次状态查询失败：{detail}",
+  "dt.refresh": "刷新状态",
+  "dt.refreshing": "查询中…",
+  "dt.openTracking": "打开跟踪页面",
+  "dt.copyTracking": "复制跟踪链接",
+  "dt.copyTracking.done": "跟踪链接已复制",
+  "dt.newOrder": "开始新订单",
+  "dt.providerTerms": "服务商条款",
+  "dt.history.title": "最近的直转订单",
+  "dt.history.note": "仅保存在当前浏览器。可在任意设备打开跟踪链接刷新状态。",
+  "dt.history.clear": "清除",
+  "dt.history.track": "跟踪",
+  "dt.quotes.title": "直接转账报价",
+  "dt.quotes.count.one": "{count} 家服务商已对比",
+  "dt.quotes.count.other": "{count} 家服务商已对比",
+  "dt.quotes.none": "暂无报价",
+  "dt.quotes.intro":
+    "创建订单前可按到手金额、限额、KYC 要求与退款政策对比服务商。",
+  "dt.quotes.empty.loaded": "当前该币对没有可用的直接转账报价。",
+  "dt.quotes.empty.initial": "输入金额与收款地址后获取转账报价，以对比服务商。",
+  "dt.quotes.aria": "直接转账服务商",
+  "dt.quotes.selected": "已选",
+  "dt.quotes.eta": "预计 {eta}",
+  "dt.quotes.etaNone": "预计 —",
+  "dt.quotes.min": "最小 {amount} {symbol}",
+  "dt.quotes.max": "最大 {amount} {symbol}",
+  "dt.quotes.custody": "第三方托管",
+  "dt.quotes.kycRequired": "需要 KYC",
+  "dt.quotes.kycRating": "KYC：{rating}",
+  "dt.quotes.refundPolicy": "退款政策：{policy}",
+  "dt.disclosures.title": "直接转账披露说明",
+  "dt.error.request": "请求失败",
+  "dt.ph.bitcoin": "比特币地址",
+  "dt.ph.litecoin": "L… 或 ltc1… 莱特币地址",
+  "dt.ph.tron": "T… TRON 地址",
+  "dt.ph.solana": "Solana 地址",
+  "dt.ph.ton": "UQ… 或 EQ… TON 地址",
+  "dt.ph.evm": "0x… 收款地址",
+
+  "directStatus.awaiting_deposit": "等待付款",
+  "directStatus.confirming": "确认入账中",
+  "directStatus.processing": "兑换处理中",
+  "directStatus.sending": "发送至收款地址",
+  "directStatus.completed": "已完成",
+  "directStatus.failed": "失败",
+  "directStatus.expired": "已过期",
+  "directStatus.refunded": "已退款",
+
+  "dp.metaTitle": "无需连接钱包的直接兑换",
+  "dp.metaDescription":
+    "对比直接转账兑换服务商，无需连接钱包即可创建收款订单并跟踪到账。适合硬件钱包与交易所提现场景。",
+  "dp.ogDescription":
+    "对比直接转账服务商，从硬件钱包或交易所提现直接完成兑换，无需连接钱包。",
+  "dp.crumbHome": "首页",
+  "dp.crumbCurrent": "直接兑换",
+  "dp.badge": "无需连接钱包",
+  "dp.h1": "无需钱包的直接兑换",
+  "dp.intro":
+    "{brand} 对比那些接受转账到临时收款地址、再把结果发送到你的收款地址的直转服务商。适合硬件钱包、交易所提现，以及不方便使用钱包签名的跨生态路线。",
+  "dp.nav.wallet": "钱包兑换",
+  "dp.nav.providers": "服务商评级",
+  "dp.nav.api": "直转 API",
+  "dp.step1.title": "1. 对比转账报价",
+  "dp.step1.body":
+    "输入币对、金额与收款地址，按到手金额、限额、KYC 要求与退款政策对比直转服务商 —— 全程无需连接钱包。",
+  "dp.step2.title": "2. 创建订单并转账",
+  "dp.step2.body":
+    "创建订单后获得服务商收款地址、可选备注/标签、准确金额与订单有效期。使用硬件钱包、交易所提现或任意钱包转账即可。",
+  "dp.step3.title": "3. 跟踪到账",
+  "dp.step3.body":
+    "服务商确认入账后完成兑换并发送到收款地址。刷新订单即可查看状态、付款交易哈希或退款信息。",
+  "dp.disclosures.title": "转账前需要了解",
+  "dp.disclosures.custody":
+    "直接转账订单在进行中由第三方托管：资金会发送到第三方服务商的临时收款地址，服务商完成兑换后再释放给收款人。",
+  "dp.disclosures.terms":
+    "退款规则、KYC 要求、支持地区与限额因服务商而异。转账前请先阅读服务商条款。",
+  "dp.disclosures.exact":
+    "请只发送收款说明中显示的币种、网络与金额。发送其他币种或网络可能导致资金永久损失。",
+  "dp.disclosures.nonAtomic":
+    "直接转账订单不是原子执行：入账、兑换与付款由服务商分步处理。",
+  "dp.faq.title": "直接兑换常见问题",
+  "dp.faq.q1": "什么是直接转账兑换？",
+  "dp.faq.a1":
+    "直接转账兑换不需要连接钱包或签署交易。你只需创建订单并把资金发送到第三方服务商的临时收款地址，服务商完成兑换后把结果发送到你的收款地址。",
+  "dp.faq.q2": "什么情况下应该用直接转账而不是钱包兑换？",
+  "dp.faq.a2":
+    "当无法或不想连接钱包时，直接转账很合适，例如从硬件钱包、交易所提现或另一台设备转账。需要钱包签名的同链 DEX 与跨链桥路线仍可使用钱包兑换。",
+  "dp.faq.q3": "直接转账订单是非托管的吗？",
+  "dp.faq.a3":
+    "不是。直接转账订单在服务商处理期间由第三方托管：收款地址属于服务商，资金会留在那里直到兑换完成。SwapMesh 本身不托管资金，但第三方服务商会。",
+  "dp.faq.q4": "为什么有些直转服务商要求 KYC？",
+  "dp.faq.a4":
+    "即时兑换服务商可能对特定金额、地区或币种要求身份验证。每条报价都会展示 KYC 要求与服务商提供的评级，并附退款条款，方便你在创建订单前对比。",
+  "dp.footer":
+    "直接转账订单由第三方服务商处理。转账前请务必核对收款地址、币种、网络、备注、金额与退款政策。",
 
   "ptype.crosschain": "跨链",
   "ptype.dex": "DEX",

@@ -24,6 +24,8 @@ import {
 import { useChains } from "@/hooks/useChains";
 import { useTokens } from "@/hooks/useTokens";
 import { formatAmount, formatEta, formatUsd, providerLabel } from "@/lib/format";
+import { t, type Locale } from "@/lib/i18n";
+import { useLocale, useT } from "@/components/LocaleProvider";
 import DepositAddressQr from "@/components/DepositAddressQr";
 import SwapPanel from "@/components/SwapPanel";
 import type {
@@ -71,29 +73,32 @@ function pickToken(tokens: Token[], preferred: string[], exclude?: string): stri
   return fallback?.symbol ?? "";
 }
 
-function errorMessage(error: unknown): string {
+function errorMessage(error: unknown, locale: Locale): string {
   if (error instanceof ApiError) return error.message;
-  return error instanceof Error ? error.message : "Request failed";
+  if (error instanceof Error) return error.message;
+  return t(locale, "dt.error.request");
 }
 
-function recipientPlaceholder(chain?: Chain): string {
+function recipientPlaceholder(chain: Chain | undefined, locale: Locale): string {
   switch (chain?.family) {
     case "bitcoin":
-      return "Bitcoin address";
+      return t(locale, "dt.ph.bitcoin");
     case "litecoin":
-      return "L… or ltc1… Litecoin address";
+      return t(locale, "dt.ph.litecoin");
     case "tron":
-      return "T… TRON address";
+      return t(locale, "dt.ph.tron");
     case "solana":
-      return "Solana address";
+      return t(locale, "dt.ph.solana");
     case "ton":
-      return "UQ… or EQ… TON address";
+      return t(locale, "dt.ph.ton");
     default:
-      return "0x… recipient address";
+      return t(locale, "dt.ph.evm");
   }
 }
 
 export default function DirectSwapWidget() {
+  const tr = useT();
+  const locale = useLocale();
   const { chains, loading: chainsLoading, error: chainsError } = useChains();
   const [selectedFromChainId, setSelectedFromChainId] = useState("");
   const [selectedToChainId, setSelectedToChainId] = useState("");
@@ -343,7 +348,7 @@ export default function DirectSwapWidget() {
         response.best_provider ?? executable?.provider ?? response.quotes[0]?.provider ?? "",
       );
     } catch (error) {
-      setQuotesError(errorMessage(error));
+      setQuotesError(errorMessage(error, locale));
     } finally {
       setLoadingQuotes(false);
     }
@@ -391,7 +396,7 @@ export default function DirectSwapWidget() {
         // Storage may be unavailable; the order is still tracked in memory.
       }
     } catch (error) {
-      setOrderError(errorMessage(error));
+      setOrderError(errorMessage(error, locale));
     } finally {
       setCreatingOrder(false);
     }
@@ -406,7 +411,7 @@ export default function DirectSwapWidget() {
       setOrderResponse(response);
       setOrderHistory(saveDirectOrderHistoryEntry(directOrderHistoryEntry(response.order)));
     } catch (error) {
-      setOrderError(errorMessage(error));
+      setOrderError(errorMessage(error, locale));
     } finally {
       setRefreshingOrder(false);
     }
@@ -454,13 +459,13 @@ export default function DirectSwapWidget() {
         <div className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-white">Direct swap</h2>
+              <h2 className="text-sm font-semibold text-white">{tr("dt.heading")}</h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Direct transfer · No wallet connection
+                {tr("dt.subheading")}
               </p>
             </div>
             <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-1 text-[11px] font-medium text-amber-200">
-              Third-party deposit
+              {tr("dt.thirdPartyBadge")}
             </span>
           </div>
 
@@ -474,7 +479,7 @@ export default function DirectSwapWidget() {
           ) : null}
 
           <SwapPanel
-            label="You send"
+            label={tr("widget.send")}
             amount={amount}
             onAmountChange={setAmount}
             chains={chains}
@@ -489,12 +494,12 @@ export default function DirectSwapWidget() {
 
           <div className="my-2 flex items-center justify-center">
             <span className="text-[11px] uppercase tracking-[0.18em] text-slate-600">
-              send from any wallet or exchange
+              {tr("dt.between")}
             </span>
           </div>
 
           <SwapPanel
-            label="You receive"
+            label={tr("widget.receive")}
             amount={receiveAmount}
             readOnly
             loadingValue={loadingQuotes}
@@ -514,15 +519,19 @@ export default function DirectSwapWidget() {
               htmlFor="direct-recipient"
               className="flex items-center justify-between gap-2 text-[11px] text-slate-500"
             >
-              <span>Recipient address</span>
-              <span>{toChain ? `${toChain.name} address` : "Destination address"}</span>
+              <span>{tr("dt.recipient")}</span>
+              <span>
+                {toChain
+                  ? tr("dt.recipientHint", { chain: toChain.name })
+                  : tr("dt.destination")}
+              </span>
             </label>
             <input
               id="direct-recipient"
               type="text"
               value={recipient}
               onChange={(event) => setRecipient(event.target.value)}
-              placeholder={recipientPlaceholder(toChain)}
+              placeholder={recipientPlaceholder(toChain, locale)}
               spellCheck={false}
               autoComplete="off"
               className="mt-1.5 w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-[var(--brand-accent-border)] focus:outline-none"
@@ -534,8 +543,12 @@ export default function DirectSwapWidget() {
               htmlFor="direct-refund"
               className="flex items-center justify-between gap-2 text-[11px] text-slate-500"
             >
-              <span>Refund address (optional)</span>
-              <span>{fromChain ? `${fromChain.name} address` : "Source address"}</span>
+              <span>{tr("dt.refund")}</span>
+              <span>
+                {fromChain
+                  ? tr("dt.recipientHint", { chain: fromChain.name })
+                  : tr("dt.source")}
+              </span>
             </label>
             <input
               id="direct-refund"
@@ -544,8 +557,8 @@ export default function DirectSwapWidget() {
               onChange={(event) => setRefundTo(event.target.value)}
               placeholder={
                 fromChain?.family === "bitcoin"
-                  ? "bc1… refund address"
-                  : recipientPlaceholder(fromChain)
+                  ? tr("dt.refundPlaceholder")
+                  : recipientPlaceholder(fromChain, locale)
               }
               spellCheck={false}
               autoComplete="off"
@@ -559,7 +572,7 @@ export default function DirectSwapWidget() {
             disabled={!quoteRequest || loadingQuotes}
             className="brand-gradient brand-shadow mt-4 flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold text-[var(--brand-accent-contrast)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none"
           >
-            {loadingQuotes ? "Finding direct transfer quotes…" : "Get transfer quotes"}
+            {loadingQuotes ? tr("dt.getQuotes.loading") : tr("dt.getQuotes")}
           </button>
 
           <button
@@ -568,11 +581,11 @@ export default function DirectSwapWidget() {
             disabled={!selectedQuote || !selectedQuote.executable || creatingOrder || loadingQuotes}
             className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl border border-white/12 bg-white/[0.04] px-4 py-3 text-sm font-semibold text-slate-200 transition hover:border-[var(--brand-accent-border)] hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {creatingOrder ? "Creating transfer order…" : "Create transfer order"}
+            {creatingOrder ? tr("dt.createOrder.loading") : tr("dt.createOrder")}
           </button>
           {selectedQuote && !selectedQuote.executable ? (
             <p className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2 text-xs text-amber-200/85">
-              This provider is quote-only right now. Select an executable provider to create an order.
+              {tr("dt.quoteOnlyHint")}
             </p>
           ) : null}
 
@@ -594,8 +607,7 @@ export default function DirectSwapWidget() {
           ) : null}
 
           <p className="mt-4 text-center text-[11px] leading-relaxed text-slate-600">
-            Direct transfer orders send funds to a third-party provider&apos;s temporary deposit
-            address. They are custodial while in progress and are not atomic.
+            {tr("dt.orderNote")}
           </p>
         </div>
       </section>
@@ -605,7 +617,7 @@ export default function DirectSwapWidget() {
           <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-white">Transfer order</h3>
+                <h3 className="text-sm font-semibold text-white">{tr("dt.order.title")}</h3>
                 <p className="mt-0.5 break-all font-mono text-[11px] text-slate-500">
                   {order.id}
                 </p>
@@ -613,18 +625,18 @@ export default function DirectSwapWidget() {
               <span
                 className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${directOrderStatusClass(order.status)}`}
               >
-                {directOrderStatusLabel(order.status)}
+                {directOrderStatusLabel(order.status, locale)}
               </span>
             </div>
 
             {order.status === "awaiting_deposit" ? (
               <div className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] p-3">
                 <p className="text-[11px] text-amber-100/90">
-                  Send exactly{" "}
+                  {tr("dt.deposit.prefix")}
                   <strong className="text-white">
                     {formatAmount(order.deposit.amount, 8)} {order.deposit.asset}
-                  </strong>{" "}
-                  on {order.deposit.network} to the deposit address:
+                  </strong>
+                  {tr("dt.deposit.suffix", { network: order.deposit.network ?? "" })}
                 </p>
                 <div className="mt-2 flex items-center gap-2">
                   <code className="min-w-0 flex-1 break-all rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[11px] text-slate-100">
@@ -635,12 +647,12 @@ export default function DirectSwapWidget() {
                     onClick={() => void copyValue("address", order.deposit.address)}
                     className="shrink-0 rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition hover:bg-white/[0.06]"
                   >
-                    {copiedField === "address" ? "Copied" : "Copy"}
+                    {copiedField === "address" ? tr("dt.copied") : tr("dt.copy")}
                   </button>
                 </div>
                 {order.deposit.memo ? (
                   <div className="mt-2 flex items-center gap-2">
-                    <span className="shrink-0 text-[11px] text-amber-100/80">Memo / tag</span>
+                    <span className="shrink-0 text-[11px] text-amber-100/80">{tr("dt.memo")}</span>
                     <code className="min-w-0 flex-1 break-all rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 font-mono text-[11px] text-slate-100">
                       {order.deposit.memo}
                     </code>
@@ -649,7 +661,7 @@ export default function DirectSwapWidget() {
                       onClick={() => void copyValue("memo", order.deposit.memo ?? "")}
                       className="shrink-0 rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition hover:bg-white/[0.06]"
                     >
-                      {copiedField === "memo" ? "Copied" : "Copy"}
+                      {copiedField === "memo" ? tr("dt.copied") : tr("dt.copy")}
                     </button>
                   </div>
                 ) : null}
@@ -660,67 +672,67 @@ export default function DirectSwapWidget() {
                 />
                 {order.deposit.memo_required ? (
                   <p className="mt-2 text-[11px] text-amber-200/80">
-                    A memo/tag is required for this deposit. Omitting it can result in lost funds.
+                    {tr("dt.memo.required")}
                   </p>
                 ) : null}
                 {order.expires_at ? (
                   <p className="mt-2 text-[11px] text-slate-500">
-                    Complete the transfer before {new Date(order.expires_at).toLocaleString()}. Expired
-                orders can&apos;t be resumed; create a new order for a fresh quote.
+                    {tr("dt.expires", {
+                      time: new Date(order.expires_at).toLocaleString(locale),
+                    })}
                   </p>
                 ) : null}
                 <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                  This address is controlled by {providerLabel(order.provider)} until the swap
-                  completes. Send only the asset and network shown above.
+                  {tr("dt.custodyNote", { provider: providerLabel(order.provider) })}
                 </p>
               </div>
             ) : null}
 
             <dl className="mt-3 grid grid-cols-1 gap-2 text-[11px] sm:grid-cols-2">
               <div>
-                <dt className="text-slate-500">You send</dt>
+                <dt className="text-slate-500">{tr("widget.send")}</dt>
                 <dd className="text-slate-200">
                   {formatAmount(order.amount_in, 8)} {order.from_token.symbol}
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500">You receive</dt>
+                <dt className="text-slate-500">{tr("widget.receive")}</dt>
                 <dd className="text-slate-200">
                   {formatAmount(order.amount_out, 6)} {order.to_token.symbol}
                   {order.amount_out_usd ? ` (${formatUsd(order.amount_out_usd)})` : ""}
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500">Recipient</dt>
+                <dt className="text-slate-500">{tr("dt.field.recipient")}</dt>
                 <dd className="break-all font-mono text-slate-300">{order.recipient}</dd>
               </div>
               <div>
-                <dt className="text-slate-500">Provider</dt>
+                <dt className="text-slate-500">{tr("dt.field.provider")}</dt>
                 <dd className="text-slate-300">{providerLabel(order.provider)}</dd>
               </div>
               {order.refund_to ? (
                 <div>
-                  <dt className="text-slate-500">Refund address</dt>
+                  <dt className="text-slate-500">{tr("dt.field.refund")}</dt>
                   <dd className="break-all font-mono text-slate-300">{order.refund_to}</dd>
                 </div>
               ) : null}
               {order.eta_seconds ? (
                 <div>
-                  <dt className="text-slate-500">Estimated time</dt>
-                  <dd className="text-slate-300">{formatEta(order.eta_seconds)}</dd>
+                  <dt className="text-slate-500">{tr("dt.field.eta")}</dt>
+                  <dd className="text-slate-300">{formatEta(order.eta_seconds, locale)}</dd>
                 </div>
               ) : null}
             </dl>
 
             {order.payout_tx_hash ? (
               <p className="mt-2 break-all text-[11px] text-slate-400">
-                Payout transaction:{" "}
+                {tr("dt.payoutTx")}{" "}
                 <span className="font-mono text-slate-200">{order.payout_tx_hash}</span>
               </p>
             ) : null}
             {order.refund_tx_hash ? (
               <p className="mt-2 break-all text-[11px] text-slate-400">
-                Refund transaction:{" "}
+                {tr("dt.refundTx")}{" "}
                 <span className="font-mono text-slate-200">{order.refund_tx_hash}</span>
               </p>
             ) : null}
@@ -734,12 +746,12 @@ export default function DirectSwapWidget() {
             ) : null}
             {order.refund_policy ? (
               <p className="mt-2 text-[11px] text-slate-500">
-                Refund policy: {order.refund_policy}
+                {tr("dt.refundPolicy", { policy: order.refund_policy })}
               </p>
             ) : null}
             {order.last_error ? (
               <p className="mt-2 text-[11px] text-amber-200/80">
-                Last status check failed: {order.last_error}
+                {tr("dt.lastError", { detail: order.last_error })}
               </p>
             ) : null}
 
@@ -750,7 +762,7 @@ export default function DirectSwapWidget() {
                 disabled={refreshingOrder}
                 className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {refreshingOrder ? "Checking…" : "Refresh status"}
+                {refreshingOrder ? tr("dt.refreshing") : tr("dt.refresh")}
               </button>
               <Link
                 href={directOrderTrackingPath(order.id)}
@@ -758,21 +770,21 @@ export default function DirectSwapWidget() {
                 rel="noreferrer"
                 className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
               >
-                Open tracking page
+                {tr("dt.openTracking")}
               </Link>
               <button
                 type="button"
                 onClick={() => void copyValue("tracking-link", directOrderTrackingUrl(order.id))}
                 className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
               >
-                {copiedField === "tracking-link" ? "Tracking link copied" : "Copy tracking link"}
+                {copiedField === "tracking-link" ? tr("dt.copyTracking.done") : tr("dt.copyTracking")}
               </button>
               <button
                 type="button"
                 onClick={handleResetOrder}
                 className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
               >
-                Start a new order
+                {tr("dt.newOrder")}
               </button>
               {order.terms_url ? (
                 <a
@@ -781,7 +793,7 @@ export default function DirectSwapWidget() {
                   rel="noreferrer"
                   className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
                 >
-                  Provider terms
+                  {tr("dt.providerTerms")}
                 </a>
               ) : null}
             </div>
@@ -800,9 +812,9 @@ export default function DirectSwapWidget() {
           <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-white">Recent direct orders</h3>
+                <h3 className="text-sm font-semibold text-white">{tr("dt.history.title")}</h3>
                 <p className="mt-0.5 text-[11px] text-slate-500">
-                  Saved only in this browser. Open a tracker link to refresh status on any device.
+                  {tr("dt.history.note")}
                 </p>
               </div>
               <button
@@ -810,7 +822,7 @@ export default function DirectSwapWidget() {
                 onClick={handleClearHistory}
                 className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-slate-400 transition hover:border-white/20 hover:text-white"
               >
-                Clear
+                {tr("dt.history.clear")}
               </button>
             </div>
             <ul className="mt-3 space-y-2">
@@ -833,9 +845,9 @@ export default function DirectSwapWidget() {
                       <span
                         className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${directOrderStatusClass(entry.status)}`}
                       >
-                        {directOrderStatusLabel(entry.status)}
+                        {directOrderStatusLabel(entry.status, locale)}
                       </span>
-                      <span className="text-[11px] text-slate-400">Track</span>
+                      <span className="text-[11px] text-slate-400">{tr("dt.history.track")}</span>
                     </span>
                   </Link>
                 </li>
@@ -846,16 +858,20 @@ export default function DirectSwapWidget() {
 
         <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-white">Direct transfer quotes</h3>
+            <h3 className="text-sm font-semibold text-white">{tr("dt.quotes.title")}</h3>
             <span className="text-[11px] text-slate-500">
               {quotesResponse
-                ? `${quotes.length} ${quotes.length === 1 ? "provider" : "providers"} compared`
-                : "No quotes yet"}
+                ? tr(
+                    quotes.length === 1
+                      ? "dt.quotes.count.one"
+                      : "dt.quotes.count.other",
+                    { count: quotes.length },
+                  )
+                : tr("dt.quotes.none")}
             </span>
           </div>
           <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-            Compare providers by output amount, fee limits, KYC requirements and refund
-            policy before creating a deposit order.
+            {tr("dt.quotes.intro")}
           </p>
 
           {quotesResponse?.warnings && quotesResponse.warnings.length > 0 ? (
@@ -869,11 +885,11 @@ export default function DirectSwapWidget() {
           {quotes.length === 0 ? (
             <p className="mt-3 text-xs text-slate-500">
               {quotesResponse
-                ? "No direct transfer quotes are available for this pair right now."
-                : "Enter an amount and recipient address, then get transfer quotes to compare providers."}
+                ? tr("dt.quotes.empty.loaded")
+                : tr("dt.quotes.empty.initial")}
             </p>
           ) : (
-            <div role="radiogroup" aria-label="Direct transfer providers" className="mt-3 space-y-2">
+            <div role="radiogroup" aria-label={tr("dt.quotes.aria")} className="mt-3 space-y-2">
               {quotes.map((quote) => {
                 const isSelected = selectedQuote?.provider === quote.provider;
                 const isBest = quotesResponse?.best_provider === quote.provider;
@@ -895,22 +911,22 @@ export default function DirectSwapWidget() {
                         {providerLabel(quote.provider)}
                         {isBest ? (
                           <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                            Best output
+                            {tr("direct.bestOutput")}
                           </span>
                         ) : null}
                         {quote.fixed ? (
                           <span className="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
-                            Fixed rate
+                            {tr("direct.fixedRate")}
                           </span>
                         ) : null}
                         {!quote.executable ? (
                           <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
-                            Quote only
+                            {tr("direct.quoteOnly")}
                           </span>
                         ) : null}
                         {isSelected ? (
                           <span className="rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-slate-300">
-                            Selected
+                            {tr("dt.quotes.selected")}
                           </span>
                         ) : null}
                       </span>
@@ -923,36 +939,44 @@ export default function DirectSwapWidget() {
                       {quote.rate
                         ? `1 ${quote.from_token.symbol} ≈ ${formatAmount(quote.rate, 8)} ${quote.to_token.symbol} · `
                         : ""}
-                      {quote.eta_seconds ? `ETA ${formatEta(quote.eta_seconds)}` : "ETA —"}
+                      {quote.eta_seconds
+                        ? tr("dt.quotes.eta", { eta: formatEta(quote.eta_seconds, locale) })
+                        : tr("dt.quotes.etaNone")}
                     </p>
                     {quote.min_amount || quote.max_amount ? (
                       <p className="mt-1 text-[11px] text-slate-500">
                         {quote.min_amount
-                          ? `Min ${formatAmount(quote.min_amount, 8)} ${quote.from_token.symbol}`
+                          ? tr("dt.quotes.min", {
+                            amount: formatAmount(quote.min_amount, 8),
+                            symbol: quote.from_token.symbol,
+                          })
                           : ""}
                         {quote.min_amount && quote.max_amount ? " · " : ""}
                         {quote.max_amount
-                          ? `Max ${formatAmount(quote.max_amount, 8)} ${quote.from_token.symbol}`
+                          ? tr("dt.quotes.max", {
+                              amount: formatAmount(quote.max_amount, 8),
+                              symbol: quote.from_token.symbol,
+                            })
                           : ""}
                       </p>
                     ) : null}
                     <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] text-slate-400">
                       <span className="rounded-full border border-amber-400/20 bg-amber-400/[0.07] px-2 py-0.5 text-amber-200/90">
-                        Third-party custody
+                        {tr("dt.quotes.custody")}
                       </span>
                       {quote.kyc_required ? (
                         <span className="rounded-full border border-rose-400/25 bg-rose-400/[0.08] px-2 py-0.5 text-rose-200">
-                          KYC required
+                          {tr("dt.quotes.kycRequired")}
                         </span>
                       ) : quote.kyc_rating ? (
                         <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5">
-                          KYC: {quote.kyc_rating}
+                          {tr("dt.quotes.kycRating", { rating: quote.kyc_rating })}
                         </span>
                       ) : null}
                     </div>
                     {quote.refund_policy ? (
                       <p className="mt-1.5 text-[11px] text-slate-500">
-                        Refund policy: {quote.refund_policy}
+                        {tr("dt.quotes.refundPolicy", { policy: quote.refund_policy })}
                       </p>
                     ) : null}
                     {quote.warnings && quote.warnings.length > 0 ? (
@@ -970,7 +994,7 @@ export default function DirectSwapWidget() {
         {disclosures.length > 0 ? (
           <div className="rounded-2xl border border-amber-400/15 bg-amber-400/[0.04] p-4 sm:p-5">
             <h3 className="text-sm font-semibold text-amber-100/90">
-              Direct transfer disclosures
+              {tr("dt.disclosures.title")}
             </h3>
             <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-amber-200/75">
               {disclosures.map((disclosure) => (

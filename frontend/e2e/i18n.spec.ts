@@ -71,6 +71,47 @@ test("English pages keep the English locale and point to the Chinese home", asyn
   expect(alternates).toEqual(expect.arrayContaining(["en", "zh-Hans"]));
 });
 
+test("Chinese direct swap page renders in Chinese and maps the locale switch", async ({
+  page,
+  request,
+}) => {
+  const response = await page.goto("/zh/direct");
+  expect(response?.status()).toBe(200);
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hans");
+  await expect(page).toHaveTitle(/^无需连接钱包的直接兑换 \| /);
+  await expect(page.getByRole("heading", { name: "无需钱包的直接兑换" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "直接兑换常见问题" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "直接兑换", exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Switch to English" }).first(),
+  ).toHaveAttribute("href", "/direct");
+
+  const alternates = await page.locator('link[rel="alternate"][hreflang]').evaluateAll((links) =>
+    links.map((link) => ({
+      hreflang: link.getAttribute("hreflang"),
+      href: link.getAttribute("href"),
+    })),
+  );
+  expect(alternates.find((item) => item.hreflang === "zh-Hans")?.href ?? "").toMatch(
+    /\/zh\/direct$/,
+  );
+  expect(alternates.find((item) => item.hreflang === "en")?.href ?? "").toMatch(/\/direct$/);
+
+  const sitemap = await request.get("/sitemap.xml");
+  expect(await sitemap.text()).toContain("/zh/direct");
+});
+
+test("English direct swap page links to the Chinese direct swap page", async ({ page }) => {
+  await page.goto("/direct");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(
+    page.getByRole("link", { name: "Switch to Chinese" }).first(),
+  ).toHaveAttribute("href", "/zh/direct");
+  await expect(page.getByRole("heading", { name: "Direct swap FAQ" })).toBeVisible();
+});
+
 test.describe("Chinese home on phone viewport", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
