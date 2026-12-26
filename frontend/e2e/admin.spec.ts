@@ -69,6 +69,14 @@ test("admin console authenticates, manages keys and shows usage", async ({ page,
   await expect(lifiScoreCard).toContainText("Cross-chain");
   await expect(lifiScoreCard).toContainText("Unrated");
 
+  const revenueSection = page.locator("section").filter({ hasText: "Platform fee revenue" });
+  await expect(revenueSection).toBeVisible();
+  await expect(revenueSection).toContainText("Settled fees $");
+  await expect(revenueSection).toContainText("API keys");
+  await expect(revenueSection).toContainText("Window 30d");
+  await revenueSection.getByRole("button", { name: "7d", exact: true }).click();
+  await expect(revenueSection).toContainText("Window 7d");
+
   const envUsageRow = page.locator("table tbody tr").filter({ hasText: E2E_ENV_LABEL });
   await expect(envUsageRow).toBeVisible();
   const envCells = await envUsageRow.locator("td").allTextContents();

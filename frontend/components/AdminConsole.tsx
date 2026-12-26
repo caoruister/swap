@@ -11,6 +11,7 @@ import {
   getAdminUsage,
   getFunnel,
   getProviderHealth,
+  getRevenue,
   getProviderScores,
 } from "@/lib/api";
 import type {
@@ -20,6 +21,7 @@ import type {
   CreateAPIKeyResponse,
   FunnelResponse,
   ProviderHealthResponse,
+  RevenueResponse,
   ProviderScoreItem,
   ProviderScoreResponse,
 } from "@/types/api";
@@ -141,6 +143,10 @@ export default function AdminConsole() {
   const [funnelWindow, setFunnelWindow] = useState("24h");
   const [funnelLoading, setFunnelLoading] = useState(false);
   const [funnelError, setFunnelError] = useState<string | null>(null);
+  const [revenue, setRevenue] = useState<RevenueResponse | null>(null);
+  const [revenueWindow, setRevenueWindow] = useState("30d");
+  const [revenueLoading, setRevenueLoading] = useState(false);
+  const [revenueError, setRevenueError] = useState<string | null>(null);
   const [directOrders, setDirectOrders] = useState<AdminDirectOrdersResponse | null>(null);
   const [directOrdersWindow, setDirectOrdersWindow] = useState("7d");
   const [directOrdersStatus, setDirectOrdersStatus] = useState("expired");
@@ -229,6 +235,18 @@ export default function AdminConsole() {
     }
   };
 
+  const refreshRevenue = async (activeToken: string, window: string) => {
+    setRevenueLoading(true);
+    setRevenueError(null);
+    try {
+      setRevenue(await getRevenue(activeToken, window));
+    } catch (error) {
+      setRevenueError(adminErrorMessage(error));
+    } finally {
+      setRevenueLoading(false);
+    }
+  };
+
   const refreshDirectOrders = async (
     activeToken: string,
     window: string,
@@ -270,6 +288,7 @@ export default function AdminConsole() {
         refreshUsage(candidate, ""),
         refreshProviders(),
         refreshFunnel(candidate, funnelWindow),
+        refreshRevenue(candidate, revenueWindow),
         refreshDirectOrders(candidate, directOrdersWindow, directOrdersStatus),
       ]);
     } catch (error) {
@@ -295,6 +314,8 @@ export default function AdminConsole() {
     setBenchmarkNotice(null);
     setFunnel(null);
     setFunnelError(null);
+    setRevenue(null);
+    setRevenueError(null);
     setDirectOrders(null);
     setDirectOrdersError(null);
     setCreatedKey(null);
@@ -1026,6 +1047,155 @@ export default function AdminConsole() {
               </>
             ) : funnelLoading ? (
               <p className="mt-4 text-center text-xs text-slate-500">Loading funnel…</p>
+            ) : null}
+          </section>
+
+          <section className="rounded-[28px] border border-white/10 bg-[#0b1220]/80 p-4 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Platform fee revenue</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Fees recorded from the quote that built each tracked wallet swap, plus direct
+                  order volume and API usage. Pending fees cover swaps not settled yet.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {["24h", "7d", "30d", "all"].map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => {
+                      setRevenueWindow(option);
+                      if (token) void refreshRevenue(token, option);
+                    }}
+                    className={option === revenueWindow ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+                  >
+                    {option}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (token) void refreshRevenue(token, revenueWindow);
+                  }}
+                  disabled={revenueLoading}
+                  className={SECONDARY_BUTTON}
+                >
+                  {revenueLoading ? "Refreshing…" : "Refresh"}
+                </button>
+              </div>
+            </div>
+
+            {revenueError ? (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+              >
+                {revenueError}
+              </p>
+            ) : null}
+
+            {revenue ? (
+              <>
+                <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-400">
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
+                    Window {revenue.window}
+                  </span>
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
+                    Generated {formatTimestamp(revenue.generated_at)}
+                  </span>
+                  <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-emerald-200">
+                    Settled fees ${revenue.totals.completed_fee_usd}
+                  </span>
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
+                    Pending fees ${revenue.totals.pending_fee_usd}
+                  </span>
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1">
+                    Wallet volume ${revenue.totals.completed_volume_usd}
+                  </span>
+                </div>
+                {(revenue.warnings ?? []).length > 0 ? (
+                  <p className="mt-2 text-[11px] text-amber-300">
+                    {(revenue.warnings ?? []).join(" · ")}
+                  </p>
+                ) : null}
+                <div className="mt-4 overflow-x-auto rounded-xl border border-white/[0.06]">
+                  <table className="w-full min-w-[30rem] text-left text-xs">
+                    <thead className="border-b border-white/[0.06] bg-white/[0.02] text-[10px] uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2 font-medium">Wallet provider</th>
+                        <th className="px-3 py-2 font-medium">Tracked</th>
+                        <th className="px-3 py-2 font-medium">Settled</th>
+                        <th className="px-3 py-2 font-medium">Volume</th>
+                        <th className="px-3 py-2 font-medium">Settled fees</th>
+                        <th className="px-3 py-2 font-medium">Pending fees</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.05]">
+                      {revenue.wallet.length === 0 ? (
+                        <tr className="text-slate-500">
+                          <td className="px-3 py-2" colSpan={6}>
+                            No tracked wallet swaps in this window.
+                          </td>
+                        </tr>
+                      ) : (
+                        revenue.wallet.map((row) => (
+                          <tr key={row.provider} className="text-slate-300">
+                            <td className="px-3 py-2 font-medium text-white">{row.provider}</td>
+                            <td className="px-3 py-2">
+                              {row.tracked}
+                              <span className="ml-1 text-[10px] text-slate-500">
+                                ({row.completed} settled · {row.pending} pending · {row.failed} failed
+                                {row.unpriced > 0 ? ` · ${row.unpriced} unpriced` : ""})
+                              </span>
+                            </td>
+                            <td className="px-3 py-2">{row.completed}</td>
+                            <td className="px-3 py-2">${row.completed_volume_usd}</td>
+                            <td className="px-3 py-2 text-emerald-300">${row.completed_fee_usd}</td>
+                            <td className="px-3 py-2">${row.pending_fee_usd}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+                    <span className="font-medium text-slate-200">Direct transfer</span> · orders{" "}
+                    {revenue.direct.reduce((sum, row) => sum + row.orders, 0)} · settled{" "}
+                    {revenue.totals.direct_completed_orders} · volume $
+                    {revenue.totals.direct_completed_volume_usd}
+                    {revenue.direct.length > 0
+                      ? ` · ${revenue.direct
+                          .map(
+                            (row) =>
+                              `${row.provider}${row.affiliate_configured ? "" : " (no affiliate)"}`,
+                          )
+                          .join(", ")}`
+                      : ""}
+                  </div>
+                  <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+                    <span className="font-medium text-slate-200">API keys</span> · {revenue.api.keys}{" "}
+                    keys · {revenue.api.requests} requests · {revenue.api.quotes} quotes ·{" "}
+                    {revenue.api.builds} builds · {revenue.api.errors} errors
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-400">
+                  {revenue.fee_config
+                    .filter((row) => row.fee_percent > 0 || row.referrer_configured)
+                    .map((row) => (
+                      <span
+                        key={row.provider}
+                        className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1"
+                      >
+                        {row.provider} {row.fee_percent}%{row.fee_side ? ` (${row.fee_side})` : ""}
+                        {row.referrer_configured ? "" : " · no payout configured"}
+                      </span>
+                    ))}
+                </div>
+              </>
+            ) : revenueLoading ? (
+              <p className="mt-4 text-center text-xs text-slate-500">Loading revenue…</p>
             ) : null}
           </section>
 

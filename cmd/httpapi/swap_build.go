@@ -286,6 +286,18 @@ func swapBuildHandler(w http.ResponseWriter, r *http.Request) {
 	resp.Risk = risk.EvaluateBuild(resp, req)
 	resp.RequestID = reqID
 	resp.Warnings = uniqueStrings(append(resp.Warnings, warnings...))
+	if selectedQuote != nil {
+		recordBuiltSwapFee(
+			providerName,
+			sender,
+			fromChain.ID,
+			toChain.ID,
+			fromToken.Symbol,
+			toToken.Symbol,
+			firstNonEmpty(strings.TrimSpace(resp.AmountIn), amount),
+			*selectedQuote,
+		)
+	}
 	recordFunnelEvent(funnel.StageBuild, funnel.SourceWallet)
 	writeJSON(w, http.StatusOK, resp)
 }

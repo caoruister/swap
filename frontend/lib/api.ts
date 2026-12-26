@@ -22,6 +22,7 @@ import type {
   DirectProvidersResponse,
   Chain,
   FunnelResponse,
+  RevenueResponse,
   BenchmarkCompareResponse,
   BenchmarkSummaryResponse,
   CreateAPIKeyRequest,
@@ -468,6 +469,17 @@ export async function getFunnel(
 ): Promise<FunnelResponse> {
   const params = new URLSearchParams({ window });
   return adminRequest<FunnelResponse>(`/v1/admin/funnel?${params.toString()}`, token, {
+    signal,
+  });
+}
+
+export async function getRevenue(
+  token: string,
+  window = "30d",
+  signal?: AbortSignal,
+): Promise<RevenueResponse> {
+  const params = new URLSearchParams({ window });
+  return adminRequest<RevenueResponse>(`/v1/admin/revenue?${params.toString()}`, token, {
     signal,
   });
 }

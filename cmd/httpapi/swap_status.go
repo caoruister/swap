@@ -131,6 +131,23 @@ func swapTrackHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("failed to track swap: %v", err))
 		return
 	}
+	if rec.PlatformFeeUSD == "" && rec.AmountInUSD == "" {
+		if snapshot, ok := lookupBuiltSwapFee(
+			provider,
+			req.Sender,
+			req.FromChainID,
+			req.ToChainID,
+			req.FromToken.Symbol,
+			req.ToToken.Symbol,
+			req.AmountIn,
+		); ok {
+			if annotated, annotateErr := trackingService.AnnotateFee(rec.ID, snapshot.AmountInUSD, snapshot.FeeUSD); annotateErr == nil {
+				rec = annotated
+			} else {
+				log.Printf("swap track fee annotation failed: %v", annotateErr)
+			}
+		}
+	}
 	writeJSON(w, http.StatusCreated, rec)
 }
 

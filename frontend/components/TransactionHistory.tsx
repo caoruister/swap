@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatAmount, providerLabel, shortAddress } from "@/lib/format";
+import { formatAmount, formatUsd, providerLabel, shortAddress } from "@/lib/format";
 import type { Chain, SwapRecord } from "@/types/api";
 
 interface TransactionHistoryProps {
@@ -337,6 +337,9 @@ export default function TransactionHistory({
                       <span className="mx-1 text-slate-700">→</span>
                       {toChainName || "Destination"}
                       {created ? ` · ${created}` : ""}
+                      {record.platform_fee_usd
+                        ? ` · platform fee ${formatUsd(record.platform_fee_usd)}`
+                        : ""}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">

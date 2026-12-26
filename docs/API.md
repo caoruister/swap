@@ -705,6 +705,10 @@ require `provider_request_id` (from the build response) for status tracking.
 Normalized status values are `not_found`, `pending`, `done`, `failed` and
 `unknown`; provider `substatus`, source/destination transaction details,
 explorer links, output amounts and recovery links are included when available.
+When the swap was built with a bound quote, the record also carries the
+`amount_in_usd` and `platform_fee_usd` quoted for that execution (the fee the
+provider route charges SwapMesh on the swap), which is what
+`GET /v1/admin/revenue` aggregates.
 
 ### Usage and admin keys
 
@@ -768,6 +772,47 @@ opens the wallet does not increment it. Quote counts are bounded by the
 `SWAP_QUOTE_HISTORY_MAX` / `SWAP_QUOTE_HISTORY_TTL_HOURS` retention, and
 "selected" wallet counts are bounded by `SWAP_FUNNEL_MAX` /
 `SWAP_FUNNEL_TTL_HOURS` (default 30 days).
+
+### Platform fee revenue
+
+```bash
+curl -sS "$API/v1/admin/revenue?window=30d" -H "X-Admin-Token: $SWAP_ADMIN_TOKEN"
+```
+
+`GET /v1/admin/revenue` (admin token required) reports platform fees and
+volumes for `window=24h|7d|30d|all` (default `30d`). Fees are not estimated
+from current rates: `/v1/swap/build` records the quoted
+`fees.integrator_fee_usd` and `amount_in_usd` of the bound quote, and
+`/v1/swap/track` copies them onto the tracked swap once the transaction is
+broadcast, so `platform_fee_usd` on a tracked swap is the fee that was quoted
+for that execution.
+
+- `wallet[]` — one row per wallet provider: `tracked`, `completed`, `pending`,
+  `failed`, `tracked_volume_usd`, `completed_volume_usd`,
+  `completed_fee_usd` (settled swaps only), `pending_fee_usd` (quoted fees on
+  swaps not settled yet; failed swaps never count) and `unpriced` (tracked
+  swaps without recorded fee metadata, for example swaps built before fee
+  capture or without a `quote_id`).
+- `direct[]` — deposit-address orders per provider: `orders`, `completed`,
+  `expired_unpaid`, `paid_in_progress`, `completed_volume_usd` (received value
+  of settled orders) and `affiliate_configured` (provider credentials that
+  attribute orders to SwapMesh; direct providers pay commission on their side
+  rather than an on-chain fee).
+- `api` — `keys`, `requests`, `errors`, `quotes`, `builds` from the API key
+  usage store, which is what a paid API plan would bill on.
+- `fee_config[]` — `provider`, `fee_percent`, `fee_side` and
+  `referrer_configured` reflecting the current environment configuration. A
+  provider whose payout destination is missing reports `fee_percent: 0`
+  because its fee is disabled.
+- `totals` — `tracked_swaps`, `completed_swaps`, `unpriced_swaps`,
+  `completed_volume_usd`, `completed_fee_usd`, `pending_fee_usd`,
+  `direct_completed_orders`, `direct_completed_volume_usd`.
+- `since` — RFC 3339 window start (omitted for `window=all`), `warnings[]`
+  when stores are missing or tracked swaps are unpriced.
+
+Fee metadata is matched in memory between build and track (two-hour TTL,
+`internal/feerecord`), so a backend restart between building a swap and the
+user broadcasting it drops the fee for that swap instead of guessing.
 
 ### Direct transfer orders (admin)
 

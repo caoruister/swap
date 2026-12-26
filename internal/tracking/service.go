@@ -85,6 +85,31 @@ func (s *Service) Track(_ context.Context, req models.SwapTrackRequest) (models.
 	return rec, nil
 }
 
+// AnnotateFee stores platform fee metadata on a tracked swap record. Empty
+// values never overwrite existing fields so repeated calls are safe.
+func (s *Service) AnnotateFee(id, amountInUSD, feeUSD string) (models.SwapRecord, error) {
+	id = strings.TrimSpace(id)
+	amountInUSD = strings.TrimSpace(amountInUSD)
+	feeUSD = strings.TrimSpace(feeUSD)
+	if id == "" || (amountInUSD == "" && feeUSD == "") {
+		return models.SwapRecord{}, ErrRecordNotFound
+	}
+	rec, ok := s.store.Get(id)
+	if !ok {
+		return models.SwapRecord{}, ErrRecordNotFound
+	}
+	if rec.AmountInUSD == "" {
+		rec.AmountInUSD = amountInUSD
+	}
+	if rec.PlatformFeeUSD == "" {
+		rec.PlatformFeeUSD = feeUSD
+	}
+	if err := s.store.Upsert(rec); err != nil {
+		return models.SwapRecord{}, err
+	}
+	return rec, nil
+}
+
 // Status fetches the latest provider status. When req.ID is set the stored
 // record is refreshed and returned; otherwise a stateless record is returned.
 func (s *Service) Status(ctx context.Context, req models.SwapStatusRequest) (models.SwapRecord, error) {

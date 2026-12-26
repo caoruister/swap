@@ -3055,6 +3055,12 @@ components:
               type: string
             amount_out_min:
               type: string
+            amount_in_usd:
+              type: string
+              description: Input value in USD copied from the quote that built the swap.
+            platform_fee_usd:
+              type: string
+              description: Platform fee in USD quoted for this execution (integrator/partner fee).
             created_at:
               type: string
               format: date-time

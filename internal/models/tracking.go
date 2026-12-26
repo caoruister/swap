@@ -106,5 +106,9 @@ type SwapRecord struct {
 	AmountIn       string    `json:"amount_in,omitempty"`
 	AmountOut      string    `json:"amount_out,omitempty"`
 	AmountOutMin   string    `json:"amount_out_min,omitempty"`
+	// AmountInUSD and PlatformFeeUSD are copied from the quote that built the
+	// swap so tracked executions carry the fee the platform charged.
+	AmountInUSD    string    `json:"amount_in_usd,omitempty"`
+	PlatformFeeUSD string    `json:"platform_fee_usd,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 }

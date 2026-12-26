@@ -286,6 +286,8 @@ export interface SwapRecord extends SwapStatusResponse {
   amount_in?: string;
   amount_out?: string;
   amount_out_min?: string;
+  amount_in_usd?: string;
+  platform_fee_usd?: string;
   created_at?: string;
 }
 
@@ -908,6 +910,67 @@ export interface FunnelResponse {
   stages: FunnelStage[];
   wallet: FunnelWalletOutcomes;
   direct: FunnelDirectOutcomes;
+  warnings?: string[];
+}
+
+export interface RevenueProviderRow {
+  provider: string;
+  tracked: number;
+  completed: number;
+  pending: number;
+  failed: number;
+  tracked_volume_usd: string;
+  completed_volume_usd: string;
+  completed_fee_usd: string;
+  pending_fee_usd: string;
+  unpriced: number;
+}
+
+export interface RevenueDirectRow {
+  provider: string;
+  orders: number;
+  completed: number;
+  expired_unpaid: number;
+  paid_in_progress: number;
+  completed_volume_usd: string;
+  affiliate_configured: boolean;
+}
+
+export interface RevenueAPIUsage {
+  keys: number;
+  requests: number;
+  errors: number;
+  quotes: number;
+  builds: number;
+}
+
+export interface RevenueFeeConfig {
+  provider: string;
+  fee_percent: number;
+  fee_side?: string;
+  referrer_configured: boolean;
+}
+
+export interface RevenueTotals {
+  tracked_swaps: number;
+  completed_swaps: number;
+  unpriced_swaps: number;
+  completed_volume_usd: string;
+  completed_fee_usd: string;
+  pending_fee_usd: string;
+  direct_completed_orders: number;
+  direct_completed_volume_usd: string;
+}
+
+export interface RevenueResponse {
+  generated_at: string;
+  window: string;
+  since?: string;
+  wallet: RevenueProviderRow[];
+  direct: RevenueDirectRow[];
+  api: RevenueAPIUsage;
+  fee_config: RevenueFeeConfig[];
+  totals: RevenueTotals;
   warnings?: string[];
 }
 
