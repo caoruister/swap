@@ -298,8 +298,8 @@ func buildBenchmarkSample(ctx context.Context, req benchmarkSampleRequest) (benc
 	if method == "" {
 		method = "manual"
 	}
-	if method != "manual" && method != "script" && method != "community" {
-		return benchmark.Sample{}, nil, fmt.Errorf("method must be manual, script or community")
+	if method != "manual" && method != "script" && method != "community" && method != "wallet_api" {
+		return benchmark.Sample{}, nil, fmt.Errorf("method must be manual, script, community or wallet_api")
 	}
 
 	warnings := make([]string, 0, 2)

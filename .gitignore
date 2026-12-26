@@ -69,3 +69,6 @@
 
 # Cloudflare Origin certificates for the isolated edge (server-managed secrets)
 deploy/caddy/tls/
+
+# Python bytecode from helper scripts
+scripts/__pycache__/

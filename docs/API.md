@@ -526,7 +526,9 @@ and optional precomputed `swapmesh_wallet_amount_out` /
 `swapmesh_direct_amount_out` plus provider names. When SwapMesh quote fields are
 omitted, the API fetches the current best executable wallet and direct-transfer
 quotes for the same route and amount. Samples contain no wallet addresses,
-emails, account IDs or IPs; `method` is `manual`, `script` or `community`.
+emails, account IDs or IPs; `method` is `manual`, `script`, `community` or
+`wallet_api` (quotes read from a wallet's own public swap/bridge API, for
+example MetaMask Bridge API).
 
 `POST /v1/benchmark/compare` validates the observed wallet input, fetches the
 current best executable wallet-signed and direct-transfer quotes for the same
@@ -569,6 +571,16 @@ tables refresh after submission.
   make the command exit non-zero);
 - `SUMMARY=1` prints stored totals, per-wallet coverage and progress toward
   `BENCHMARK_TARGET` (default `100`).
+
+`scripts/wallet-api-benchmark.py` collects wallet quotes straight from a
+wallet's public swap API instead of a manual worksheet. It currently supports
+MetaMask's Bridge API (`https://bridge.api.cx.metamask.io/getQuote`, no API key
+needed), covers BTC→USDT TRON, USDT TRON→BTC, ETH→BTC, USDT TRON→USDC Solana and
+ETH→USDC, converts `destTokenAmount` with token decimals and submits samples as
+`wallet: metamask`, `method: wallet_api`. MetaMask rate-limits its public quote
+endpoint, so the script paces requests (`DELAY_SECONDS`, default `130`) and
+honours `Retry-After` on `429`. MetaMask does not support TON or Litecoin; those
+routes (and the other wallets) still use the manual worksheet.
 
 ### Provider credit rating
 

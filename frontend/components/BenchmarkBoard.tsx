@@ -36,6 +36,7 @@ function providerWithName(provider?: string): string {
 function captureLabel(method?: string): string {
   if (method === "script") return "script";
   if (method === "community") return "community";
+  if (method === "wallet_api") return "wallet API";
   return "manual";
 }
 

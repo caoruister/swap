@@ -160,6 +160,15 @@ func TestBenchmarkSampleValidationAndAdminAuth(t *testing.T) {
 		t.Fatalf("GET status=%d want 405", w.Code)
 	}
 
+	walletAPIBody := `{"wallet":"metamask","from_chain_id":"eip155:1","from_token":"ETH","to_token":"USDC","amount":"1","wallet_amount_out":"1900","swapmesh_wallet_amount_out":"2000","swapmesh_direct_amount_out":"2000","method":"wallet_api"}`
+	req = httptest.NewRequest(http.MethodPost, "/v1/admin/benchmark/samples", strings.NewReader(walletAPIBody))
+	req.Header.Set("X-Admin-Token", "e2e-admin-token")
+	w = httptest.NewRecorder()
+	benchmarkSampleHandler(w, req)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("wallet_api sample status=%d body=%s", w.Code, w.Body.String())
+	}
+
 	w = httptest.NewRecorder()
 	benchmarkSummaryHandler(w, httptest.NewRequest(http.MethodGet, "/v1/benchmark/summary?limit=0", nil))
 	if w.Code != http.StatusBadRequest {

@@ -598,6 +598,9 @@ multiple liquidity levels actually improves the amount a user receives.
   default), `BATCH_FILE` imports the filled rows with `SUBMIT=1 ADMIN_TOKEN=...`,
   `WALLET_QUOTES='okx=9842.5,metamask=9800'` captures a single route and
   `SUMMARY=1` prints progress toward the 100-sample goal.
+- `scripts/wallet-api-benchmark.py` collects MetaMask quotes from MetaMask's
+  public Bridge API (`wallet: metamask`, `method: wallet_api`) for the routes
+  MetaMask supports (BTC/ETH/TRON/Solana), pacing requests for its rate limit.
 - `POST /v1/admin/benchmark/samples` stores an anonymized sample; if
   SwapMesh amounts are omitted the API fetches current best executable wallet
   and direct quotes. `POST /v1/benchmark/compare` returns the same live
